@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include "controls.hpp"
 #include "metronome.hpp"
+#include "music.hpp"
 #include "practice.hpp"
 
 using namespace practice;
@@ -35,6 +36,8 @@ struct PracticeView {
     Session game{static_cast<u32>(osGetTime())};
     Controls controls;
     Metronome audio;
+    Music music;
+    bool streaming = false;
     Chart chart;
     bool rhythm = true;
     bool saveFailed = false;
@@ -67,12 +70,28 @@ struct PracticeView {
         chart = {};
         length = flash = 0;
         audio.reset(rhythm);
+        if (streaming)
+            music.start(audio.available());
+        else
+            music.stop();
     }
 
     bool input()
     {
         hidScanInput();
         u32 down = hidKeysDown();
+        if (streaming && !game.paused && (music.error() || music.finished)) {
+            if (down & KEY_A) {
+                restart();
+                return true;
+            }
+            if (down & KEY_B) {
+                streaming = false;
+                rhythm = true;
+                restart();
+                return true;
+            }
+        }
         if (rhythm && chart.finished()) {
             if (down & KEY_A)
                 restart();
@@ -82,6 +101,8 @@ struct PracticeView {
             game.paused = !game.paused;
             if (rhythm)
                 audio.pause(game.paused);
+            if (streaming)
+                music.pause(game.paused);
             binding = -1;
             length = 0;
             return true;
@@ -96,6 +117,15 @@ struct PracticeView {
                         break;
                     }
                 }
+            } else if (down & (KEY_DUP | KEY_DDOWN)) {
+                music.stop();
+                music.ogg = down & KEY_DDOWN;
+                streaming = true;
+                rhythm = false;
+                restart();
+            } else if (down & (KEY_L | KEY_R)) {
+                controls.offset = std::clamp(controls.offset + (down & KEY_R ? 5 : -5), -250, 250);
+                saveControls();
             } else if (down & (KEY_DLEFT | KEY_DRIGHT)) {
                 controls.cycle(down & KEY_DRIGHT);
                 flash = 0;
@@ -105,14 +135,21 @@ struct PracticeView {
             } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
                 binding = (down & KEY_X) ? 0 : 1;
             } else if (down & (KEY_A | KEY_SELECT)) {
-                if (down & KEY_SELECT)
+                if (down & KEY_SELECT) {
+                    streaming = false;
                     rhythm = !rhythm;
+                }
                 restart();
             }
             return true;
         }
         if (down & KEY_SELECT)
             debug = !debug;
+        if (streaming) {
+            music.update();
+            if (music.error() || music.finished)
+                return true;
+        }
 
         bool touching = hidKeysHeld() & KEY_TOUCH;
         touchPosition touch{};
@@ -129,17 +166,20 @@ struct PracticeView {
         bool pressed = controls.hit(down & KEY_TOUCH, down & hitMask);
         auto result = game.update(touching, touch.px, touch.py, !rhythm && pressed);
         if (rhythm) {
-            Grade grade = chart.update(audio.milliseconds(), game.cursor, pressed);
+            int elapsed = audio.milliseconds();
+            int adjusted = adjustedTime(elapsed, controls.offset, Chart::duration);
+            Grade grade = chart.update(adjusted, game.cursor, pressed);
             if (grade == Grade::Miss)
                 result = practice::Result::Miss;
             else if (grade != Grade::None) {
                 result = practice::Result::Hit;
-                audio.hit();
             }
         }
         if (flash)
             --flash;
         if (result != practice::Result::None) {
+            if (result == practice::Result::Hit && (rhythm || streaming))
+                audio.hit();
             feedback = result == practice::Result::Hit ? mint : coral;
             flash = 9;
         }
@@ -204,9 +244,36 @@ struct PracticeView {
         return controls.mode == Mode::Tablet ? "Tablet" : "Hybrid";
     }
 
+    void playbackInfo(float middle)
+    {
+        char message[96];
+        int elapsed = music.clock.elapsed;
+        std::snprintf(message, sizeof(message), "%s   %02d:%02d.%03d   %u Hz   Gaps: %u",
+                      music.ogg ? "Ogg" : "MP3", elapsed / 60000, elapsed / 1000 % 60, elapsed % 1000,
+                      music.clock.rate, music.clock.underruns);
+        label(middle, 61, music.clock.rate ? message : "Buffering...", mint, .42f);
+        int adjusted = std::max(0, elapsed - controls.offset);
+        C2D_DrawRectSolid(middle - 120, 82, 0, 240, 2, grid);
+        C2D_DrawRectSolid(middle - 120 + (adjusted % 1000) * .24f, 79, 0, 3, 8, white);
+    }
+
     void topScreen()
     {
         C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
+        if (streaming && !game.paused && (music.error() || music.finished)) {
+            label(200, 48, music.error() ? "Playback unavailable" : "Track complete", mint, .65f);
+            if (music.error())
+                label(200, 96, !audio.available() ? "DSP unavailable" :
+                      music.ogg ? "Check /3ds/circleclick/music.ogg" : "Check /3ds/circleclick/music.mp3", white);
+            else {
+                char summary[80];
+                std::snprintf(summary, sizeof(summary), "%.2f seconds   /   %u gaps",
+                              music.clock.elapsed / 1000.0, music.clock.underruns);
+                label(200, 96, summary, white);
+            }
+            label(200, 156, "A   Retry     B   Rhythm chart", mint);
+            return;
+        }
         if (rhythm && chart.finished()) {
             char line[96];
             label(200, 15, "RESULTS", mint, .8f);
@@ -222,6 +289,8 @@ struct PracticeView {
         if (!game.paused && controls.mode != Mode::Tablet) {
             char summary[80];
             label(200, 26, modeName(), mint, .8f);
+            if (streaming)
+                playbackInfo(200);
             if (rhythm)
                 std::snprintf(summary, sizeof(summary), "%dx    /    %.1f%%", chart.combo, chart.accuracy());
             else
@@ -251,10 +320,14 @@ struct PracticeView {
             std::snprintf(count, sizeof(count), "%u", game.misses);
         label(380, 111, count, white);
         if (game.paused) {
-            label(200, 56, "PAUSED", mint, .8f);
-            label(200, 106, "START   Resume     /     A   Restart", white);
-            label(200, 138, "B   Exit to launcher", white);
-            label(200, 174, rhythm ? "SELECT   Free practice" : "SELECT   Rhythm chart", mint);
+            label(200, 12, "PAUSED", mint, .7f);
+            label(200, 57, "START   Resume     /     A   Restart", white);
+            label(200, 84, "B   Exit to launcher", white);
+            label(200, 116, rhythm ? "SELECT   Free practice" : "SELECT   Rhythm chart", mint);
+            label(200, 146, "D-pad Up   MP3   /   Down   Ogg", white);
+            char offset[64];
+            std::snprintf(offset, sizeof(offset), "L / R   Timing offset: %+d ms", controls.offset);
+            label(200, 183, offset, mint);
             return;
         }
         playfield(true);
@@ -298,6 +371,8 @@ struct PracticeView {
         for (int row = 0; row < 240; row += 20)
             C2D_DrawRectSolid(0, row, 0, 320, 1, grid);
         label(160, 6, debug ? stats : message, mint, .4f);
+        if (streaming)
+            playbackInfo(160);
         label(160, 218, "START   Pause      SELECT   Stats", white, .4f);
         for (int index = length - 1; index >= 0; --index) {
             Point point = screen(trail[index], false);

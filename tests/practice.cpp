@@ -1,6 +1,7 @@
 #include "practice.hpp"
 #include "controls.hpp"
 #include "rhythm.hpp"
+#include "playback.hpp"
 #include <cassert>
 #include <cstdio>
 
@@ -41,6 +42,30 @@ static void testChart()
 
 int main()
 {
+    PlaybackClock clock;
+    clock.rate = 44100;
+    clock.update(0, false, false);
+    assert(clock.underruns == 0);
+    clock.update(2205, true, false);
+    assert(clock.elapsed == 50);
+    clock.update(0, true, false);
+    assert(clock.elapsed == 50);
+    clock.completed = 4096;
+    clock.update(314, true, false);
+    assert(clock.elapsed == 100);
+    clock.completed = 8192;
+    clock.update(0, false, false);
+    clock.update(0, false, false);
+    assert(clock.underruns == 1);
+    clock.update(0, true, false);
+    clock.completed = 44100ULL * 600;
+    clock.update(0, false, true);
+    assert(clock.elapsed == 600000 && clock.underruns == 1);
+    assert(adjustedTime(0, 150, 30000) == 0);
+    assert(adjustedTime(2100, 100, 30000) == 2000);
+    assert(adjustedTime(1900, -100, 30000) == 2000);
+    assert(adjustedTime(30000, 250, 30000) == 30000);
+    std::puts("Passed: playback clock, underruns, track end, timing offsets");
     testChart();
     Controls controls;
     assert(controls.mode == Mode::Tablet);
@@ -62,15 +87,22 @@ int main()
     controls.cycle(false);
     assert(controls.mode == Mode::Hybrid);
     controls.buttons[0] = 4;
+    controls.offset = -85;
     controls.buttons[1] = 8;
     const char* path = "build/test-controls.cfg";
     assert(controls.save(path));
     Controls restored;
     assert(restored.load(path));
+    assert(restored.offset == -85);
     assert(restored.mode == Mode::Hybrid && restored.buttons[0] == 4 && restored.buttons[1] == 8);
     controls.buttons[1] = 4;
     assert(controls.save(path));
     assert(!restored.load(path) && restored.buttons[1] == 8);
+    auto legacy = std::fopen(path, "w");
+    assert(legacy);
+    std::fputs("v1 1 0 1\n", legacy);
+    std::fclose(legacy);
+    assert(restored.load(path) && restored.offset == 0 && restored.mode == Mode::Touch);
     std::remove(path);
     std::puts("Passed: mode cycling, tap vs drag, button filtering, control settings round trip");
 

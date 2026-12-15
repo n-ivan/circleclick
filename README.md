@@ -24,9 +24,27 @@ while paused to switch between the chart and untimed target practice.
 If audio is unavailable, the chart uses a silent clock. Check for
 `sdmc:/3ds/dspfirm.cdc` on the console if silent mode appears.
 
+## Music playback test
+
+Copy a mono or stereo song (8–48 kHz) to the SD card. From pause, press
+D-pad Up for `/3ds/circleclick/music.mp3` or D-pad Down for
+`/3ds/circleclick/music.ogg` (Vorbis). This streams the full song during
+untimed aim practice, not the built-in 120 BPM chart. The moving marker
+tracks one second of audio, not the beat of the song.
+
+Use START to pause, then START to resume, A to restart, or SELECT to
+return to the chart. From the end screen, A retries and B returns to
+the chart. Watch the elapsed time and Gaps count: the clock should freeze
+on pause and the queue should never run dry during playback.
+
+While paused, L/R adjust the saved timing offset in 5 ms steps (±250 ms).
+Positive values delay the chart and marker relative to the audio.
+
 ## Build
 
 Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
+Install the audio libraries with
+`sudo dkp-pacman -S 3ds-mpg123 3ds-libvorbisidec 3ds-libogg`.
 Run `make` to build `circleclick.3dsx`. Run `make test` with a native C++17
 compiler to exercise the coordinate mapping and practice session.
 
