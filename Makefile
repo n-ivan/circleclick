@@ -9,6 +9,8 @@ LDFLAGS := -specs=3dsx.specs -L$(DEVKITPRO)/libctru/lib
 .PHONY: all deploy clean
 all: circleclick.3dsx
 
+-include .env
+
 deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
