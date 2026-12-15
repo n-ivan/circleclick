@@ -8,6 +8,39 @@
 
 namespace practice {
 
+static bool loadSlider(Beatmap& map, Note& note, char* line, int format)
+{
+    char* curve = line;
+    for (int field = 0; field < 5; ++field) {
+        curve = std::strchr(curve, ',');
+        if (!curve)
+            return false;
+        ++curve;
+    }
+    auto end = std::strchr(curve, ',');
+    int spans;
+    double length;
+    if (!end || std::sscanf(end, ",%d,%lf", &spans, &length) != 2)
+        return false;
+    *end = 0;
+    double beat = 500, speed = 1;
+    for (const auto& point : map.timing) {
+        if (point.time > note.time)
+            break;
+        if (point.length > 0) {
+            beat = point.length;
+            speed = 1;
+        } else if (point.length < 0) {
+            speed = std::clamp(-100 / point.length, .1, 10.0);
+        }
+    }
+    double distance = 100 * map.sliderMultiplier;
+    double spacing = distance * (format < 8 ? 1 : speed) / map.tickRate;
+    note.slider = map.paths.size();
+    map.paths.emplace_back();
+    return map.paths.back().build(note.point, curve, spans, length, distance * speed / beat, spacing);
+}
+
 bool extension(const std::string& path, const char* suffix)
 {
     size_t length = std::strlen(suffix);
@@ -67,13 +100,20 @@ bool Beatmap::load(const std::string& filename, bool full)
                 ++number;
             }
             afterSpinner = type & 8;
-            if (type & 1) {
-                ++circles;
-                if (full)
-                    notes.push_back({{float(column), float(row)}, time + (format < 5 ? 24 : 0), number, comboColor});
-            } else if (type & 2)
-                ++sliders;
-            else if (type & 8)
+            if (type & 3) {
+                if (type & 1)
+                    ++circles;
+                else
+                    ++sliders;
+                if (full) {
+                    Note note{{float(column), float(row)}, time + (format < 5 ? 24 : 0), number, comboColor};
+                    if ((type & 2) && !loadSlider(*this, note, text, format)) {
+                        valid = false;
+                        break;
+                    }
+                    notes.push_back(note);
+                }
+            } else if (type & 8)
                 ++spinners;
             else
                 valid = false;
@@ -108,6 +148,8 @@ bool Beatmap::load(const std::string& filename, bool full)
             else if (!std::strcmp(text, "CircleSize")) size = std::atof(colon);
             else if (!std::strcmp(text, "ApproachRate")) approach = std::atof(colon);
             else if (!std::strcmp(text, "StackLeniency")) leniency = std::atof(colon);
+            else if (!std::strcmp(text, "SliderMultiplier")) sliderMultiplier = std::atof(colon);
+            else if (!std::strcmp(text, "SliderTickRate")) tickRate = std::atof(colon);
         }
     }
     valid = valid && !std::ferror(file);
@@ -117,13 +159,15 @@ bool Beatmap::load(const std::string& filename, bool full)
     if (!std::isfinite(size) || !std::isfinite(approach) || !std::isfinite(difficulty) || !std::isfinite(leniency))
         return false;
     leniency = std::clamp(leniency, 0.f, 1.f);
+    if (!valid)
+        return false;
     if (full) {
         std::stable_sort(notes.begin(), notes.end(), [](const Note& left, const Note& right) {
             return left.time < right.time;
         });
         stackCircles(format);
     }
-    return valid && format > 0 && mode == 0 && circles > 0 &&
+    return format > 0 && mode == 0 && circles + sliders > 0 &&
            (extension(audio, ".mp3") || extension(audio, ".ogg"));
 }
 

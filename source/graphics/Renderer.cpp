@@ -80,6 +80,58 @@ void Renderer::approachRing(Point center, float size, u32 color)
                      center.vertical + size * unit[index + 1].vertical, color, 1.5f, 0);
 }
 
+void Renderer::sliderBody(const Slider& path, int index, bool top, u32 color, float size)
+{
+    Point origin = app.chart.target(index);
+    auto position = [&](float fraction) { return screen(path.at(origin, fraction), top); };
+    int elapsed = app.chart.time - app.chart.noteTime(index);
+    int span = std::clamp(int(std::max(0, elapsed) / path.spanTime), 0, path.spans - 1);
+    size_t stride = (path.path.size() + 31) / 32;
+    for (int pass = 0; pass < 2; ++pass) {
+        u32 shade = pass ? panel : color;
+        float width = pass ? size - 2 : size;
+        Point previous = screen(origin, top);
+        C2D_DrawCircleSolid(previous.horizontal, previous.vertical, 0, width, shade);
+        for (size_t sample = 0; sample + 1 < path.path.size(); sample += stride) {
+            auto offset = path.path[std::min(sample + stride, path.path.size() - 1)];
+            Point point = screen({origin.horizontal + offset.horizontal, origin.vertical + offset.vertical}, top);
+            if (distanceSquared(previous, point) > .01f)
+                C2D_DrawLine(previous.horizontal, previous.vertical, shade, point.horizontal, point.vertical,
+                             shade, 2 * width, 0);
+            C2D_DrawCircleSolid(point.horizontal, point.vertical, 0, width, shade);
+            previous = point;
+        }
+    }
+    auto event = std::lower_bound(path.events.begin(), path.events.end(), elapsed,
+                                  [](const SliderEvent& item, int time) { return item.elapsed < time; });
+    int limit = int(std::round((span + 1) * path.spanTime));
+    for (int shown = 0; event != path.events.end() && event->elapsed < limit && shown < 32; ++event, ++shown) {
+        Point tick = position(event->progress);
+        C2D_DrawCircleSolid(tick.horizontal, tick.vertical, 0, 2, white);
+    }
+    float end = span % 2 ? 0.f : 1.f;
+    Point tip = position(end);
+    if (span + 1 < path.spans) {
+        Point back = position(end ? .94f : .06f);
+        float factor = size * .48f / std::max(.01f, std::sqrt(distanceSquared(tip, back)));
+        float horizontal = (back.horizontal - tip.horizontal) * factor;
+        float vertical = (back.vertical - tip.vertical) * factor;
+        for (int side : {-1, 1})
+            C2D_DrawLine(tip.horizontal + horizontal, tip.vertical + vertical, white,
+                         tip.horizontal - horizontal + side * vertical,
+                         tip.vertical - vertical - side * horizontal, white, 3, 0);
+    } else {
+        C2D_DrawCircleSolid(tip.horizontal, tip.vertical, 0, size * .42f, color);
+    }
+    if (app.chart.tracking.index == index || elapsed >= 0) {
+        Point ball = position(path.progress(elapsed));
+        bool following = app.chart.tracking.index == index && app.chart.tracking.following;
+        approachRing(ball, size * 2.4f, following ? mint : coral);
+        C2D_DrawCircleSolid(ball.horizontal, ball.vertical, 0, size * .8f, white);
+        C2D_DrawCircleSolid(ball.horizontal, ball.vertical, 0, size * .6f, color);
+    }
+}
+
 void Renderer::notes(bool top)
 {
     for (int index = std::min(app.chart.next + 15, app.chart.count - 1); index >= app.chart.next; --index) {
@@ -96,6 +148,11 @@ void Renderer::notes(bool top)
             number = note.number;
         }
         float size = app.chart.rules.hitRadius * scale;
+        if (auto slider = app.chart.slider(index)) {
+            sliderBody(*slider, index, top, color, size);
+            if (app.chart.tracking.index == index)
+                continue;
+        }
         float progress = float(std::max(0, remaining)) / app.chart.rules.preempt;
         float ring = size + (app.mapped() ? size * 3 : 25.f) * progress;
         if (remaining > 0)
@@ -179,11 +236,11 @@ void Renderer::library()
     label(200, 54, map.title.substr(0, 32).c_str(), white, .61f);
     label(200, 84, map.artist.substr(0, 40).c_str(), white);
     label(200, 118, map.version.substr(0, 34).c_str(), mint, .56f);
-    std::snprintf(line, sizeof(line), "%d circles    CS %.1f    AR %.1f    OD %.1f",
-                  map.circles, map.size, map.approach, map.difficulty);
+    std::snprintf(line, sizeof(line), "%d circles   %d sliders   CS %.1f   AR %.1f   OD %.1f",
+                  map.circles, map.sliders, map.size, map.approach, map.difficulty);
     label(200, 157, line, white, .43f);
-    if (map.sliders || map.spinners) {
-        std::snprintf(line, sizeof(line), "Skipped: %d sliders, %d spinners", map.sliders, map.spinners);
+    if (map.spinners) {
+        std::snprintf(line, sizeof(line), "Skipped: %d spinners", map.spinners);
         label(200, 191, line, coral);
     }
 }
@@ -277,7 +334,7 @@ void Renderer::tablet()
             return;
         }
         const auto& map = app.songs[app.selection];
-        label(160, 45, map.sliders || map.spinners ? "Circles-only preview" : "Circle chart", mint, .62f);
+        label(160, 45, map.spinners ? "Preview: no spinners" : "Standard chart", mint, .62f);
         label(160, 94, "D-pad   Song / difficulty", white);
         label(160, 134, "A   Play      B   Practice", white);
         if (app.loadFailed)

@@ -31,6 +31,16 @@ struct Chart {
     int best = 0;
     Judgment recent[4]{};
     int lastOffset = 0;
+    struct Tracking {
+        int index = -1;
+        int collected = 0;
+        size_t event = 0;
+        bool following = false;
+        bool releaseGrace = false;
+    } tracking;
+    bool checkpoint = false;
+
+    const Slider* slider(int index) const;
 
     void use(const Beatmap& map);
     int noteTime(int index) const { return song ? song->notes[index].time : due(index); }
@@ -44,10 +54,12 @@ struct Chart {
     int score() const { return 300 * perfect + 100 * good + 50 * partial; }
     double accuracy() const { return next ? score() / (3.0 * next) : 100.0; }
 
-    Grade update(int now, Point cursor, int presses);
+    Grade update(int now, Point cursor, int presses, bool held = false);
 
 private:
     void record(Grade grade);
+    void collect(bool success);
+    Grade follow(const Slider& path, Point cursor, bool held);
 };
 
 }

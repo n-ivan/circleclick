@@ -175,7 +175,10 @@ bool Application::input()
         int elapsed = mapped() ? music.clock.elapsed : audio.milliseconds();
         int adjusted = adjustedTime(elapsed, controls.offset, chart.end);
         int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
-        Grade grade = chart.update(adjusted, game.cursor, presses);
+        bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;
+        Grade grade = chart.update(adjusted, game.cursor, presses, held);
+        if (chart.checkpoint && grade == Grade::None)
+            audio.hit();
         if (mapped() && chart.finished())
             music.stop();
         if (grade == Grade::Miss)

@@ -15,12 +15,18 @@ Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
 
 Extract each song into its own folder under `/3ds/circleclick/Songs/`.
 Keep the original relative audio filenames. The browser lists standard
-`.osu` difficulties with circles and MP3 or Ogg Vorbis audio. Mixed charts
-are explicitly marked as previews: sliders and spinners are skipped, not
-scored. Mapped circles use the chart's Circle Size, Approach Rate and
+`.osu` difficulties with circles or sliders and MP3 or Ogg Vorbis audio.
+Charts with spinners are marked as previews: spinners are skipped, not
+scored. Mapped notes use the chart's Circle Size, Approach Rate and
 Overall Difficulty. Older charts without AR use OD instead. Circle stacks
-are offset together with their hit areas. Slider-dependent stacks are not
-yet supported. Combo numbers include skipped objects, so gaps are expected.
+are offset together with their hit areas. Slider paths support linear,
+Bézier, perfect arc and Catmull curves, inherited speed changes and repeats.
+
+For a slider, hit the numbered head and follow the moving ball. Keep the
+stylus down in Touch mode, or hold either hit button in Tablet or Hybrid.
+Reverse direction at arrows. The follow ring is green while tracking and
+red otherwise. Heads, ticks, repeats and tails each affect combo. Collect
+all for 300, at least half for 100, some for 50 or none for a miss.
 
 Aim for the white-outlined circle first. Hits are processed in time order.
 Press SELECT to show the latest signed timing error (negative is early,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gameplay/Coordinates.hpp"
+#include "gameplay/Slider.hpp"
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@ struct Note {
     int number = 1;
     int color = 0;
     int stack = 0;
+    int slider = -1;
 };
 
 struct Color {
@@ -29,6 +31,8 @@ struct Beatmap {
     int circles = 0, sliders = 0, spinners = 0;
     std::vector<Note> notes;
     std::vector<Timing> timing;
+    std::vector<Slider> paths;
+    double sliderMultiplier = 1.4, tickRate = 1;
     std::vector<Color> palette;
     float leniency = .7f;
 
