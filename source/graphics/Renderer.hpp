@@ -1,0 +1,38 @@
+#pragma once
+
+#include "gameplay/Coordinates.hpp"
+#include <citro2d.h>
+
+namespace practice {
+
+struct Application;
+
+class Renderer {
+public:
+    explicit Renderer(const Application& application);
+    ~Renderer();
+    Renderer(const Renderer&) = delete;
+    Renderer& operator=(const Renderer&) = delete;
+    bool ready() const { return buffer != nullptr; }
+    void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
+
+private:
+    const Application& app;
+    char stats[96]{};
+    C2D_TextBuf buffer;
+    u64 start;
+    unsigned frames = 0;
+
+    void label(float center, float row, const char* message, u32 color, float size = .48f);
+    void cursor(bool top);
+    void approachRing(Point center, float size, u32 color);
+    void notes(bool top);
+    void playfield(bool top);
+    const char* modeName() const;
+    void playbackInfo(float middle);
+    void library();
+    void topScreen();
+    void tablet();
+};
+
+}

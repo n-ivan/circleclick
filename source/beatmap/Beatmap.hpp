@@ -1,0 +1,40 @@
+#pragma once
+
+#include "gameplay/Coordinates.hpp"
+#include <string>
+#include <vector>
+
+namespace practice {
+
+struct Note {
+    Point point;
+    int time;
+    int number = 1;
+    int color = 0;
+    int stack = 0;
+};
+
+struct Color {
+    unsigned char red, green, blue;
+};
+
+struct Timing {
+    double time;
+    double length;
+};
+
+struct Beatmap {
+    std::string path, title, artist, version, audio, background;
+    float difficulty = 5, size = 5, approach = -1;
+    int circles = 0, sliders = 0, spinners = 0;
+    std::vector<Note> notes;
+    std::vector<Timing> timing;
+    std::vector<Color> palette;
+    float leniency = .7f;
+
+    Color color(int index) const;
+    void stackCircles(int format);
+    bool load(const std::string& filename, bool full);
+};
+
+}

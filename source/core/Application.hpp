@@ -1,0 +1,44 @@
+#pragma once
+
+#include "audio/Metronome.hpp"
+#include "audio/Music.hpp"
+#include "gameplay/Chart.hpp"
+#include "gameplay/Practice.hpp"
+#include "input/Controls.hpp"
+#include <citro3d.h>
+
+namespace practice {
+
+struct Application {
+    Session game{static_cast<u32>(osGetTime())};
+    Controls controls;
+    Metronome audio;
+    Music music;
+    bool streaming = false;
+    Chart chart;
+    bool rhythm = true;
+    std::vector<Beatmap> songs;
+    Beatmap selected;
+    size_t selection = 0;
+    bool browsing = false;
+    bool loadFailed = false;
+    bool saveFailed = false;
+    int binding = -1;
+    bool debug = false;
+    Point trail[8]{};
+    int length = 0;
+    int flash = 0;
+    Result feedback = Result::None;
+
+    void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
+    bool mapped() const { return streaming && rhythm; }
+
+private:
+    void browse();
+    void choose(u32 down);
+    void saveControls();
+    void restart();
+    bool input();
+};
+
+}

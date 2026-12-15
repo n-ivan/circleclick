@@ -72,6 +72,19 @@ For wireless deployment, open the Homebrew Launcher netloader with Y and
 run `make deploy`. Optionally set `DS_IP=192.168.1.100` in a local `.env`
 using the console's address. Without it, 3dslink uses discovery.
 
+## Code layout
+
+- `core/Application` owns the live session, input handling and frame loop.
+- `graphics/Renderer` draws both screens from a read-only application reference.
+- `beatmap/` handles SD discovery, parsing and circle stacking.
+- `gameplay/` handles coordinates, practice, difficulty and judgments.
+- `input/` separates saved control settings from 3DS button definitions.
+- `audio/` contains the playback clock, metronome and streaming decoder.
+
+The 3DS and host builds keep separate object and header dependency files in
+`build/3ds/` and `build/host/`. Use `make test` for the portable logic, or
+run `build/practice-test path/to/*.osu` after building to exercise local charts.
+
 ## Hardware playtest
 
 1. Press START then SELECT for free practice. In Tablet mode, touch each corner.

@@ -11,7 +11,14 @@ LDFLAGS := -specs=3dsx.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libctru/lib
 .PHONY: all deploy clean test
 all: circleclick.3dsx
 
-build/circleclick.elf build/practice-test: source/beatmap.hpp
+APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
+HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) \
+                source/audio/Playback.cpp source/input/Controls.cpp tests/practice.cpp
+APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
+HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
+COMPILE_FLAGS := -Isource -MMD -MP
+ARM_CXX := $(DEVKITARM)/bin/arm-none-eabi-g++
+LIBS := -lmpg123 -lvorbisidec -logg -lcitro2d -lcitro3d -lctru -lm
 
 -include .env
 
@@ -21,16 +28,25 @@ deploy: circleclick.3dsx
 circleclick.3dsx: build/circleclick.elf
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@
 
-build/circleclick.elf: source/main.cpp source/practice.hpp source/controls.hpp source/rhythm.hpp source/metronome.hpp source/music.hpp source/playback.hpp Makefile
-	mkdir -p build
-	$(DEVKITARM)/bin/arm-none-eabi-g++ $(CXXFLAGS) $(LDFLAGS) $< -o $@ -lmpg123 -lvorbisidec -logg -lcitro2d -lcitro3d -lctru -lm
+build/circleclick.elf: $(APP_OBJECTS)
+	$(ARM_CXX) $(ARCH) $(LDFLAGS) $^ -o $@ $(LIBS)
+
+build/3ds/%.o: %.cpp Makefile
+	mkdir -p $(@D)
+	$(ARM_CXX) $(CXXFLAGS) $(COMPILE_FLAGS) -c $< -o $@
 
 test: build/practice-test
 	./build/practice-test
 
-build/practice-test: tests/practice.cpp source/practice.hpp source/controls.hpp source/rhythm.hpp source/playback.hpp Makefile
-	mkdir -p build
-	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $< -o $@
+build/practice-test: $(HOST_OBJECTS)
+	$(CXX) $^ -o $@
+
+build/host/%.o: %.cpp Makefile
+	mkdir -p $(@D)
+	$(CXX) -std=c++17 -Wall -Wextra -Werror $(COMPILE_FLAGS) -c $< -o $@
+
+-include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d)
 
 clean:
+	rm -rf build/3ds build/host
 	rm -f build/circleclick.elf build/practice-test circleclick.3dsx

@@ -1,7 +1,8 @@
-#include "practice.hpp"
-#include "controls.hpp"
-#include "rhythm.hpp"
-#include "playback.hpp"
+#include "audio/Playback.hpp"
+#include "beatmap/BeatmapParser.hpp"
+#include "gameplay/Chart.hpp"
+#include "gameplay/Practice.hpp"
+#include "input/Controls.hpp"
 #include <cassert>
 #include <cstdio>
 

@@ -1,0 +1,19 @@
+#pragma once
+
+namespace practice {
+
+enum class Mode { Tablet, Touch, Hybrid };
+
+struct Controls {
+    static constexpr unsigned keyCount = 10;
+    Mode mode = Mode::Tablet;
+    int offset = 0;
+    unsigned buttons[2] = {0, 1};
+
+    void cycle(bool forward);
+    bool hit(bool touchDown, bool buttonDown) const;
+    bool load(const char* path);
+    bool save(const char* path) const;
+};
+
+}
