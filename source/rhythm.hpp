@@ -8,10 +8,17 @@ namespace practice {
 
 enum class Grade { None, Perfect, Good, LateOrEarly, Miss };
 
+struct Judgment {
+    Grade grade = Grade::None;
+    Point point{};
+    int time = 0;
+    int offset = 0;
+};
+
 struct Chart {
     static constexpr int duration = 30000;
     static constexpr int beat = 500;
-    static constexpr int lead = 1000;
+    Difficulty rules;
     const Beatmap* song = nullptr;
     int count = 56;
     int end = duration;
@@ -19,6 +26,7 @@ struct Chart {
     void use(const Beatmap& map)
     {
         song = &map;
+        rules = Difficulty::from(map.size, map.approach, map.difficulty);
         count = map.notes.size();
         end = map.notes.back().time + 500;
     }
@@ -32,8 +40,17 @@ struct Chart {
     int partial = 0;
     int combo = 0;
     int best = 0;
-    int judgedAt = 0;
-    Grade last = Grade::None;
+    Judgment recent[4]{};
+    int lastOffset = 0;
+
+    void record(Grade grade)
+    {
+        int offset = time - noteTime(next);
+        if (grade != Grade::Miss)
+            lastOffset = offset;
+        recent[next % 4] = {grade, target(next), time, offset};
+        ++next;
+    }
 
     static constexpr int due(int index) { return 2000 + index * beat; }
 
@@ -53,34 +70,31 @@ struct Chart {
     int score() const { return 300 * perfect + 100 * good + 50 * partial; }
     double accuracy() const { return next ? score() / (3.0 * next) : 100.0; }
 
-    Grade update(int now, Point cursor, bool pressed)
+    Grade update(int now, Point cursor, int presses)
     {
         time = std::max(time, now);
         Grade result = Grade::None;
-        while (next < count && time > noteTime(next) + 150) {
-            ++next;
+        while (next < count && time > noteTime(next) + rules.partial) {
+            record(Grade::Miss);
             combo = 0;
             result = Grade::Miss;
         }
-        if (next < count && pressed && time >= noteTime(next) - 150 &&
-            distanceSquared(cursor, target(next)) <= radius * radius) {
+        while (next < count && presses > 0 && time >= noteTime(next) - rules.partial &&
+               distanceSquared(cursor, target(next)) <= rules.hitRadius * rules.hitRadius) {
+            --presses;
             int error = std::abs(time - noteTime(next));
-            if (error <= 50) {
+            if (error <= rules.great) {
                 ++perfect;
                 result = Grade::Perfect;
-            } else if (error <= 100) {
+            } else if (error <= rules.good) {
                 ++good;
                 result = Grade::Good;
             } else {
                 ++partial;
                 result = Grade::LateOrEarly;
             }
-            ++next;
+            record(result);
             best = std::max(best, ++combo);
-        }
-        if (result != Grade::None) {
-            last = result;
-            judgedAt = time;
         }
         return result;
     }

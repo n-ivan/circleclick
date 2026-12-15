@@ -17,8 +17,14 @@ Extract each song into its own folder under `/3ds/circleclick/Songs/`.
 Keep the original relative audio filenames. The browser lists standard
 `.osu` difficulties with circles and MP3 or Ogg Vorbis audio. Mixed charts
 are explicitly marked as previews: sliders and spinners are skipped, not
-scored. Timing comes from the chart; hit windows and target size still use
-the practice defaults.
+scored. Mapped circles use the chart's Circle Size, Approach Rate and
+Overall Difficulty. Older charts without AR use OD instead. Circle stacks
+are offset together with their hit areas. Slider-dependent stacks are not
+yet supported. Combo numbers include skipped objects, so gaps are expected.
+
+Aim for the white-outlined circle first. Hits are processed in time order.
+Press SELECT to show the latest signed timing error (negative is early,
+positive is late). This is separate from the saved audio offset.
 
 With songs installed, use the D-pad to select a difficulty, A to play or
 B for practice. Tap the touchscreen while paused to reopen the browser.

@@ -228,7 +228,8 @@ struct PracticeView {
         if (rhythm) {
             int elapsed = mapped() ? music.clock.elapsed : audio.milliseconds();
             int adjusted = adjustedTime(elapsed, controls.offset, chart.end);
-            Grade grade = chart.update(adjusted, game.cursor, pressed);
+            int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
+            Grade grade = chart.update(adjusted, game.cursor, presses);
             if (mapped() && chart.finished())
                 music.stop();
             if (grade == Grade::Miss)
@@ -258,29 +259,69 @@ struct PracticeView {
         C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, 1.5f, white);
     }
 
+    void approachRing(Point center, float size, u32 color)
+    {
+        static Point unit[33];
+        if (!unit[0].horizontal) {
+            for (int index = 0; index <= 32; ++index) {
+                float angle = index * (6.2831853f / 32);
+                unit[index] = {std::cos(angle), std::sin(angle)};
+            }
+        }
+        for (int index = 0; index < 32; ++index)
+            C2D_DrawLine(center.horizontal + size * unit[index].horizontal,
+                         center.vertical + size * unit[index].vertical, color,
+                         center.horizontal + size * unit[index + 1].horizontal,
+                         center.vertical + size * unit[index + 1].vertical, color, 1.5f, 0);
+    }
+
     void notes(bool top)
     {
-        for (int index = std::min(chart.next + 7, chart.count - 1); index >= chart.next; --index) {
+        for (int index = std::min(chart.next + 15, chart.count - 1); index >= chart.next; --index) {
             int remaining = chart.noteTime(index) - chart.time;
-            if (remaining > Chart::lead)
+            if (remaining > chart.rules.preempt)
                 continue;
             Point center = screen(chart.target(index), top);
             u32 color = index == chart.next ? mint : C2D_Color32(109, 139, 190, 255);
-            float size = radius * scale;
-            float ring = size + 25.f * std::max(0, remaining) / Chart::lead;
-            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, ring, color);
-            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, ring - 1.5f, panel);
+            int number = 1 + index % 4;
+            if (mapped()) {
+                const Note& note = selected.notes[index];
+                Color combo = selected.color(note.color);
+                color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
+                number = note.number;
+            }
+            float size = chart.rules.hitRadius * scale;
+            float progress = float(std::max(0, remaining)) / chart.rules.preempt;
+            float ring = size + (mapped() ? size * 3 : 25.f) * progress;
+            if (remaining > 0)
+                approachRing(center, ring, color);
+            if (mapped() && index == chart.next)
+                C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size + 1, white);
             C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size, color);
             C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size - 2, ink);
-            char number[] = {static_cast<char>('1' + index % 4), 0};
-            label(center.horizontal, center.vertical - 10, number, white, .62f);
+            char digits[12];
+            int length = std::snprintf(digits, sizeof(digits), "%d", number);
+            float font = std::min(.62f, size / (12.f * length));
+            label(center.horizontal, center.vertical - 16 * font, digits, white, font);
         }
         float middle = top ? 200 : 160;
         if (!mapped() && chart.time < 1000)
             label(middle, 105, "Get ready   /   120 BPM", white, .6f);
-        if (chart.last != Grade::None && chart.time - chart.judgedAt < 350) {
+        for (const auto& judgment : chart.recent) {
+            int age = chart.time - judgment.time;
+            if (judgment.grade == Grade::None || age >= 320)
+                continue;
             const char* grades[] = {"", "300", "100", "50", "MISS"};
-            label(middle, 214, grades[static_cast<int>(chart.last)], chart.last == Grade::Miss ? coral : mint);
+            Point point = screen(judgment.point, top);
+            float row = std::clamp(point.vertical - 24 - age * .04f, 2.f, 218.f);
+            float center = std::clamp(point.horizontal, middle - 134, middle + 134);
+            label(center, row, grades[static_cast<int>(judgment.grade)], judgment.grade == Grade::Miss ? coral : mint);
+        }
+        if (debug && chart.next > chart.misses()) {
+            char timing[48];
+            std::snprintf(timing, sizeof(timing), "%+d ms  %s", chart.lastOffset,
+                          chart.lastOffset < 0 ? "early" : chart.lastOffset > 0 ? "late" : "on time");
+            label(middle, 219, timing, white, .42f);
         }
         C2D_DrawRectSolid(middle - 160, 0, 0, 320.f * chart.time / chart.end, 2, mint);
     }

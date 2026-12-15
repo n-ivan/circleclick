@@ -40,6 +40,50 @@ static void testChart()
     std::puts("Passed: 303 timing offsets, combo breaks, perfect and idle 30-second charts");
 }
 
+static void testCircleRules()
+{
+    for (int level = 0; level <= 10; ++level) {
+        Beatmap map;
+        map.difficulty = map.approach = map.size = level;
+        map.notes = {{{200, 100}, 1000}};
+        for (int offset = -201; offset <= 201; ++offset) {
+            Chart chart;
+            chart.use(map);
+            int error = std::abs(offset);
+            Grade expected = error < 80 - 6 * level ? Grade::Perfect :
+                             error < 140 - 8 * level ? Grade::Good :
+                             error < 200 - 10 * level ? Grade::LateOrEarly :
+                             offset < 0 ? Grade::None : Grade::Miss;
+            assert(chart.update(1000 + offset, {200, 100}, 1) == expected);
+            if (expected != Grade::None && expected != Grade::Miss)
+                assert(chart.lastOffset == offset);
+        }
+    }
+    assert(Difficulty::from(0, 0, 0).preempt == 1800);
+    assert(Difficulty::from(5, 5, 5).preempt == 1200);
+    assert(Difficulty::from(10, 10, 10).preempt == 450);
+    for (int format : {5, 14}) {
+        Beatmap map;
+        map.approach = 5;
+        map.notes = {{{100, 100}, 1000}, {{300, 300}, 1020}, {{100, 100}, 1050},
+                     {{100, 100}, 1100}, {{100, 100}, 2000}};
+        map.stackCircles(format);
+        assert(map.notes[0].stack == 2 && map.notes[2].stack == 1 && map.notes[4].stack == 0);
+        assert(std::abs(map.notes[0].point.horizontal - 93.597f) < .01f);
+        Chart chart;
+        chart.use(map);
+        assert(chart.update(1000, {300, 300}, 1) == Grade::None);
+        assert(chart.update(1000, {126, 100}, 1) == Grade::None);
+        assert(chart.update(1000, {125, 100}, 1) == Grade::None);
+        assert(chart.update(1000, {125, 94}, 1) == Grade::Perfect);
+        assert(chart.update(1020, {300, 300}, 1) == Grade::Perfect);
+        assert(chart.update(1075, {100, 100}, 2) == Grade::Perfect);
+        assert(chart.next == 4 && chart.best == 4);
+        assert(chart.recent[2].offset == 25 && chart.recent[3].offset == -25);
+    }
+    std::puts("Passed: 4433 OD offsets, AR, CS, legacy and modern stacks, overlapping hits");
+}
+
 static void testBeatmap(const char* path)
 {
     Beatmap summary, map;
@@ -55,6 +99,9 @@ static void testBeatmap(const char* path)
         assert(chart.update(note.time, note.point, true) == Grade::Perfect);
     chart.update(chart.end, {}, false);
     assert(chart.finished() && chart.best == map.circles && chart.accuracy() == 100);
+    std::printf("Radius %.2f, AR %d ms, 300 within %d ms, %zu colours, %zu stacked\n",
+                chart.rules.hitRadius, chart.rules.preempt, chart.rules.great, map.palette.size(),
+                size_t(std::count_if(map.notes.begin(), map.notes.end(), [](const Note& note) { return note.stack > 0; })));
     std::printf("%s / %s: %d perfect, %d sliders, %d spinners, first %d ms, last %d ms\n",
                 map.title.c_str(), map.version.c_str(), chart.best, map.sliders, map.spinners,
                 map.notes.front().time, map.notes.back().time);
@@ -62,6 +109,22 @@ static void testBeatmap(const char* path)
 
 int main(int argc, char** argv)
 {
+    testCircleRules();
+    const char* fixture = "build/combo-test.osu";
+    auto file = std::fopen(fixture, "w");
+    assert(file);
+    std::fputs("osu file format v5\n[General]\nAudioFilename: song.mp3\n[Difficulty]\nOverallDifficulty:7\n"
+               "[Colours]\nCombo1 : 128,64,0\nCombo2: 255,0,0\nCombo3: 0,255,128\n[HitObjects]\n"
+               "100,100,500,1,0\n100,120,700,2,0\n100,150,900,1,0\n200,200,1200,21,0\n"
+               "250,160,1500,8,0\n300,190,2000,1,0\n", file);
+    std::fclose(file);
+    Beatmap combos;
+    assert(combos.load(fixture, true));
+    assert(combos.approach == 7 && combos.palette.size() == 3);
+    assert(combos.notes[0].number == 1 && combos.notes[1].number == 3);
+    assert(combos.notes[2].number == 1 && combos.color(combos.notes[2].color).green == 255);
+    assert(combos.notes[3].number == 1 && combos.color(combos.notes[3].color).red == 128);
+    std::remove(fixture);
     for (int index = 1; index < argc; ++index)
         testBeatmap(argv[index]);
     assert(relativeFile("root", "../outside.mp3").empty());
