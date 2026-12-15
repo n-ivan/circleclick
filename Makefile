@@ -2,11 +2,11 @@ DEVKITPRO ?= /opt/devkitpro
 DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-CFLAGS := $(ARCH) -O2 -Wall -Wextra -mword-relocations -ffunction-sections \
+CXXFLAGS := -std=gnu++17 $(ARCH) -O2 -Wall -Wextra -mword-relocations -ffunction-sections \
           -D__3DS__ -I$(DEVKITPRO)/libctru/include
 LDFLAGS := -specs=3dsx.specs -L$(DEVKITPRO)/libctru/lib
 
-.PHONY: all deploy clean
+.PHONY: all deploy clean test
 all: circleclick.3dsx
 
 -include .env
@@ -17,9 +17,16 @@ deploy: circleclick.3dsx
 circleclick.3dsx: build/circleclick.elf
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@
 
-build/circleclick.elf: source/main.c Makefile
+build/circleclick.elf: source/main.cpp source/practice.hpp Makefile
 	mkdir -p build
-	$(DEVKITARM)/bin/arm-none-eabi-gcc $(CFLAGS) $(LDFLAGS) $< -o $@ -lctru -lm
+	$(DEVKITARM)/bin/arm-none-eabi-g++ $(CXXFLAGS) $(LDFLAGS) $< -o $@ -lcitro2d -lcitro3d -lctru -lm
+
+test: build/practice-test
+	./build/practice-test
+
+build/practice-test: tests/practice.cpp source/practice.hpp Makefile
+	mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $< -o $@
 
 clean:
-	rm -f build/circleclick.elf circleclick.3dsx
+	rm -f build/circleclick.elf build/practice-test circleclick.3dsx
