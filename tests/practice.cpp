@@ -1,4 +1,5 @@
 #include "audio/Playback.hpp"
+#include "core/Menu.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "gameplay/Chart.hpp"
 #include "gameplay/Practice.hpp"
@@ -247,8 +248,84 @@ static void testBeatmap(const char* path)
                 map.notes.front().time, map.notes.back().time);
 }
 
+static void testMenu()
+{
+    Menu menu;
+    auto tap = [&](int column, int row) {
+        assert(menu.touch(true, column, row) == Action::None);
+        return menu.touch(false, 0, 0);
+    };
+    tap(160, 77);
+    assert(menu.page == Page::Library && menu.selected() == -1);
+    assert(tap(230, 210) == Action::Practice);
+    tap(45, 208);
+    assert(menu.page == Page::Home);
+    assert(tap(244, 216) == Action::Practice);
+    tap(64, 154);
+    assert(menu.page == Page::Settings && tap(200, 45) == Action::Mode);
+    assert(tap(30, 96) == Action::Offset && menu.direction == -1);
+    assert(tap(60, 145) == Action::NoFail);
+    tap(160, 204);
+    menu.press(Button::Right);
+    menu.press(Button::Confirm);
+    assert(menu.page == Page::Stats);
+    menu.press(Button::Back);
+    menu.press(Button::Up);
+    menu.press(Button::Confirm);
+    assert(menu.page == Page::Library);
+    std::vector<Beatmap> maps(7);
+    for (int index = 0; index < 7; ++index) {
+        maps[index].title = index < 4 ? "Song A" : "Song B";
+        maps[index].audio = index < 4 ? "song.mp3" : std::to_string(index);
+        maps[index].circles = 1;
+    }
+    menu.group(maps);
+    assert(menu.groups.size() == 4 && menu.circles == 7 && menu.selected() == 0);
+    tap(275, 166);
+    assert(menu.selected() == 2 && menu.firstTab() == 1);
+    tap(275, 166);
+    assert(menu.selected() == 3 && tap(210, 214) == Action::Play);
+    menu.touch(true, 50, 108);
+    menu.touch(true, 50, 60);
+    menu.touch(false, 0, 0);
+    assert(menu.selected() == 4);
+    menu.press(Button::Up);
+    assert(menu.selected() == 3);
+    menu.press(Button::Right);
+    assert(menu.selected() == 0);
+    menu.press(Button::Up);
+    assert(menu.firstRow() == 1 && menu.selected() == 6);
+    assert(menu.press(Button::Toggle) == Action::NoFail);
+    assert(menu.press(Button::Practice) == Action::Practice);
+    menu.press(Button::Back);
+    assert(tap(40, 222) == Action::Exit);
+    std::puts("Passed: touch and D-pad menus, grouped difficulties, swipes, empty library, settings");
+}
+
 int main(int argc, char** argv)
 {
+    testMenu();
+    if (argc > 1) {
+        std::vector<Beatmap> library;
+        for (int index = 1; index < argc; ++index) {
+            Beatmap summary;
+            assert(summary.load(argv[index], false));
+            library.push_back(std::move(summary));
+        }
+        Menu menu;
+        menu.group(library);
+        menu.show(Page::Library);
+        for (const auto& group : menu.groups) {
+            for (int tab = 0; tab < group.count; ++tab) {
+                assert(menu.selected() == group.first + tab);
+                assert(menu.press(Button::Confirm) == Action::Play);
+                menu.press(Button::Right);
+            }
+            menu.press(Button::Down);
+        }
+        std::printf("Menu: %zu songs, %zu selectable charts, %d objects\n",
+                    menu.groups.size(), library.size(), menu.circles + menu.sliders + menu.spinners);
+    }
     testCircleRules();
     testSliders();
     testSpinners();

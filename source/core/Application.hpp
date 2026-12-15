@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/Metronome.hpp"
+#include "core/Menu.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "gameplay/Practice.hpp"
@@ -19,8 +20,8 @@ struct Application {
     bool rhythm = true;
     std::vector<Beatmap> songs;
     Beatmap selected;
-    size_t selection = 0;
-    bool browsing = false;
+    Menu menu;
+    bool waitForLift = false;
     bool loadFailed = false;
     bool saveFailed = false;
     int binding = -1;
@@ -34,8 +35,8 @@ struct Application {
     bool mapped() const { return streaming && rhythm; }
 
 private:
-    void browse();
-    void choose(u32 down);
+    void browse(Page page = Page::Library);
+    bool choose(u32 down);
     void saveControls();
     void restart();
     bool input();

@@ -33,7 +33,9 @@ private:
     void playfield(bool top);
     const char* modeName() const;
     void playbackInfo(float middle);
-    void library();
+    C2D_Font menuFont = nullptr;
+    C2D_SpriteSheet art = nullptr;
+    void menuScreen(bool top);
     void topScreen();
     void tablet();
 };

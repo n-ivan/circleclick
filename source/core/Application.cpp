@@ -10,39 +10,75 @@ namespace {
 constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 }
 
-void Application::browse()
+void Application::browse(Page page)
 {
     music.stop();
     audio.reset(false);
     game.paused = false;
     binding = -1;
-    browsing = true;
+    menu.show(page);
+    waitForLift = hidKeysHeld() & KEY_TOUCH;
     loadFailed = false;
 }
 
-void Application::choose(u32 down)
+bool Application::choose(u32 down)
 {
-    if (down & KEY_B) {
-        browsing = streaming = false;
+    ++menu.age;
+    if (menu.pulse)
+        --menu.pulse;
+    bool touching = hidKeysHeld() & KEY_TOUCH;
+    if (!touching)
+        waitForLift = false;
+    touchPosition touch{};
+    if (touching)
+        hidTouchRead(&touch);
+    Button button = Button::None;
+    if (down & KEY_B) button = Button::Back;
+    else if (down & KEY_A) button = Button::Confirm;
+    else if (down & KEY_X) button = Button::Toggle;
+    else if (down & KEY_Y) button = Button::Practice;
+    else if (down & KEY_DUP) button = Button::Up;
+    else if (down & KEY_DDOWN) button = Button::Down;
+    else if (down & KEY_DLEFT) button = Button::Left;
+    else if (down & KEY_DRIGHT) button = Button::Right;
+    int previous = menu.selected();
+    Action action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
+                                          : menu.press(button);
+    if (menu.selected() != previous || menu.page != Page::Library)
+        loadFailed = false;
+    switch (action) {
+    case Action::Exit:
+        return false;
+    case Action::Practice:
+        menu.show(Page::Hidden);
+        streaming = false;
         rhythm = true;
         restart();
-    } else if (!songs.empty()) {
-        if (down & (KEY_DDOWN | KEY_DRIGHT | KEY_DUP | KEY_DLEFT)) {
-            bool forward = down & (KEY_DDOWN | KEY_DRIGHT);
-            selection = (selection + (forward ? 1 : songs.size() - 1)) % songs.size();
-            loadFailed = false;
-        } else if (down & KEY_X) {
-            controls.noFail = !controls.noFail;
-            saveControls();
-        } else if (down & KEY_A) {
-            loadFailed = !selected.load(songs[selection].path, true);
-            if (!loadFailed) {
-                browsing = false;
-                rhythm = streaming = true;
-                restart();
-            }
+        break;
+    case Action::Play:
+        loadFailed = !selected.load(songs[menu.selected()].path, true);
+        if (!loadFailed) {
+            menu.show(Page::Hidden);
+            rhythm = streaming = true;
+            restart();
         }
+        break;
+    case Action::Mode:
+        controls.cycle(menu.direction > 0);
+        saveControls();
+        break;
+    case Action::Offset:
+        controls.offset = std::clamp(controls.offset + menu.direction * 5, -250, 250);
+        saveControls();
+        break;
+    case Action::NoFail:
+        controls.noFail = !controls.noFail;
+        saveControls();
+        break;
+    case Action::None:
+        break;
     }
+    return true;
 }
 
 void Application::saveControls()
@@ -74,10 +110,8 @@ bool Application::input()
 {
     hidScanInput();
     u32 down = hidKeysDown();
-    if (browsing) {
-        choose(down);
-        return true;
-    }
+    if (menu.page != Page::Hidden)
+        return choose(down);
     if (streaming && !game.paused && (music.error() || (!rhythm && music.finished))) {
         if (down & KEY_A) {
             restart();
@@ -95,13 +129,13 @@ bool Application::input()
         }
     }
     if (rhythm && chart.finished()) {
-        if (mapped() && (down & KEY_B)) {
-            browse();
+        if (down & KEY_B) {
+            browse(mapped() ? Page::Library : Page::Home);
             return true;
         }
         if (down & KEY_A)
             restart();
-        return !(down & KEY_B);
+        return true;
     }
     if (down & KEY_START) {
         chart.spinner.tracking = false;
@@ -140,7 +174,7 @@ bool Application::input()
             flash = 0;
             saveControls();
         } else if (down & KEY_B) {
-            return false;
+            browse(Page::Home);
         } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
             binding = (down & KEY_X) ? 0 : 1;
         } else if (down & (KEY_A | KEY_SELECT)) {
@@ -207,13 +241,10 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     controls.load(configPath);
     songs = scanSongs("sdmc:/3ds/circleclick/Songs");
+    menu.group(songs);
     Renderer renderer(*this);
     if (!renderer.ready())
         return;
-    if (songs.empty())
-        restart();
-    else
-        browse();
     while (aptMainLoop()) {
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         if (!input()) {

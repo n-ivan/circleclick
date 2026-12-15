@@ -12,7 +12,7 @@ LDFLAGS := -specs=3dsx.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libctru/lib
 all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
-HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) \
+HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) source/core/Menu.cpp \
                 source/audio/Playback.cpp source/input/Controls.cpp tests/practice.cpp
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
@@ -25,8 +25,26 @@ LIBS := -lmpg123 -lvorbisidec -logg -lcitro2d -lcitro3d -lctru -lm
 deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
-circleclick.3dsx: build/circleclick.elf
-	$(DEVKITPRO)/tools/bin/3dsxtool $< $@
+ROMFS := build/romfs
+circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt
+	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
+
+build/circleclick.smdh: assets/icon.png Makefile
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/smdhtool --create CircleClick "Dual-screen rhythm game" CircleClick $< $@
+
+$(ROMFS)/menu.t3x: assets/title.png assets/ocean.png Makefile
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/tex3ds --atlas -f rgb565 -z auto -o $@ $(filter %.png,$^)
+
+$(ROMFS)/menu.bcfnt: assets/Lato-BlackItalic.ttf Makefile
+	mkdir -p $(@D)
+	seq 32 126 > build/menu-glyphs.txt
+	$(DEVKITPRO)/tools/bin/mkbcfnt -s 26 -w build/menu-glyphs.txt -o $@ $<
+
+$(ROMFS)/OFL.txt: assets/OFL.txt
+	mkdir -p $(@D)
+	cp $< $@
 
 build/circleclick.elf: $(APP_OBJECTS)
 	$(ARM_CXX) $(ARCH) $(LDFLAGS) $^ -o $@ $(LIBS)
@@ -48,5 +66,6 @@ build/host/%.o: %.cpp Makefile
 -include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d)
 
 clean:
-	rm -rf build/3ds build/host
+	rm -rf build/3ds build/host $(ROMFS)
+	rm -f build/menu-glyphs.txt build/circleclick.smdh
 	rm -f build/circleclick.elf build/practice-test circleclick.3dsx

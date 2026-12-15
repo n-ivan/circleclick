@@ -28,6 +28,7 @@ struct Timing {
 
 struct Beatmap {
     std::string path, title, artist, version, audio, background;
+    std::string creator;
     float difficulty = 5, size = 5, approach = -1;
     int circles = 0, sliders = 0, spinners = 0;
     std::vector<Note> notes;

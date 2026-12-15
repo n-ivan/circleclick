@@ -1,5 +1,10 @@
 # CircleClick
 
+Tap **Play** to browse songs, **Settings** to adjust the input mode,
+offset and No Fail, or **Stats** to see library totals. Navigate with
+the D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
+Press Y or tap Practice on the home screen for the built-in rhythm chart.
+
 Native Nintendo 3DS rhythm practice. Press START, then D-pad Left or Right
 to change modes without resetting the score. Press START again to resume.
 
@@ -46,8 +51,9 @@ Aim for the white-outlined circle first. Hits are processed in time order.
 Press SELECT to show the latest signed timing error (negative is early,
 positive is late). This is separate from the saved audio offset.
 
-With songs installed, use the D-pad to select a difficulty, A to play or
-B for practice. Tap the touchscreen while paused to reopen the browser.
+Use Up/Down or swipe vertically to browse songs. Use Left/Right or tap
+a difficulty tab, then A or Play to start. B returns home. Tap the
+touchscreen while paused to reopen the browser.
 After a song, A retries and B returns to the browser. Restart the app to
 rescan the SD card.
 
@@ -59,7 +65,7 @@ The next target is mint. Hits within 50, 100 or 150 ms award 300, 100
 or 50 points respectively. A missed note breaks the combo. Accuracy is
 points earned divided by the maximum for judged notes.
 
-At results, A retries and B exits. During play, START pauses; press SELECT
+At practice results, A retries and B returns home. During play, START pauses; press SELECT
 while paused to switch between the chart and untimed target practice.
 If audio is unavailable, the chart uses a silent clock. Check for
 `sdmc:/3ds/dspfirm.cdc` on the console if silent mode appears.
@@ -107,7 +113,7 @@ run `build/practice-test path/to/*.osu` after building to exercise local charts.
 
 ## Hardware playtest
 
-1. Press START then SELECT for free practice. In Tablet mode, touch each corner.
+1. Press Y from home, then START and SELECT for free practice. In Tablet mode, touch each corner.
    The top cursor should follow within the centered
    playfield, 40 pixels in from either side. Lift to freeze it.
 2. Aim at the mint target and press L or D-pad Right. A hit moves the
@@ -115,8 +121,7 @@ run `build/practice-test path/to/*.osu` after building to exercise local charts.
    should not repeat. In Hybrid, repeat on the lower screen. In Touch,
    verify that dragging onto a target and pressing buttons do not score.
 3. Press START to pause. Use X or Y, then an unused button, to change
-   either binding in Tablet or Hybrid. START resumes, A restarts and B exits
-   from the pause menu.
+   either binding in Tablet or Hybrid. START resumes, A restarts and B returns home.
 4. Toggle SELECT during play to check average FPS, frame time and free
    linear memory. Check for stable 60 FPS and responsive aim on original
    hardware before moving on to the timed practice chart.

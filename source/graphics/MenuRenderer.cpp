@@ -1,0 +1,242 @@
+#include "graphics/Renderer.hpp"
+#include "core/Application.hpp"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace practice {
+namespace {
+
+const u32 navy = C2D_Color32(15, 17, 51, 255);
+const u32 dark = C2D_Color32(6, 8, 31, 255);
+const u32 slate = C2D_Color32(56, 59, 105, 255);
+const u32 lilac = C2D_Color32(182, 187, 243, 255);
+const u32 pink = C2D_Color32(248, 10, 100, 255);
+const u32 cyan = C2D_Color32(23, 239, 246, 255);
+const u32 white = C2D_Color32(255, 255, 255, 255);
+
+void rounded(float left, float row, float width, float height, float radius, u32 color)
+{
+    C2D_DrawRectSolid(left + radius, row, 0, width - radius * 2, height, color);
+    C2D_DrawRectSolid(left, row + radius, 0, width, height - radius * 2, color);
+    for (float column : {left + radius, left + width - radius})
+        for (float center : {row + radius, row + height - radius})
+            C2D_DrawCircleSolid(column, center, 0, radius, color);
+}
+
+void button(float left, float row, float width, float height, u32 color, bool focused = false)
+{
+    float curve = height * .25f;
+    rounded(left + 2, row + 4, width, height, curve, dark);
+    rounded(left, row, width, height, curve, focused ? white : C2D_Color32(108, 111, 162, 255));
+    float inset = focused ? 2 : 1;
+    rounded(left + inset, row + inset, width - 2 * inset, height - inset - (focused ? 2 : 0), curve - inset, color);
+}
+
+void playIcon(float left, float center, float size)
+{
+    C2D_DrawTriangle(left, center - size, white, left, center + size, white,
+                     left + size * 1.6f, center, white, 0);
+}
+
+void bars(float left, float baseline, u32 color, int age)
+{
+    for (int index = 0; index < 5; ++index) {
+        float height = 9 + 6 * std::sin(age * .115f + index * 1.2f);
+        C2D_DrawRectSolid(left + index * 5, baseline - height, 0, 3, height, color);
+    }
+}
+
+struct Canvas {
+    C2D_TextBuf buffer;
+    C2D_Font font;
+    C2D_SpriteSheet art;
+
+    void text(const char* message, float column, float center, float height, float limit,
+              u32 color = white, bool centered = false) const
+    {
+        C2D_Text parsed;
+        if (font && std::all_of(message, message + std::strlen(message),
+            [](unsigned char value) { return value >= 32 && value < 127; }))
+            C2D_TextFontParse(&parsed, font, buffer, message);
+        else
+            C2D_TextParse(&parsed, buffer, message);
+        float width, rows;
+        C2D_TextGetDimensions(&parsed, 1, 1, &width, &rows);
+        if (width <= 0 || rows <= 0)
+            return;
+        float factor = std::min(height / rows, limit / width);
+        C2D_DrawText(&parsed, C2D_WithColor, column - (centered ? width * factor / 2 : 0),
+                     center - rows * factor / 2, 0, factor, factor, color);
+    }
+
+    void scene(int index, float zoom = 1) const
+    {
+        if (art)
+            C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, index), 200 * (1 - zoom), 120 * (1 - zoom),
+                            0, nullptr, zoom, zoom);
+        else
+            text("CircleClick", 200, 122, 64, 365, pink, true);
+    }
+};
+
+void home(const Canvas& canvas, const Menu& menu)
+{
+    float lift = 2 + menu.pulse * .25f;
+    float row = 42 - (menu.focus == 0 ? lift : 0);
+    button(18, row, 284, 77, pink, menu.focus == 0);
+    playIcon(82, row + 39, 17);
+    canvas.text("Play", 125, row + 36, 62, 128);
+    float settings = 138 - (menu.focus == 1 ? lift : 0);
+    float stats = 138 - (menu.focus == 2 ? lift : 0);
+    button(15, settings, 140, 49, slate, menu.focus == 1);
+    button(165, stats, 140, 49, slate, menu.focus == 2);
+    for (int index = 0; index < 8; ++index) {
+        float angle = index * .785398f;
+        C2D_DrawCircleSolid(36 + 9 * std::cos(angle), settings + 25 + 9 * std::sin(angle), 0, 2.6f, white);
+    }
+    C2D_DrawCircleSolid(36, settings + 25, 0, 9, white);
+    C2D_DrawCircleSolid(36, settings + 25, 0, 4, slate);
+    canvas.text("Settings", 54, settings + 23, 25, 92);
+    for (int index = 0; index < 3; ++index)
+        C2D_DrawRectSolid(186 + index * 8, stats + 25 - index * 6, 0, 6, 10 + index * 6, white);
+    canvas.text("Stats", 218, stats + 23, 28, 74);
+    if (menu.focus == 3)
+        rounded(9, 201, 83, 32, 9, pink);
+    C2D_DrawCircleSolid(27, 217, 0, 8, white);
+    C2D_DrawCircleSolid(27, 217, 0, 5, menu.focus == 3 ? pink : navy);
+    C2D_DrawRectSolid(25, 206, 0, 4, 10, white);
+    canvas.text("Exit", 43, 216, 22, 48);
+    canvas.text("Y   Practice", 210, 216, 18, 95, lilac);
+}
+
+void songInfo(const Canvas& canvas, const Application& app)
+{
+    const auto& menu = app.menu;
+    const auto& map = app.songs[menu.selected()];
+    canvas.scene(1);
+    u32 shade = C2D_Color32(6, 12, 43, 195);
+    C2D_DrawRectangle(0, 0, 0, 400, 240, shade, 0, shade, 0);
+    char line[128];
+    canvas.text(map.title.c_str(), 15, 47, 52, 255);
+    canvas.text(map.artist.c_str(), 16, 85, 30, 231, cyan);
+    std::snprintf(line, sizeof(line), "Mapped by %.86s", map.creator.empty() ? "Unknown" : map.creator.c_str());
+    canvas.text(line, 16, 111, 17, 225);
+    rounded(15, 132, 116, 25, 12, pink);
+    canvas.text(map.version.c_str(), 73, 143, 19, 99, white, true);
+    std::snprintf(line, sizeof(line), "CS %g     AR %g     OD %g     HP %g", map.size, map.approach, map.difficulty, map.drain);
+    canvas.text(line, 16, 178, 18, 230);
+    rounded(12, 197, 261, 31, 7, navy);
+    std::snprintf(line, sizeof(line), "%d circles     %d sliders     %d spinners", map.circles, map.sliders, map.spinners);
+    canvas.text(line, 22, 211, 16, 241);
+    rounded(291, 197, 101, 31, 7, navy);
+    canvas.text(app.controls.noFail ? "X  No Fail ON" : "X  No Fail OFF", 341, 211, 15, 92, cyan, true);
+}
+
+void songList(const Canvas& canvas, const Application& app)
+{
+    const Menu& menu = app.menu;
+    if (menu.groups.empty()) {
+        canvas.text("No songs yet", 160, 74, 30, 290, white, true);
+        canvas.text("Copy beatmaps to /3ds/circleclick/Songs/", 160, 112, 15, 304, lilac, true);
+    } else {
+        if (menu.groups.size() == 1) {
+            canvas.text("SONG LIBRARY    /    01", 160, 22, 15, 295, lilac, true);
+            canvas.text("Choose a difficulty", 160, 122, 18, 280, white, true);
+        }
+        for (int row = 0; row < 3 && menu.firstRow() + row < int(menu.groups.size()); ++row) {
+            int index = menu.firstRow() + row;
+            const auto& map = app.songs[menu.groups[index].first];
+            bool active = index == menu.song;
+            float left = active ? 4 + menu.pulse * .4f : 9;
+            float top = 4 + row * 48 + (menu.groups.size() == 1 ? 48 : 0);
+            button(left, top, 320 - 2 * left, 41, active ? pink : slate, active);
+            if (canvas.art)
+                C2D_DrawImageAt(C2D_SpriteSheetGetImage(canvas.art, 1), left + 4, top + 3, 0, nullptr, .19f, .146f);
+            canvas.text(map.title.c_str(), left + 88, top + 12, 20, 167);
+            canvas.text(map.artist.c_str(), left + 88, top + 29, 15, 167, active ? white : lilac);
+            if (active)
+                bars(280, top + 30, white, menu.age);
+        }
+        const auto& group = menu.groups[menu.song];
+        for (int tab = 0; tab < 3 && menu.firstTab() + tab < group.count; ++tab) {
+            int index = menu.firstTab() + tab;
+            bool active = index == group.difficulty;
+            float left = 6 + tab * 105;
+            button(left, 150, 98, 31, active ? cyan : slate);
+            canvas.text(app.songs[group.first + index].version.c_str(), left + 49, 164, 19, 88,
+                        active ? navy : white, true);
+        }
+    }
+    button(7, 195, 116, 37, slate);
+    canvas.text("<  Back", 65, 212, 21, 104, white, true);
+    button(132, 194, 181, 39, pink);
+    playIcon(154, 214, 9);
+    canvas.text(menu.groups.empty() ? "Practice" : "Play", 234, 211, 28, 118, white, true);
+    if (app.loadFailed || app.saveFailed) {
+        rounded(24, 63, 272, 44, 8, dark);
+        canvas.text(app.loadFailed ? "Cannot read chart" : "Settings not saved", 160, 84, 21, 255, white, true);
+    }
+}
+
+}
+
+void Renderer::menuScreen(bool top)
+{
+    Canvas canvas{buffer, menuFont, art};
+    const Menu& menu = app.menu;
+    if (top && menu.page == Page::Library && !menu.groups.empty()) {
+        songInfo(canvas, app);
+    } else if (top) {
+        canvas.scene(0, 1.008f + .008f * std::sin(menu.age * .05f));
+        C2D_DrawRectSolid(0, 211, 0, 400, 29, navy);
+        const char* title = menu.page == Page::Stats ? "Library stats" :
+                            menu.page == Page::Settings ? "Settings" : "CircleClick";
+        char line[256];
+        if (menu.page == Page::Home && !menu.groups.empty()) {
+            const auto& map = app.songs[menu.selected()];
+            std::snprintf(line, sizeof(line), "%.110s    /    %.110s", map.artist.c_str(), map.title.c_str());
+            title = line;
+        }
+        canvas.text(title, 13, 224, 19, 334);
+        bars(362, 233, cyan, menu.age);
+    } else {
+        C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
+        C2D_DrawCircleSolid(248, 112, 0, 131, C2D_Color32(31, 34, 80, 255));
+        C2D_DrawCircleSolid(248, 112, 0, 108, navy);
+        for (int row = 0; row < 9; ++row)
+            for (int column = 0; column < 16 - row; ++column)
+                C2D_DrawCircleSolid(5 + 10 * column, 5 + 10 * row, 0, 2.7f - row * .23f, slate);
+        if (menu.page == Page::Home) {
+            home(canvas, menu);
+        } else if (menu.page == Page::Library) {
+            songList(canvas, app);
+        } else if (menu.page == Page::Settings) {
+            char mode[64], offset[64];
+            std::snprintf(mode, sizeof(mode), "<     Controls: %s     >", modeName());
+            std::snprintf(offset, sizeof(offset), "<     Offset: %+d ms     >", app.controls.offset);
+            const char* labels[] = {mode, offset, app.controls.noFail ? "No Fail: ON" : "No Fail: OFF", "<  Back"};
+            for (int index = 0; index < 4; ++index) {
+                bool active = menu.focus == index;
+                button(16, 22 + 54 * index, 288, 42, active ? pink : slate, active);
+                canvas.text(labels[index], 160, 41 + 54 * index, 21, 262, white, true);
+            }
+            if (app.saveFailed)
+                canvas.text("Settings not saved", 160, 231, 14, 256, cyan, true);
+        } else {
+            char counts[96];
+            std::snprintf(counts, sizeof(counts), "%u songs   /   %u charts", unsigned(menu.groups.size()), unsigned(app.songs.size()));
+            canvas.text(counts, 160, 42, 27, 295, cyan, true);
+            std::snprintf(counts, sizeof(counts), "%d circles     /     %d sliders", menu.circles, menu.sliders);
+            canvas.text(counts, 160, 93, 21, 294, white, true);
+            std::snprintf(counts, sizeof(counts), "%d spinners", menu.spinners);
+            canvas.text(counts, 160, 129, 21, 294, white, true);
+            button(35, 185, 250, 40, pink);
+            canvas.text("<  Back", 160, 203, 22, 200, white, true);
+        }
+    }
+    if (menu.age < 10)
+        C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, C2D_Color32(9, 10, 30, 180 - menu.age * 18));
+}
+
+}

@@ -4,6 +4,7 @@
 int main()
 {
     gfxInitDefault();
+    bool mounted = R_SUCCEEDED(romfsInit());
     if (C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
         if (C2D_Init(C2D_DEFAULT_MAX_OBJECTS)) {
             C2D_Prepare();
@@ -15,5 +16,7 @@ int main()
         }
         C3D_Fini();
     }
+    if (mounted)
+        romfsExit();
     gfxExit();
 }

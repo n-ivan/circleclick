@@ -18,10 +18,16 @@ const u32 white = C2D_Color32(240, 246, 255, 255);
 Renderer::Renderer(const Application& application)
     : app(application), buffer(C2D_TextBufNew(512)), start(svcGetSystemTick())
 {
+    menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
+    art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
 }
 
 Renderer::~Renderer()
 {
+    if (art)
+        C2D_SpriteSheetFree(art);
+    if (menuFont)
+        C2D_FontFree(menuFont);
     if (buffer)
         C2D_TextBufDelete(buffer);
 }
@@ -39,6 +45,13 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     C2D_TextBufClear(buffer);
     C2D_TargetClear(top, ink);
     C2D_TargetClear(bottom, ink);
+    if (app.menu.page != Page::Hidden) {
+        C2D_SceneBegin(top);
+        menuScreen(true);
+        C2D_SceneBegin(bottom);
+        menuScreen(false);
+        return;
+    }
     C2D_SceneBegin(top);
     topScreen();
     C2D_SceneBegin(bottom);
@@ -267,34 +280,9 @@ void Renderer::playbackInfo(float middle)
     C2D_DrawRectSolid(middle - 120 + (adjusted % 1000) * .24f, 79, 0, 3, 8, white);
 }
 
-void Renderer::library()
-{
-    if (app.songs.empty()) {
-        label(200, 88, "No playable charts found", coral);
-        label(200, 125, "/3ds/circleclick/Songs/", white);
-        return;
-    }
-    const auto& map = app.songs[app.selection];
-    char line[128];
-    std::snprintf(line, sizeof(line), "SONGS     %u / %u", unsigned(app.selection + 1), unsigned(app.songs.size()));
-    label(200, 16, line, mint);
-    label(200, 54, map.title.substr(0, 32).c_str(), white, .61f);
-    label(200, 84, map.artist.substr(0, 40).c_str(), white);
-    label(200, 118, map.version.substr(0, 34).c_str(), mint, .56f);
-    std::snprintf(line, sizeof(line), "%d circles   %d sliders   CS %.1f   AR %.1f   OD %.1f",
-                  map.circles, map.sliders, map.size, map.approach, map.difficulty);
-    label(200, 157, line, white, .43f);
-    std::snprintf(line, sizeof(line), "%d spinners    HP %.1f", map.spinners, map.drain);
-    label(200, 191, line, white);
-}
-
 void Renderer::topScreen()
 {
     C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
-    if (app.browsing) {
-        library();
-        return;
-    }
     if (app.streaming && !app.game.paused && (app.music.error() || (!app.rhythm && app.music.finished))) {
         label(200, 48, app.music.error() ? "Playback unavailable" : "Track complete", mint, .65f);
         if (app.music.error())
@@ -323,7 +311,7 @@ void Renderer::topScreen()
             std::snprintf(line, sizeof(line), "Spinner bonus: +%d", app.chart.bonus);
             label(200, 167, line, mint, .4f);
         }
-        label(200, 194, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Exit", mint);
+        label(200, 194, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Home", mint);
         return;
     }
     if (!app.game.paused && app.controls.mode != Mode::Tablet) {
@@ -362,7 +350,7 @@ void Renderer::topScreen()
     if (app.game.paused) {
         label(200, 12, "PAUSED", mint, .7f);
         label(200, 57, "START   Resume     /     A   Restart", white);
-        label(200, 84, "B   Exit to launcher", white);
+        label(200, 84, "B   Main menu", white);
         label(200, 116, app.rhythm ? "SELECT   Free practice" : "SELECT   Rhythm chart", mint);
         label(200, 146, "D-pad Up   MP3   /   Down   Ogg", white);
         char offset[64];
@@ -375,23 +363,8 @@ void Renderer::topScreen()
 
 void Renderer::tablet()
 {
-    if (app.browsing) {
-        if (app.songs.empty()) {
-            label(160, 106, "B   Practice", mint);
-            return;
-        }
-        label(160, 45, "Standard chart", mint, .62f);
-        label(160, 161, app.controls.noFail ? "X   No Fail: ON" : "X   No Fail: OFF", mint);
-        if (app.saveFailed)
-            label(160, 205, "Could not save settings", coral, .42f);
-        label(160, 94, "D-pad   Song / difficulty", white);
-        label(160, 134, "A   Play      B   Practice", white);
-        if (app.loadFailed)
-            label(160, 181, "Cannot read chart", coral);
-        return;
-    }
     if (app.rhythm && app.chart.finished()) {
-        label(160, 104, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Exit", mint, .6f);
+        label(160, 104, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Home", mint, .6f);
         return;
     }
     char message[80];

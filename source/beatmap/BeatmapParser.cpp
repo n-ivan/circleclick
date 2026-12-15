@@ -155,6 +155,7 @@ bool Beatmap::load(const std::string& filename, bool full)
             else if (!std::strcmp(text, "Mode")) mode = std::atoi(colon);
             else if (!std::strcmp(text, "Title")) title = colon;
             else if (!std::strcmp(text, "Artist")) artist = colon;
+            else if (!std::strcmp(text, "Creator")) creator = colon;
             else if (!std::strcmp(text, "Version")) version = colon;
             else if (!std::strcmp(text, "OverallDifficulty")) difficulty = std::atof(colon);
             else if (!std::strcmp(text, "HPDrainRate")) drain = std::atof(colon);
@@ -209,6 +210,10 @@ std::vector<Beatmap> scanSongs(const char* root)
     std::sort(songs.begin(), songs.end(), [](const Beatmap& left, const Beatmap& right) {
         if (left.title != right.title)
             return left.title < right.title;
+        if (left.artist != right.artist)
+            return left.artist < right.artist;
+        if (left.audio != right.audio)
+            return left.audio < right.audio;
         return left.difficulty < right.difficulty;
     });
     return songs;
