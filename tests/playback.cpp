@@ -1,0 +1,47 @@
+#include <doctest/doctest.h>
+#include "audio/Playback.hpp"
+
+using namespace practice;
+
+TEST_CASE("Playback - preview timestamps and fade envelope")
+{
+    REQUIRE(Preview::startFrame(1000, 44100, 441000) == 44100);
+    REQUIRE(Preview::startFrame(0, 44100, 441000) == 0);
+    REQUIRE(Preview::startFrame(-1, 48000, 480000) == 192000);
+    REQUIRE(Preview::startFrame(90000, 48000, 480000) == 192000);
+    REQUIRE(Preview::startFrame(-1, 48000, -1) == 0);
+    REQUIRE(Preview::gain(0, 48000, 48000) == 0);
+    REQUIRE(Preview::gain(47999, 48000, 48000) == 0);
+    REQUIRE(Preview::gain(24000, 48000, 48000) == .65f);
+}
+
+TEST_CASE("Playback - monotonic clock, underruns and end of stream")
+{
+    PlaybackClock clock;
+    clock.rate = 44100;
+    clock.update(0, false, false);
+    REQUIRE(clock.underruns == 0);
+    clock.update(2205, true, false);
+    REQUIRE(clock.elapsed == 50);
+    clock.update(0, true, false);
+    REQUIRE(clock.elapsed == 50);
+    clock.completed = 4096;
+    clock.update(314, true, false);
+    REQUIRE(clock.elapsed == 100);
+    clock.completed = 8192;
+    clock.update(0, false, false);
+    clock.update(0, false, false);
+    REQUIRE(clock.underruns == 1);
+    clock.update(0, true, false);
+    clock.completed = 44100ULL * 600;
+    clock.update(0, false, true);
+    REQUIRE((clock.elapsed == 600000 && clock.underruns == 1));
+}
+
+TEST_CASE("Playback - timing offsets respect track bounds")
+{
+    REQUIRE(adjustedTime(0, 150, 30000) == 0);
+    REQUIRE(adjustedTime(2100, 100, 30000) == 2000);
+    REQUIRE(adjustedTime(1900, -100, 30000) == 2000);
+    REQUIRE(adjustedTime(30000, 250, 30000) == 30000);
+}

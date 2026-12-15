@@ -1,0 +1,90 @@
+# Testing CircleClick
+
+Run commands from the repository root. The default tests work offline
+with a native C++17 compiler and Make. See [dependencies](dependencies.md)
+for the console toolchain and doctest version.
+
+## Logic tests
+
+```sh
+make test
+make test TEST_ARGS='--list-test-cases'
+make test TEST_ARGS='--test-case=*rapid*'
+build/gameplay-test '--test-case=Menu music*'
+build/gameplay-test '--source-file=*sliders.cpp'
+build/gameplay-test --help
+```
+
+`TEST_ARGS` passes options to doctest. Quote wildcard filters when invoking
+the binary directly. The summary reports cases and individual assertions.
+The external chart case is skipped by default because it needs local files.
+When using a filter, check the number of cases run. A typo can select zero.
+
+| File under `tests/` | What it checks |
+| --- | --- |
+| `beatmap.cpp` | Parser input, paths, metadata, combo colours and sorting |
+| `circles.cpp` | Hit windows, approach rate, stacking, accuracy, health and No Fail |
+| `sliders.cpp` | Paths, ticks, repeats, speed, release and recovery |
+| `spinners.cpp` | Rotation tracking, direction changes, lift and scoring |
+| `controls.cpp` | Input modes, hit filtering and saved settings |
+| `coordinates.cpp` | All 76,800 touch positions on both displays |
+| `menu.cpp` | Touch and button navigation, settings and difficulties |
+| `menu_music.cpp` | Playback requests, 1,000 Home/Play round trips, slow shutdown, pause and looping |
+| `playback.cpp` | Preview timing, fades, underruns, offsets and track end |
+| `local_charts.cpp` | Optional song selection and simulated perfect plays |
+| `images.cpp` | Texture addressing, invalid input and image decoding |
+
+### Local charts
+
+Keep each extracted chart next to its referenced audio and pass the
+`.osu` files as positional arguments. The runner checks that audio files
+open, then simulates hits and verifies the score. It does not decode audio.
+
+```sh
+make build/gameplay-test
+build/gameplay-test '--test-case=External*' "/path/to/song folder/"*.osu
+```
+
+## Image tests
+
+Run `make test-images` with native libjpeg and libpng development files
+installed. It checks the bundled title and ocean images. To include
+additional artwork use `IMAGE_FILES`. On macOS with Homebrew, run
+
+```sh
+brew install jpeg-turbo libpng
+jpeg=$(brew --prefix jpeg-turbo)
+png=$(brew --prefix libpng)
+make test-images IMAGE_FLAGS="-I$jpeg/include -I$png/include -L$jpeg/lib -L$png/lib"
+```
+
+Append `IMAGE_FILES='path/to/cover.jpg'` to that command for a local JPEG.
+The same doctest filters work through `TEST_ARGS`.
+
+## Adding a case
+
+Add a named case to the relevant file or create a new `tests/*.cpp`.
+The Makefile discovers logic tests automatically. The separate image
+target shares `main.cpp`, which owns the doctest implementation and puts
+positional paths in `testFiles` from `inputs.hpp`. Only cases named
+`External*` require file arguments.
+
+```cpp
+#include <doctest/doctest.h>
+#include "audio/Playback.hpp"
+
+TEST_CASE("Playback - negative offset advances the clock")
+{
+    CHECK(practice::adjustedTime(1000, -50, 3000) == 1050);
+}
+```
+
+Use `CHECK` for independent expectations, `REQUIRE` when later steps depend
+on success, and `CAPTURE` to report inputs inside loops. Keep generated
+fixtures in `build/` and remove them after use. Keep cases independent so
+each can run alone. If a new production source is needed, include it in
+`HOST_SOURCES` in the Makefile.
+
+The menu stream double can delay shutdown deterministically. It cannot
+measure SD latency, audio glitches, frame pacing or stylus feel. Run the
+[hardware checklist](../README.md#hardware-playtest) for those.

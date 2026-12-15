@@ -1,28 +1,40 @@
+#include <doctest/doctest.h>
+#include "inputs.hpp"
 #include "graphics/Image.hpp"
 #include <algorithm>
-#include <cassert>
 #include <cstdio>
 #include <vector>
 
 using practice::Image;
 
-int main(int argc, char** argv)
+TEST_CASE("Images - texture offsets are unique and within bounds")
 {
     std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight);
     for (int row = 0; row < Image::height; ++row) {
         for (int column = 0; column < Image::width; ++column) {
             auto index = Image::offset(column, row);
-            assert(pixels.at(index) == 0);
+            REQUIRE(pixels.at(index) == 0);
             pixels[index] = 1;
         }
     }
-    assert(!Image::decode("Makefile", pixels.data()));
-    assert(!Image::decode("build/missing.jpg", pixels.data()));
-    for (int index = 1; index < argc; ++index) {
+}
+
+TEST_CASE("Images - invalid and missing files fail to decode")
+{
+    std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight);
+    CHECK_FALSE(Image::decode("Makefile", pixels.data()));
+    CHECK_FALSE(Image::decode("build/missing.jpg", pixels.data()));
+}
+
+TEST_CASE("External images - decode supplied artwork")
+{
+    std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight);
+    for (auto path : testFiles) {
+        CAPTURE(path);
         std::fill(pixels.begin(), pixels.end(), 0);
-        assert(Image::decode(argv[index], pixels.data()));
+        REQUIRE(Image::decode(path, pixels.data()));
         auto filled = std::count_if(pixels.begin(), pixels.end(), [](auto color) { return color != 0; });
-        assert(filled > 0);
-        std::printf("Decoded %s: %ld nonblack pixels\n", argv[index], long(filled));
+        CHECK(filled > 0);
+        std::printf("Decoded %s: %ld nonblack pixels\n", path, long(filled));
     }
 }

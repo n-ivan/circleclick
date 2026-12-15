@@ -80,13 +80,14 @@ if the audio system is unavailable.
 
 ## Build
 
+See [Dependencies](docs/dependencies.md) for the toolchain, library roles,
+host prerequisites and update procedure. To run just the logic tests, use
+`make test` with Make and a native C++17 compiler.
+
 Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
 Install the audio and image libraries with
 `sudo dkp-pacman -S --needed 3ds-mpg123 3ds-libvorbisidec 3ds-libogg 3ds-libjpeg-turbo 3ds-libpng 3ds-zlib`.
-Run `make` to build `circleclick.3dsx`. Run `make test` with a native C++17
-compiler to exercise the menu, playback transitions, beatmap parser,
-coordinate mapping and gameplay logic. A simulated decoder checks delayed
-shutdown and repeated navigation without requiring a 3DS or song files.
+Run `make` to build `circleclick.3dsx`.
 
 For wireless deployment, open the Homebrew Launcher netloader with Y and
 run `make deploy`. Optionally set `DS_IP=192.168.1.100` in a local `.env`
@@ -101,12 +102,12 @@ using the console's address. Without it, 3dslink uses discovery.
 - `input/` separates saved control settings from 3DS button definitions.
 - `audio/` contains the playback clock, hit sounds and streaming decoder.
 
-The 3DS and host builds keep separate object and header dependency files in
-`build/3ds/` and `build/host/`. Use `make test` for the portable logic, or
-run `build/gameplay-test path/to/*.osu` after building to exercise local charts.
-With host libjpeg and libpng installed, `make test-images` checks texture
-layout and decoding. Pass `IMAGE_FLAGS` for nonstandard include/library
-paths and `IMAGE_FILES` for extra local images.
+## Automated tests
+
+Run `make test` for portable logic and `make test-images` for artwork.
+Use `make test TEST_ARGS='--test-case=*rapid*'` for the Home/Play freeze
+regression. See the [testing guide](docs/testing.md) for the test files,
+filters, optional local charts, image library flags and how to add cases.
 
 ## Hardware playtest
 

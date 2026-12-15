@@ -13,7 +13,8 @@ all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
 HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) source/core/Menu.cpp \
-                source/audio/Playback.cpp source/audio/MenuMusic.cpp source/input/Controls.cpp tests/gameplay.cpp
+                source/audio/Playback.cpp source/audio/MenuMusic.cpp source/input/Controls.cpp \
+                $(filter-out tests/images.cpp,$(wildcard tests/*.cpp))
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
 COMPILE_FLAGS := -Isource -MMD -MP
@@ -54,23 +55,23 @@ build/3ds/%.o: %.cpp Makefile
 	$(ARM_CXX) $(CXXFLAGS) $(COMPILE_FLAGS) -c $< -o $@
 
 test: build/gameplay-test
-	./build/gameplay-test
+	./build/gameplay-test $(TEST_ARGS)
 
 test-images: build/image-test
-	./build/image-test assets/title.png assets/ocean.png $(IMAGE_FILES)
+	./build/image-test $(TEST_ARGS) assets/title.png assets/ocean.png $(IMAGE_FILES)
 
-build/image-test: tests/images.cpp source/graphics/Image.cpp source/graphics/Image.hpp Makefile
+build/image-test: build/host/tests/main.o build/host/tests/images.o source/graphics/Image.cpp source/graphics/Image.hpp Makefile
 	mkdir -p build
-	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp,$^) -o $@ -ljpeg -lpng
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp %.o,$^) -o $@ -ljpeg -lpng
 
 build/gameplay-test: $(HOST_OBJECTS)
 	$(CXX) $^ -o $@
 
 build/host/%.o: %.cpp Makefile
 	mkdir -p $(@D)
-	$(CXX) -std=c++17 -Wall -Wextra -Werror $(COMPILE_FLAGS) -c $< -o $@
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Itests/vendor $(COMPILE_FLAGS) -c $< -o $@
 
--include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d)
+-include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d
 
 clean:
 	rm -rf build/3ds build/host $(ROMFS)

@@ -1,3 +1,9 @@
+The host tests use [doctest 2.4.12](https://github.com/doctest/doctest/tree/v2.4.12)
+under its [MIT license](tests/vendor/doctest/LICENSE.txt). The 3DS build
+does not include doctest.
+
+The menu uses Lato Black Italic under the [SIL Open Font License](assets/OFL.txt).
+
 CircleClick adapts circle difficulty, timing and stacking logic from
 [ppy/osu](https://github.com/ppy/osu) (revision 61f9a9fd67).
 

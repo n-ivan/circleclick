@@ -1,0 +1,2 @@
+tests/vendor/doctest/doctest.h -text whitespace=-blank-at-eol
+tests/vendor/doctest/LICENSE.txt -text
