@@ -13,7 +13,7 @@ constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 void Application::browse(Page page)
 {
     music.stop();
-    previewSong = -1;
+    menuSong = -1;
     audio.reset(false);
     game.paused = false;
     binding = -1;
@@ -22,27 +22,30 @@ void Application::browse(Page page)
     loadFailed = false;
 }
 
-void Application::preview()
+void Application::updateMenuMusic()
 {
-    int song = menu.page == Page::Library && !songs.empty() ? menu.song : -1;
-    if (previewSong != song) {
-        music.stop();
-        previewSong = song;
-        previewDelay = 20;
-    }
-    if (song < 0 || !audio.available())
+    if (songs.empty() || !audio.available())
         return;
-    if (previewDelay > 0) {
-        if (--previewDelay)
+    bool preview = menu.page == Page::Library;
+    if (menuSong != menu.song || previewing != preview) {
+        music.stop();
+        menuSong = menu.song;
+        previewing = preview;
+        musicDelay = preview ? 20 : 1;
+    }
+    if (controls.menuMusicPaused)
+        return;
+    if (musicDelay > 0) {
+        if (--musicDelay)
             return;
         const auto& map = songs[menu.selected()];
         music.ogg = extension(map.audio, ".ogg");
-        music.start(true, map.audio, true, map.previewTime);
+        music.start(true, map.audio, preview, map.previewTime);
     }
     music.update();
     if (music.finished) {
         music.stop();
-        previewDelay = 30;
+        musicDelay = 30;
     }
 }
 
@@ -82,7 +85,7 @@ bool Application::choose(u32 down)
         break;
     case Action::Play:
         music.stop();
-        previewSong = -1;
+        menuSong = -1;
         loadFailed = !selected.load(songs[menu.selected()].path, true);
         if (!loadFailed) {
             menu.show(Page::Hidden);
@@ -102,11 +105,16 @@ bool Application::choose(u32 down)
         controls.noFail = !controls.noFail;
         saveControls();
         break;
+    case Action::ToggleMusic:
+        controls.menuMusicPaused = !controls.menuMusicPaused;
+        music.pause(controls.menuMusicPaused);
+        saveControls();
+        break;
     case Action::None:
         break;
     }
     if (menu.page != Page::Hidden)
-        preview();
+        updateMenuMusic();
     return true;
 }
 

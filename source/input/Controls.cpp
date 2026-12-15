@@ -20,13 +20,15 @@ bool Controls::load(const char* path)
         return false;
     unsigned selected, first, second;
     int savedOffset = 0;
-    unsigned savedNoFail = 0;
-    int fields = std::fscanf(file, "v1 %3u %3u %3u %4d %1u", &selected, &first, &second, &savedOffset, &savedNoFail);
+    unsigned savedNoFail = 0, savedPause = 0;
+    int fields = std::fscanf(file, "v1 %3u %3u %3u %4d %1u %1u", &selected, &first, &second,
+                             &savedOffset, &savedNoFail, &savedPause);
     std::fclose(file);
     if (fields < 3 || selected > 2 || first >= keyCount || second >= keyCount || first == second)
         return false;
     offset = savedOffset >= -250 && savedOffset <= 250 ? savedOffset : 0;
     noFail = savedNoFail == 1;
+    menuMusicPaused = savedPause == 1;
     mode = static_cast<Mode>(selected);
     buttons[0] = first;
     buttons[1] = second;
@@ -38,7 +40,8 @@ bool Controls::save(const char* path) const
     auto file = std::fopen(path, "w");
     if (!file)
         return false;
-    int written = std::fprintf(file, "v1 %u %u %u %d %d\n", static_cast<unsigned>(mode), buttons[0], buttons[1], offset, noFail);
+    int written = std::fprintf(file, "v1 %u %u %u %d %d %d\n", static_cast<unsigned>(mode),
+                               buttons[0], buttons[1], offset, noFail, menuMusicPaused);
     return std::fclose(file) == 0 && written > 0;
 }
 

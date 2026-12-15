@@ -22,8 +22,9 @@ struct Application {
     Beatmap selected;
     Menu menu;
     bool waitForLift = false;
-    int previewSong = -1;
-    int previewDelay = 0;
+    int menuSong = -1;
+    int musicDelay = 0;
+    bool previewing = false;
     bool loadFailed = false;
     bool saveFailed = false;
     int binding = -1;
@@ -34,12 +35,13 @@ struct Application {
     Result feedback = Result::None;
 
     void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
+    bool menuPlaying() const { return !controls.menuMusicPaused && music.clock.running && !music.error(); }
     bool mapped() const { return streaming && rhythm; }
 
 private:
     void browse(Page page = Page::Library);
     bool choose(u32 down);
-    void preview();
+    void updateMenuMusic();
     void saveControls();
     void restart();
     bool input();

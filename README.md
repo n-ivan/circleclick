@@ -5,6 +5,12 @@ offset and No Fail, or **Stats** to see library totals. Navigate with
 the D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
 Press Y or tap Practice on the home screen for the built-in rhythm chart.
 
+The home screen plays the selected song in full, starting with the first
+song at launch. Tap the circular button at the top right of the touchscreen
+or press X on the home screen to pause or resume. This preference also
+silences browser previews and persists across launches. Gameplay audio
+is independent. X in the song browser still toggles No Fail.
+
 Native Nintendo 3DS rhythm practice. Press START, then D-pad Left or Right
 to change modes without resetting the score. Press START again to resume.
 

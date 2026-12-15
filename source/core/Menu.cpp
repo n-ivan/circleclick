@@ -76,6 +76,8 @@ Action Menu::press(Button button)
     bool horizontal = button == Button::Left || button == Button::Right;
     bool vertical = button == Button::Up || button == Button::Down;
     if (page == Page::Home) {
+        if (button == Button::Toggle && !groups.empty())
+            return Action::ToggleMusic;
         if (vertical) {
             constexpr int up[] = {3, 0, 0, 1};
             constexpr int down[] = {1, 3, 3, 0};
@@ -119,6 +121,8 @@ Action Menu::tap(int column, int row)
 {
     pulse = 10;
     if (page == Page::Home) {
+        if (std::abs(column - musicColumn) <= 18 && std::abs(row - musicRow) <= 18)
+            return press(Button::Toggle);
         if (row >= 38 && row < 121 && column >= 16 && column < 304)
             focus = 0;
         else if (row >= 136 && row < 190 && column >= 14 && column < 306)

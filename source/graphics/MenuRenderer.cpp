@@ -81,8 +81,24 @@ struct Canvas {
     }
 };
 
-void home(const Canvas& canvas, const Menu& menu)
+void home(const Canvas& canvas, const Application& app)
 {
+    const Menu& menu = app.menu;
+    if (!menu.groups.empty()) {
+        float column = Menu::musicColumn;
+        float center = Menu::musicRow;
+        C2D_DrawCircleSolid(column, center + 2, 0, 15, dark);
+        C2D_DrawCircleSolid(column, center, 0, 15, app.menuPlaying() ? cyan : lilac);
+        C2D_DrawCircleSolid(column, center, 0, 13.5f, slate);
+        if (app.controls.menuMusicPaused) {
+            playIcon(column - 4, center, 7);
+        } else {
+            C2D_DrawRectSolid(column - 6, center - 6, 0, 4, 12, white);
+            C2D_DrawRectSolid(column + 2, center - 6, 0, 4, 12, white);
+        }
+        if (app.saveFailed)
+            canvas.text("Settings not saved", 157, 18, 15, 180, white, true);
+    }
     float lift = 2 + menu.pulse * .25f;
     float row = 42 - (menu.focus == 0 ? lift : 0);
     button(18, row, 284, 77, pink, menu.focus == 0);
@@ -165,7 +181,7 @@ void songList(const Canvas& canvas, const Application& app)
                 C2D_DrawImageAt(thumbnail, left + 4, top + 3, 0, nullptr, .19f, .146f);
             canvas.text(map.title.c_str(), left + 88, top + 12, 20, 167);
             canvas.text(map.artist.c_str(), left + 88, top + 29, 15, 167, active ? white : lilac);
-            if (active && app.music.clock.running && !app.music.error())
+            if (active && app.menuPlaying())
                 bars(280, top + 30, white, menu.age);
         }
         const auto& group = menu.groups[menu.song];
@@ -209,7 +225,8 @@ void Renderer::menuScreen(bool top)
             title = line;
         }
         canvas.text(title, 13, 224, 19, 334);
-        bars(362, 233, cyan, menu.age);
+        if (app.menuPlaying())
+            bars(362, 233, cyan, menu.age);
     } else {
         C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
         C2D_DrawCircleSolid(248, 112, 0, 131, C2D_Color32(31, 34, 80, 255));
@@ -218,7 +235,7 @@ void Renderer::menuScreen(bool top)
             for (int column = 0; column < 16 - row; ++column)
                 C2D_DrawCircleSolid(5 + 10 * column, 5 + 10 * row, 0, 2.7f - row * .23f, slate);
         if (menu.page == Page::Home) {
-            home(canvas, menu);
+            home(canvas, app);
         } else if (menu.page == Page::Library) {
             songList(canvas, app);
         } else if (menu.page == Page::Settings) {

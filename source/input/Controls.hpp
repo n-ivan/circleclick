@@ -9,6 +9,7 @@ struct Controls {
     Mode mode = Mode::Tablet;
     int offset = 0;
     bool noFail = false;
+    bool menuMusicPaused = false;
     unsigned buttons[2] = {0, 1};
 
     void cycle(bool forward);

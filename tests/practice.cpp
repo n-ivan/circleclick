@@ -255,6 +255,7 @@ static void testMenu()
         assert(menu.touch(true, column, row) == Action::None);
         return menu.touch(false, 0, 0);
     };
+    assert(tap(Menu::musicColumn, Menu::musicRow) == Action::None);
     tap(160, 77);
     assert(menu.page == Page::Library && menu.selected() == -1);
     assert(tap(230, 210) == Action::Practice);
@@ -280,6 +281,12 @@ static void testMenu()
         maps[index].circles = 1;
     }
     menu.group(maps);
+    menu.show(Page::Home);
+    assert(tap(Menu::musicColumn, Menu::musicRow) == Action::ToggleMusic);
+    assert(menu.press(Button::Toggle) == Action::ToggleMusic);
+    assert(menu.page == Page::Home && menu.selected() == 0);
+    tap(290, 44);
+    assert(menu.page == Page::Library);
     assert(menu.groups.size() == 4 && menu.circles == 7 && menu.selected() == 0);
     tap(275, 166);
     assert(menu.selected() == 2 && menu.firstTab() == 1);
@@ -415,12 +422,18 @@ int main(int argc, char** argv)
     controls.buttons[0] = 4;
     controls.offset = -85;
     controls.noFail = true;
+    controls.menuMusicPaused = true;
     controls.buttons[1] = 8;
     const char* path = "build/test-controls.cfg";
     assert(controls.save(path));
     Controls restored;
     assert(restored.load(path));
-    assert(restored.offset == -85 && restored.noFail);
+    assert(restored.offset == -85 && restored.noFail && restored.menuMusicPaused);
+    auto previous = std::fopen(path, "w");
+    assert(previous);
+    std::fputs("v1 2 4 8 -85 1\n", previous);
+    std::fclose(previous);
+    assert(restored.load(path) && !restored.menuMusicPaused && restored.noFail);
     assert(restored.mode == Mode::Hybrid && restored.buttons[0] == 4 && restored.buttons[1] == 8);
     controls.buttons[1] = 4;
     assert(controls.save(path));
