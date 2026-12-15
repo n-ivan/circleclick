@@ -84,7 +84,9 @@ Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
 Install the audio and image libraries with
 `sudo dkp-pacman -S --needed 3ds-mpg123 3ds-libvorbisidec 3ds-libogg 3ds-libjpeg-turbo 3ds-libpng 3ds-zlib`.
 Run `make` to build `circleclick.3dsx`. Run `make test` with a native C++17
-compiler to exercise the menu, coordinate mapping and gameplay logic.
+compiler to exercise the menu, playback transitions, beatmap parser,
+coordinate mapping and gameplay logic. A simulated decoder checks delayed
+shutdown and repeated navigation without requiring a 3DS or song files.
 
 For wireless deployment, open the Homebrew Launcher netloader with Y and
 run `make deploy`. Optionally set `DS_IP=192.168.1.100` in a local `.env`
@@ -110,6 +112,9 @@ paths and `IMAGE_FILES` for extra local images.
 
 1. Load two songs and confirm previous and next wrap around the library.
 2. Pause music, change songs, and resume. Verify Play selects the displayed song.
+   Switch between Home and Play repeatedly, both quickly and after a few
+   seconds. Check for uninterrupted audio. Select a different song and
+   return Home while its preview loads to check responsiveness.
 3. Play a chart in Tablet, Touch and Hybrid modes. Verify pause, restart,
    button remapping and the return to the library.
 4. Press SELECT during play to check frame timing and input accuracy.

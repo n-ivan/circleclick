@@ -1,3 +1,4 @@
+#include "audio/MenuMusic.hpp"
 #include "audio/Playback.hpp"
 #include "core/Menu.hpp"
 #include "beatmap/BeatmapParser.hpp"
@@ -286,6 +287,143 @@ static void testMenu()
     std::puts("Passed: touch and D-pad menus, grouped difficulties, swipes, empty library, settings");
 }
 
+struct TestStream final : MenuStream {
+    const Beatmap* current = nullptr;
+    bool preview = false;
+    bool finished = false;
+    bool busy = false;
+    int starts = 0;
+    int polls = 0;
+
+    bool tryStop() override
+    {
+        assert(current);
+        ++polls;
+        if (busy)
+            return false;
+        current = nullptr;
+        return true;
+    }
+
+    void play(const Beatmap& map, bool previewOnly) override
+    {
+        assert(!current);
+        current = &map;
+        preview = previewOnly;
+        finished = false;
+        ++starts;
+    }
+
+    bool finishedPlaying() const override { return finished; }
+};
+
+static void testMenuMusic()
+{
+    Menu menu;
+    MenuMusic music;
+    TestStream stream;
+    std::vector<Beatmap> maps(4);
+    maps[0].audio = maps[1].audio = "first.mp3";
+    maps[2].audio = "second.ogg";
+    maps[3].audio = "third.mp3";
+    bool paused = true;
+    auto tick = [&](int frames = 1) {
+        while (frames-- > 0)
+            music.update(menu, maps, paused, stream);
+    };
+    tick();
+    menu.group(maps);
+    tick(60);
+    assert(!stream.current);
+    paused = false;
+    tick();
+    assert(stream.current == &maps[0] && !stream.preview);
+    for (int repeat = 0; repeat < 1000; ++repeat) {
+        menu.press(Button::Confirm);
+        assert(menu.page == Page::Library);
+        menu.press(Button::Right);
+        tick(repeat % 2 ? 1 : 60);
+        menu.press(Button::Back);
+        assert(menu.page == Page::Home);
+        tick();
+    }
+    assert(stream.starts == 1 && stream.polls == 0);
+    menu.press(Button::Confirm);
+    menu.press(Button::Down);
+    stream.busy = true;
+    tick(60);
+    assert(stream.polls == 60 && stream.starts == 1);
+    menu.press(Button::Down);
+    tick();
+    stream.busy = false;
+    tick(19);
+    assert(!stream.current);
+    tick();
+    assert(stream.current == &maps[3] && stream.preview && stream.starts == 2);
+    stream.finished = true;
+    tick(30);
+    assert(stream.current == &maps[3] && stream.preview && stream.starts == 3);
+    menu.press(Button::Back);
+    tick();
+    assert(stream.current == &maps[3] && !stream.preview);
+    stream.finished = true;
+    tick(30);
+    assert(menu.song == 0 && stream.current == &maps[0] && !stream.preview);
+    paused = true;
+    tick(60);
+    assert(stream.current == &maps[0]);
+    menu.press(Button::Next);
+    tick(60);
+    assert(!stream.current);
+    paused = false;
+    tick();
+    assert(stream.current == &maps[2] && !stream.preview);
+    menu.press(Button::Confirm);
+    menu.press(Button::Down);
+    tick(10);
+    menu.press(Button::Back);
+    tick();
+    assert(stream.current == &maps[3] && !stream.preview && stream.starts == 7);
+    std::puts("Passed: 1000 Home/Play round trips, slow shutdown, preview cancellation, looping, pause and wrap");
+}
+
+static void testBeatmapInputs()
+{
+    const char* path = "build/input-test.osu";
+    Beatmap map;
+    auto writeMap = [&](const char* audio, int mode, const char* objects) {
+        auto file = std::fopen(path, "wb");
+        assert(file);
+        std::fprintf(file, "\xef\xbb\xbfosu file format v14\r\n[General]\r\nAudioFilename: %s\r\n"
+                           "Mode: %d\r\n[HitObjects]\r\n%s\r\n", audio, mode, objects);
+        std::fclose(file);
+    };
+    const char* circle = "100,100,200,1,0";
+    for (bool full : {false, true}) {
+        for (const char* audio : {"../song.mp3", "sub\\..\\song.ogg", "sdmc:/song.mp3", "/song.mp3", "song.wav"}) {
+            writeMap(audio, 0, circle);
+            assert(!map.load(path, full));
+        }
+        writeMap("song.mp3", 3, circle);
+        assert(!map.load(path, full));
+        for (const char* objects : {"", "bad data", "20,20,-1,1,0", "20,20,86400001,1,0"}) {
+            writeMap("song.mp3", 0, objects);
+            assert(!map.load(path, full));
+        }
+        writeMap("audio\\song.OGG", 0, "100,100,300,1,0\r\n100,100,200,1,0");
+        assert(map.load(path, full));
+        assert(map.audio == "build/audio/song.OGG" && map.circles == 2);
+        if (full)
+            assert(map.notes.size() == 2 && map.notes.front().time == 200);
+        else
+            assert(map.notes.empty());
+    }
+    writeMap("song.mp3", 0, "100,100,500,2,0,L|120:120");
+    assert(!map.load(path, true));
+    std::remove(path);
+    std::puts("Passed: beatmap paths, formats, modes, malformed objects, timestamps and sorting");
+}
+
 int main(int argc, char** argv)
 {
     assert(Preview::startFrame(1000, 44100, 441000) == 44100);
@@ -298,6 +436,8 @@ int main(int argc, char** argv)
     assert(Preview::gain(24000, 48000, 48000) == .65f);
     std::puts("Passed: preview seek, fallback timestamps, fade-in and fade-out");
     testMenu();
+    testMenuMusic();
+    testBeatmapInputs();
     if (argc > 1) {
         std::vector<Beatmap> library;
         for (int index = 1; index < argc; ++index) {
