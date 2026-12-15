@@ -4,6 +4,11 @@ Tap **Play** to browse songs, **Settings** to adjust the input mode,
 offset and No Fail, or **Stats** to see library totals. Navigate with
 the D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
 
+Raise the 3D slider on Home to bring the white lettering forward from
+the record. The railway and water recede toward the horizon while the
+song bar stays at screen depth. Lower the slider fully to see the same
+scene in 2D. Other screens remain in 2D.
+
 The home screen plays the selected song in full, starting with the first
 song at launch and advancing through the library on completion. Use
 the bottom-right music controls or L / X / R for previous, pause or
@@ -110,6 +115,12 @@ regression. See the [testing guide](docs/testing.md) for the test files,
 filters, optional local charts, image library flags and how to add cases.
 
 ## Hardware playtest
+
+On Home, move the 3D slider from off to full. Check the wires above the
+train for doubling, the lettering for a raised edge and the song bar
+for a steady position. The mountains should stay visible when crossing
+zero. Enter and leave Play with the slider up to check the transition
+between stereo and flat rendering.
 
 1. Load two songs and confirm previous and next wrap around the library.
 2. Pause music, change songs, and resume. Verify Play selects the displayed song.

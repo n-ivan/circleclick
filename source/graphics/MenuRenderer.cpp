@@ -71,11 +71,10 @@ struct Canvas {
                      center - rows * factor / 2, 0, factor, factor, color);
     }
 
-    void scene(int index, float zoom = 1) const
+    void scene(int index) const
     {
         if (art)
-            C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, index), 200 * (1 - zoom), 120 * (1 - zoom),
-                            0, nullptr, zoom, zoom);
+            C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, index), 0, 0, 0);
         else
             text("CircleClick", 200, 122, 64, 365, pink, true);
     }
@@ -219,14 +218,17 @@ void songList(const Canvas& canvas, const Application& app)
 
 }
 
-void Renderer::menuScreen(bool top)
+void Renderer::menuScreen(bool top, float eye)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const Menu& menu = app.menu;
     if (top && menu.page == Page::Library && !menu.groups.empty()) {
         songInfo(canvas, app);
     } else if (top) {
-        canvas.scene(0, 1.008f + .008f * std::sin(menu.age * .05f));
+        if (menu.page == Page::Home && homeScene.ready())
+            homeScene.draw(eye);
+        else
+            canvas.scene(0);
         C2D_DrawRectSolid(0, 211, 0, 400, 29, navy);
         const char* title = menu.page == Page::Stats ? "Library stats" :
                             menu.page == Page::Settings ? "Settings" : "CircleClick";

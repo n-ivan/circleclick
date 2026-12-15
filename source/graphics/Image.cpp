@@ -8,10 +8,10 @@
 
 namespace practice {
 
-int Image::offset(int column, int row)
+int Image::offset(int column, int row, int stride)
 {
     constexpr int spread[] = {0, 1, 4, 5, 16, 17, 20, 21};
-    return (row & ~7) * textureWidth + (column & ~7) * 8 + spread[column & 7] + 2 * spread[row & 7];
+    return (row & ~7) * stride + (column & ~7) * 8 + spread[column & 7] + 2 * spread[row & 7];
 }
 
 namespace {

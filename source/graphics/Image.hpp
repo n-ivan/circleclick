@@ -11,7 +11,7 @@ struct Image {
     static constexpr int textureHeight = 256;
 
     static bool decode(const char* path, std::uint16_t* pixels);
-    static int offset(int column, int row);
+    static int offset(int column, int row, int stride = textureWidth);
 };
 
 }

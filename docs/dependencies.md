@@ -28,6 +28,7 @@ The build also uses Make, a shell, `seq` and standard file utilities.
 | mpg123, Tremor (libvorbisidec), libogg | MP3 and Ogg Vorbis streaming |
 | libjpeg-turbo, libpng, zlib | Beatmap artwork decoding |
 | tex3ds, mkbcfnt | Menu textures and font |
+| picasso, bin2s | Assemble the Home vertex shader and embed it in the app |
 | smdhtool, 3dsxtool | Icon, metadata and final `circleclick.3dsx` |
 | 3dslink | Wireless deployment with `make deploy` |
 

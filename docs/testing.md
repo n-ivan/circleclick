@@ -28,6 +28,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `spinners.cpp` | Rotation tracking, direction changes, lift and scoring |
 | `controls.cpp` | Input modes, hit filtering and saved settings |
 | `coordinates.cpp` | All 76,800 touch positions on both displays |
+| `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |
 | `menu_music.cpp` | Playback requests, 1,000 Home/Play round trips, slow shutdown, pause and looping |
 | `playback.cpp` | Preview timing, fades, underruns, offsets and track end |
@@ -48,7 +49,7 @@ build/gameplay-test '--test-case=External*' "/path/to/song folder/"*.osu
 ## Image tests
 
 Run `make test-images` with native libjpeg and libpng development files
-installed. It checks the bundled title and ocean images. To include
+installed. It checks the title, ocean, sunset and logo. To include
 additional artwork use `IMAGE_FILES`. On macOS with Homebrew, run
 
 ```sh
@@ -84,6 +85,12 @@ on success, and `CAPTURE` to report inputs inside loops. Keep generated
 fixtures in `build/` and remove them after use. Keep cases independent so
 each can run alone. If a new production source is needed, include it in
 `HOST_SOURCES` in the Makefile.
+
+The Home scene uses one 400×240 sunset texture. The shader moves each
+vertex horizontally by its signed eye offset. Keep the mesh columns in
+`HomeStereo.hpp` aligned with wire supports when changing the art. The
+lettering mask in `HomeStereo.cpp` is specific to the 400×240 logo.
+Check both eye views after replacing either asset.
 
 The menu stream double can delay shutdown deterministically. It cannot
 measure SD latency, audio glitches, frame pacing or stylus feel. Run the

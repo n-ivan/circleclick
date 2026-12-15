@@ -2,6 +2,7 @@
 
 #include "gameplay/Coordinates.hpp"
 #include "graphics/Backgrounds.hpp"
+#include "graphics/HomeScene.hpp"
 #include <citro2d.h>
 
 namespace practice {
@@ -35,8 +36,10 @@ private:
     const char* modeName() const;
     C2D_Font menuFont = nullptr;
     C2D_SpriteSheet art = nullptr;
+    HomeScene homeScene;
+    C3D_RenderTarget* rightEye = nullptr;
     Backgrounds backgrounds;
-    void menuScreen(bool top);
+    void menuScreen(bool top, float eye = 0);
     void topScreen();
     void tablet();
 };

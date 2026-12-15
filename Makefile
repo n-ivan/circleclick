@@ -13,9 +13,10 @@ all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
 HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) source/core/Menu.cpp \
-                source/audio/Playback.cpp source/audio/MenuMusic.cpp source/input/Controls.cpp \
+                source/audio/Playback.cpp source/audio/MenuMusic.cpp source/input/Controls.cpp source/graphics/HomeStereo.cpp \
                 $(filter-out tests/images.cpp,$(wildcard tests/*.cpp))
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
+APP_OBJECTS += build/3ds/home_shader.o
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
 COMPILE_FLAGS := -Isource -MMD -MP
 ARM_CXX := $(DEVKITARM)/bin/arm-none-eabi-g++
@@ -27,7 +28,8 @@ deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
 ROMFS := build/romfs
-circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt
+HOME_LAYERS := assets/stereo/sunset.png assets/stereo/logo.png
+circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
 
 build/circleclick.smdh: assets/icon.png Makefile
@@ -37,6 +39,10 @@ build/circleclick.smdh: assets/icon.png Makefile
 $(ROMFS)/menu.t3x: assets/title.png assets/ocean.png Makefile
 	mkdir -p $(@D)
 	$(DEVKITPRO)/tools/bin/tex3ds --atlas -f rgb565 -z auto -o $@ $(filter %.png,$^)
+
+$(ROMFS)/home.t3x: $(HOME_LAYERS) Makefile
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/tex3ds --atlas -f rgba8 -z auto -o $@ $(filter %.png,$^)
 
 $(ROMFS)/menu.bcfnt: assets/Lato-BlackItalic.ttf Makefile
 	mkdir -p $(@D)
@@ -50,6 +56,12 @@ $(ROMFS)/OFL.txt: assets/OFL.txt
 build/circleclick.elf: $(APP_OBJECTS)
 	$(ARM_CXX) $(ARCH) $(LDFLAGS) $^ -o $@ $(LIBS)
 
+build/3ds/home_shader.o: source/graphics/home.v.pica Makefile
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/picasso -o $(@D)/home.shbin $<
+	$(DEVKITPRO)/tools/bin/bin2s -a 4 $(@D)/home.shbin > $(@D)/home.S
+	$(ARM_CXX) $(ARCH) -c $(@D)/home.S -o $@
+
 build/3ds/%.o: %.cpp Makefile
 	mkdir -p $(@D)
 	$(ARM_CXX) $(CXXFLAGS) $(COMPILE_FLAGS) -c $< -o $@
@@ -58,7 +70,7 @@ test: build/gameplay-test
 	./build/gameplay-test $(TEST_ARGS)
 
 test-images: build/image-test
-	./build/image-test $(TEST_ARGS) assets/title.png assets/ocean.png $(IMAGE_FILES)
+	./build/image-test $(TEST_ARGS) assets/title.png assets/ocean.png $(HOME_LAYERS) $(IMAGE_FILES)
 
 build/image-test: build/host/tests/main.o build/host/tests/images.o source/graphics/Image.cpp source/graphics/Image.hpp Makefile
 	mkdir -p build

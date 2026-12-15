@@ -20,10 +20,14 @@ Renderer::Renderer(const Application& application)
 {
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
+    if (homeScene.ready())
+        rightEye = C2D_CreateScreenTarget(GFX_TOP, GFX_RIGHT);
 }
 
 Renderer::~Renderer()
 {
+    if (gfxIs3D())
+        gfxSet3D(false);
     if (art)
         C2D_SpriteSheetFree(art);
     if (menuFont)
@@ -44,11 +48,19 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     }
     C2D_TextBufClear(buffer);
     backgrounds.update(app);
+    float depth = rightEye && app.menu.page == Page::Home ? osGet3DSliderState() : 0;
+    if (gfxIs3D() != (depth > 0))
+        gfxSet3D(depth > 0);
     C2D_TargetClear(top, ink);
     C2D_TargetClear(bottom, ink);
     if (app.menu.page != Page::Hidden) {
         C2D_SceneBegin(top);
-        menuScreen(true);
+        menuScreen(true, -depth);
+        if (depth > 0) {
+            C2D_TargetClear(rightEye, ink);
+            C2D_SceneBegin(rightEye);
+            menuScreen(true, depth);
+        }
         C2D_SceneBegin(bottom);
         menuScreen(false);
         return;
