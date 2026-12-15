@@ -20,6 +20,15 @@ Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
 
 Extract each song into its own folder under `/3ds/circleclick/Songs/`.
 Keep the original relative audio filenames. The browser lists standard
+charts and loads the selected difficulty's JPEG or non-interlaced PNG
+background for the top screen and thumbnail. Keep artwork in the relative
+location named by the beatmap. Missing or unsupported images use the ocean
+illustration. After a short selection delay, a 15-second preview loops at
+reduced volume from PreviewTime (or 40% into the song if unspecified).
+Difficulty changes on the same song don't restart audio. Play always
+starts the full song from the beginning.
+
+Supported formats include
 `.osu` difficulties with circles, sliders and spinners and MP3 or Ogg
 Vorbis audio. Mapped notes use the chart's Circle Size, Approach Rate and
 Overall Difficulty. Older charts without AR use OD instead. Circle stacks
@@ -90,7 +99,7 @@ Positive values delay the chart and marker relative to the audio.
 
 Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
 Install the audio libraries with
-`sudo dkp-pacman -S 3ds-mpg123 3ds-libvorbisidec 3ds-libogg`.
+`sudo dkp-pacman -S --needed 3ds-mpg123 3ds-libvorbisidec 3ds-libogg 3ds-libjpeg-turbo 3ds-libpng 3ds-zlib`.
 Run `make` to build `circleclick.3dsx`. Run `make test` with a native C++17
 compiler to exercise the coordinate mapping and practice session.
 
@@ -110,6 +119,9 @@ using the console's address. Without it, 3dslink uses discovery.
 The 3DS and host builds keep separate object and header dependency files in
 `build/3ds/` and `build/host/`. Use `make test` for the portable logic, or
 run `build/practice-test path/to/*.osu` after building to exercise local charts.
+With host libjpeg and libpng installed, `make test-images` checks texture
+layout and decoding. Pass `IMAGE_FLAGS` for nonstandard include/library
+paths and `IMAGE_FILES` for extra local images.
 
 ## Hardware playtest
 

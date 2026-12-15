@@ -4,6 +4,12 @@
 
 namespace practice {
 
+struct Preview {
+    static constexpr int seconds = 15;
+    static std::int64_t startFrame(int timestamp, unsigned rate, std::int64_t total);
+    static float gain(int frame, int length, int rate);
+};
+
 int adjustedTime(int elapsed, int offset, int duration);
 
 struct PlaybackClock {

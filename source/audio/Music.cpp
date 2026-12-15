@@ -1,4 +1,5 @@
 #include "audio/Music.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <mpg123.h>
 #include <tremor/ivorbisfile.h>
@@ -44,6 +45,19 @@ public:
                 return false;
         }
         return rate >= 8000 && rate <= 48000 && (channels == 1 || channels == 2);
+    }
+
+    int previewLength(int timestamp)
+    {
+        std::int64_t total = vorbis ? ov_pcm_total(&ogg, -1) : mpg123_length(mp3);
+        auto start = Preview::startFrame(timestamp, rate, total);
+        if (start && (vorbis ? ov_pcm_seek(&ogg, start) != 0 : mpg123_seek(mp3, start, SEEK_SET) < 0)) {
+            if (vorbis ? ov_pcm_seek(&ogg, 0) != 0 : mpg123_seek(mp3, 0, SEEK_SET) < 0)
+                return 0;
+            start = 0;
+        }
+        int maximum = Preview::seconds * rate;
+        return total > 0 ? std::min<std::int64_t>(maximum, total - start) : maximum;
     }
 
     int read(s16* dest, int frames)
@@ -97,6 +111,8 @@ void Music::decode()
     }
     rate = decoder.rate;
     channels = decoder.channels;
+    int length = preview ? decoder.previewLength(previewTime) : 0;
+    int decoded = 0;
     int index = 0;
     while (!stopping) {
         Block& block = blocks[index];
@@ -104,17 +120,27 @@ void Music::decode()
             svcSleepThread(2000000);
             continue;
         }
-        int count = decoder.read(block.wave.data_pcm16, frames);
+        int requested = preview ? std::min(frames, length - decoded) : frames;
+        int count = decoder.read(block.wave.data_pcm16, requested);
         if (count < 0) {
             failed = true;
             return;
         }
         if (count) {
+            if (preview) {
+                auto samples = block.wave.data_pcm16;
+                for (int frame = 0; frame < count; ++frame) {
+                    float gain = Preview::gain(decoded + frame, length, rate);
+                    for (int side = 0; side < channels; ++side)
+                        samples[frame * channels + side] *= gain;
+                }
+                decoded += count;
+            }
             block.wave.nsamples = count;
             DSP_FlushDataCache(block.wave.data_pcm16, count * channels * sizeof(s16));
             block.state = Ready;
         }
-        if (count < frames) {
+        if (count < frames || (preview && decoded == length)) {
             ended = true;
             return;
         }
@@ -124,6 +150,7 @@ void Music::decode()
 
 void Music::stop()
 {
+    clock.running = false;
     if (worker) {
         stopping = true;
         threadJoin(worker, UINT64_MAX);
@@ -141,9 +168,11 @@ Music::~Music()
     stop();
 }
 
-void Music::start(bool enabled, const std::string& filename)
+void Music::start(bool enabled, const std::string& filename, bool previewOnly, int timestamp)
 {
     stop();
+    preview = previewOnly;
+    previewTime = timestamp;
     path = filename.empty() ? (ogg ? "sdmc:/3ds/circleclick/music.ogg" : "sdmc:/3ds/circleclick/music.mp3") : filename;
     clock = {};
     head = queued = 0;

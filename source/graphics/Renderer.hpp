@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gameplay/Coordinates.hpp"
+#include "graphics/Backgrounds.hpp"
 #include <citro2d.h>
 
 namespace practice {
@@ -35,6 +36,7 @@ private:
     void playbackInfo(float middle);
     C2D_Font menuFont = nullptr;
     C2D_SpriteSheet art = nullptr;
+    Backgrounds backgrounds;
     void menuScreen(bool top);
     void topScreen();
     void tablet();

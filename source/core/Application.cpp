@@ -13,12 +13,37 @@ constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 void Application::browse(Page page)
 {
     music.stop();
+    previewSong = -1;
     audio.reset(false);
     game.paused = false;
     binding = -1;
     menu.show(page);
     waitForLift = hidKeysHeld() & KEY_TOUCH;
     loadFailed = false;
+}
+
+void Application::preview()
+{
+    int song = menu.page == Page::Library && !songs.empty() ? menu.song : -1;
+    if (previewSong != song) {
+        music.stop();
+        previewSong = song;
+        previewDelay = 20;
+    }
+    if (song < 0 || !audio.available())
+        return;
+    if (previewDelay > 0) {
+        if (--previewDelay)
+            return;
+        const auto& map = songs[menu.selected()];
+        music.ogg = extension(map.audio, ".ogg");
+        music.start(true, map.audio, true, map.previewTime);
+    }
+    music.update();
+    if (music.finished) {
+        music.stop();
+        previewDelay = 30;
+    }
 }
 
 bool Application::choose(u32 down)
@@ -56,6 +81,8 @@ bool Application::choose(u32 down)
         restart();
         break;
     case Action::Play:
+        music.stop();
+        previewSong = -1;
         loadFailed = !selected.load(songs[menu.selected()].path, true);
         if (!loadFailed) {
             menu.show(Page::Hidden);
@@ -78,6 +105,8 @@ bool Application::choose(u32 down)
     case Action::None:
         break;
     }
+    if (menu.page != Page::Hidden)
+        preview();
     return true;
 }
 

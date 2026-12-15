@@ -43,6 +43,7 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         start = now;
     }
     C2D_TextBufClear(buffer);
+    backgrounds.update(app);
     C2D_TargetClear(top, ink);
     C2D_TargetClear(bottom, ink);
     if (app.menu.page != Page::Hidden) {

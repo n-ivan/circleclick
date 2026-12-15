@@ -3,6 +3,20 @@
 
 namespace practice {
 
+std::int64_t Preview::startFrame(int timestamp, unsigned rate, std::int64_t total)
+{
+    std::int64_t requested = std::int64_t(timestamp) * rate / 1000;
+    if (timestamp >= 0 && (total <= 0 || requested < total))
+        return requested;
+    return total > 0 ? total * 2 / 5 : 0;
+}
+
+float Preview::gain(int frame, int length, int rate)
+{
+    int margin = std::min(frame, length - 1 - frame);
+    return .65f * std::clamp(margin / (rate * .25f), 0.f, 1.f);
+}
+
 int adjustedTime(int elapsed, int offset, int duration)
 {
     if (elapsed >= duration)

@@ -304,6 +304,15 @@ static void testMenu()
 
 int main(int argc, char** argv)
 {
+    assert(Preview::startFrame(1000, 44100, 441000) == 44100);
+    assert(Preview::startFrame(0, 44100, 441000) == 0);
+    assert(Preview::startFrame(-1, 48000, 480000) == 192000);
+    assert(Preview::startFrame(90000, 48000, 480000) == 192000);
+    assert(Preview::startFrame(-1, 48000, -1) == 0);
+    assert(Preview::gain(0, 48000, 48000) == 0);
+    assert(Preview::gain(47999, 48000, 48000) == 0);
+    assert(Preview::gain(24000, 48000, 48000) == .65f);
+    std::puts("Passed: preview seek, fallback timestamps, fade-in and fade-out");
     testMenu();
     if (argc > 1) {
         std::vector<Beatmap> library;
@@ -332,12 +341,15 @@ int main(int argc, char** argv)
     const char* fixture = "build/combo-test.osu";
     auto file = std::fopen(fixture, "w");
     assert(file);
-    std::fputs("osu file format v5\n[General]\nAudioFilename: song.mp3\n[Difficulty]\nOverallDifficulty:7\n"
+    std::fputs("osu file format v5\n[General]\nAudioFilename: song.mp3\nPreviewTime: 12345\n"
+               "[Events]\n0,0,\"cover art.jpg\",0,0\n[Difficulty]\nOverallDifficulty:7\n"
                "[Colours]\nCombo1 : 128,64,0\nCombo2: 255,0,0\nCombo3: 0,255,128\n[HitObjects]\n"
                "100,100,500,1,0\n100,120,700,2,0,L|130:120,1,30\n100,150,900,1,0\n200,200,1200,21,0\n"
                "250,160,1500,8,0,1900,0:0:0:0:\n300,190,2000,1,0\n", file);
     std::fclose(file);
     Beatmap combos;
+    assert(combos.load(fixture, false));
+    assert(combos.previewTime == 12345 && combos.background == "build/cover art.jpg");
     assert(combos.load(fixture, true));
     assert(combos.approach == 7 && combos.palette.size() == 3);
     assert(combos.notes[0].number == 1 && combos.notes[2].number == 3);

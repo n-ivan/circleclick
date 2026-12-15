@@ -146,12 +146,14 @@ bool Beatmap::load(const std::string& filename, bool full)
             }
         } else if (section == "[Events]") {
             char name[512];
-            if (std::sscanf(text, "0,0,\"%511[^\"]", name) == 1)
+            if (background.empty() && (std::sscanf(text, "0, %*d, \"%511[^\"]", name) == 1 ||
+                std::sscanf(text, "Background, %*d, \"%511[^\"]", name) == 1))
                 background = relativeFile(folder, name);
         } else if (auto colon = std::strchr(text, ':')) {
             *colon++ = 0;
             colon += std::strspn(colon, " \t");
             if (!std::strcmp(text, "AudioFilename")) audio = relativeFile(folder, colon);
+            else if (!std::strcmp(text, "PreviewTime")) previewTime = std::atoi(colon);
             else if (!std::strcmp(text, "Mode")) mode = std::atoi(colon);
             else if (!std::strcmp(text, "Title")) title = colon;
             else if (!std::strcmp(text, "Artist")) artist = colon;

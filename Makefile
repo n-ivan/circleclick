@@ -8,7 +8,7 @@ PORTLIBS := $(DEVKITPRO)/portlibs/3ds
 CXXFLAGS += -isystem $(PORTLIBS)/include
 LDFLAGS := -specs=3dsx.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libctru/lib
 
-.PHONY: all deploy clean test
+.PHONY: all deploy clean test test-images
 all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
@@ -18,7 +18,7 @@ APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
 COMPILE_FLAGS := -Isource -MMD -MP
 ARM_CXX := $(DEVKITARM)/bin/arm-none-eabi-g++
-LIBS := -lmpg123 -lvorbisidec -logg -lcitro2d -lcitro3d -lctru -lm
+LIBS := -lmpg123 -lvorbisidec -logg -ljpeg -lpng -lz -lcitro2d -lcitro3d -lctru -lm
 
 -include .env
 
@@ -56,6 +56,13 @@ build/3ds/%.o: %.cpp Makefile
 test: build/practice-test
 	./build/practice-test
 
+test-images: build/image-test
+	./build/image-test assets/title.png assets/ocean.png $(IMAGE_FILES)
+
+build/image-test: tests/images.cpp source/graphics/Image.cpp source/graphics/Image.hpp Makefile
+	mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp,$^) -o $@ -ljpeg -lpng
+
 build/practice-test: $(HOST_OBJECTS)
 	$(CXX) $^ -o $@
 
@@ -67,5 +74,5 @@ build/host/%.o: %.cpp Makefile
 
 clean:
 	rm -rf build/3ds build/host $(ROMFS)
-	rm -f build/menu-glyphs.txt build/circleclick.smdh
+	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
 	rm -f build/circleclick.elf build/practice-test circleclick.3dsx

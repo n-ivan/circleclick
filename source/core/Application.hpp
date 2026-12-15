@@ -22,6 +22,8 @@ struct Application {
     Beatmap selected;
     Menu menu;
     bool waitForLift = false;
+    int previewSong = -1;
+    int previewDelay = 0;
     bool loadFailed = false;
     bool saveFailed = false;
     int binding = -1;
@@ -37,6 +39,7 @@ struct Application {
 private:
     void browse(Page page = Page::Library);
     bool choose(u32 down);
+    void preview();
     void saveControls();
     void restart();
     bool input();

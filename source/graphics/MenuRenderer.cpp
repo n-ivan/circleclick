@@ -51,6 +51,7 @@ struct Canvas {
     C2D_TextBuf buffer;
     C2D_Font font;
     C2D_SpriteSheet art;
+    Backgrounds& backgrounds;
 
     void text(const char* message, float column, float center, float height, float limit,
               u32 color = white, bool centered = false) const
@@ -114,9 +115,14 @@ void songInfo(const Canvas& canvas, const Application& app)
 {
     const auto& menu = app.menu;
     const auto& map = app.songs[menu.selected()];
-    canvas.scene(1);
-    u32 shade = C2D_Color32(6, 12, 43, 195);
-    C2D_DrawRectangle(0, 0, 0, 400, 240, shade, 0, shade, 0);
+    auto image = canvas.backgrounds.get(map.background);
+    if (image.tex)
+        C2D_DrawImageAt(image, 0, 0, 0);
+    else
+        canvas.scene(1);
+    u32 shade = C2D_Color32(6, 12, 43, 220);
+    u32 edge = C2D_Color32(6, 12, 43, 40);
+    C2D_DrawRectangle(0, 0, 0, 400, 240, shade, edge, shade, edge);
     char line[128];
     canvas.text(map.title.c_str(), 15, 47, 52, 255);
     canvas.text(map.artist.c_str(), 16, 85, 30, 231, cyan);
@@ -146,16 +152,20 @@ void songList(const Canvas& canvas, const Application& app)
         }
         for (int row = 0; row < 3 && menu.firstRow() + row < int(menu.groups.size()); ++row) {
             int index = menu.firstRow() + row;
-            const auto& map = app.songs[menu.groups[index].first];
+            const auto& entry = menu.groups[index];
+            const auto& map = app.songs[entry.first + entry.difficulty];
             bool active = index == menu.song;
             float left = active ? 4 + menu.pulse * .4f : 9;
             float top = 4 + row * 48 + (menu.groups.size() == 1 ? 48 : 0);
             button(left, top, 320 - 2 * left, 41, active ? pink : slate, active);
-            if (canvas.art)
-                C2D_DrawImageAt(C2D_SpriteSheetGetImage(canvas.art, 1), left + 4, top + 3, 0, nullptr, .19f, .146f);
+            auto thumbnail = canvas.backgrounds.get(map.background);
+            if (!thumbnail.tex && canvas.art)
+                thumbnail = C2D_SpriteSheetGetImage(canvas.art, 1);
+            if (thumbnail.tex)
+                C2D_DrawImageAt(thumbnail, left + 4, top + 3, 0, nullptr, .19f, .146f);
             canvas.text(map.title.c_str(), left + 88, top + 12, 20, 167);
             canvas.text(map.artist.c_str(), left + 88, top + 29, 15, 167, active ? white : lilac);
-            if (active)
+            if (active && app.music.clock.running && !app.music.error())
                 bars(280, top + 30, white, menu.age);
         }
         const auto& group = menu.groups[menu.song];
@@ -183,7 +193,7 @@ void songList(const Canvas& canvas, const Application& app)
 
 void Renderer::menuScreen(bool top)
 {
-    Canvas canvas{buffer, menuFont, art};
+    Canvas canvas{buffer, menuFont, art, backgrounds};
     const Menu& menu = app.menu;
     if (top && menu.page == Page::Library && !menu.groups.empty()) {
         songInfo(canvas, app);

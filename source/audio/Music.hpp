@@ -19,6 +19,8 @@ class Music {
     s16* pcm = nullptr;
     Thread worker = nullptr;
     std::string path;
+    bool preview = false;
+    int previewTime = -1;
     std::atomic<bool> stopping{false};
     std::atomic<bool> ended{false};
     std::atomic<bool> failed{false};
@@ -36,7 +38,7 @@ public:
 
     void stop();
     ~Music();
-    void start(bool enabled, const std::string& filename = {});
+    void start(bool enabled, const std::string& filename = {}, bool previewOnly = false, int timestamp = -1);
     void pause(bool paused);
     bool error() const { return failed; }
 
