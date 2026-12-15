@@ -13,7 +13,7 @@ constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 void Application::browse(Page page)
 {
     music.stop();
-    menuSong = -1;
+    menuMusic = {};
     audio.clear();
     paused = false;
     binding = -1;
@@ -26,29 +26,9 @@ void Application::updateMenuMusic()
 {
     if (songs.empty() || !audio.available())
         return;
-    bool preview = menu.page == Page::Library;
-    if (menuSong != menu.song || previewing != preview) {
-        music.stop();
-        menuSong = menu.song;
-        previewing = preview;
-        musicDelay = preview ? 20 : 1;
-    }
-    if (controls.menuMusicPaused)
-        return;
-    if (musicDelay > 0) {
-        if (--musicDelay)
-            return;
-        const auto& map = songs[menu.selected()];
-        music.ogg = extension(map.audio, ".ogg");
-        music.start(true, map.audio, preview, map.previewTime);
-    }
-    music.update();
-    if (music.finished) {
-        music.stop();
-        if (!preview)
-            menu.move(1);
-        musicDelay = 30;
-    }
+    menuMusic.update(menu, songs, controls.menuMusicPaused, music);
+    if (!controls.menuMusicPaused)
+        music.update();
 }
 
 bool Application::choose(u32 down)
@@ -82,7 +62,7 @@ bool Application::choose(u32 down)
         return false;
     case Action::Play:
         music.stop();
-        menuSong = -1;
+        menuMusic = {};
         loadFailed = !selected.load(songs[menu.selected()].path, true);
         if (!loadFailed) {
             menu.show(Page::Hidden);

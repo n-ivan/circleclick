@@ -1,4 +1,5 @@
 #include "audio/Music.hpp"
+#include "beatmap/BeatmapParser.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <mpg123.h>
@@ -47,9 +48,11 @@ public:
         return rate >= 8000 && rate <= 48000 && (channels == 1 || channels == 2);
     }
 
-    int previewLength(int timestamp)
+    int previewLength(int timestamp, const std::atomic<bool>& stopping)
     {
         std::int64_t total = vorbis ? ov_pcm_total(&ogg, -1) : mpg123_length(mp3);
+        if (stopping)
+            return 0;
         auto start = Preview::startFrame(timestamp, rate, total);
         if (start && (vorbis ? ov_pcm_seek(&ogg, start) != 0 : mpg123_seek(mp3, start, SEEK_SET) < 0)) {
             if (vorbis ? ov_pcm_seek(&ogg, 0) != 0 : mpg123_seek(mp3, 0, SEEK_SET) < 0)
@@ -109,9 +112,11 @@ void Music::decode()
         failed = true;
         return;
     }
+    if (stopping)
+        return;
     rate = decoder.rate;
     channels = decoder.channels;
-    int length = preview ? decoder.previewLength(previewTime) : 0;
+    int length = preview ? decoder.previewLength(previewTime, stopping) : 0;
     int decoded = 0;
     int index = 0;
     while (!stopping) {
@@ -150,17 +155,30 @@ void Music::decode()
 
 void Music::stop()
 {
+    stop(UINT64_MAX);
+}
+
+bool Music::stop(u64 timeout)
+{
     clock.running = false;
     if (worker) {
-        stopping = true;
-        threadJoin(worker, UINT64_MAX);
+        if (!stopping.exchange(true))
+            ndspChnWaveBufClear(channel);
+        if (threadJoin(worker, timeout) != 0)
+            return false;
         threadFree(worker);
         worker = nullptr;
-        ndspChnWaveBufClear(channel);
     }
     if (pcm)
         linearFree(pcm);
     pcm = nullptr;
+    return true;
+}
+
+void Music::play(const Beatmap& map, bool previewOnly)
+{
+    ogg = extension(map.audio, ".ogg");
+    start(true, map.audio, previewOnly, map.previewTime);
 }
 
 Music::~Music()
@@ -207,7 +225,7 @@ void Music::pause(bool paused)
 
 void Music::update()
 {
-    if (failed || finished)
+    if (!worker || stopping || failed || finished)
         return;
     bool eof = ended;
     if (!clock.rate) {

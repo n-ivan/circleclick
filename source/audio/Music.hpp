@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/MenuMusic.hpp"
 #include "audio/Playback.hpp"
 #include <3ds.h>
 #include <atomic>
@@ -7,7 +8,7 @@
 
 namespace practice {
 
-class Music {
+class Music : public MenuStream {
     static constexpr int channel = 2;
     static constexpr int frames = 4096;
     static constexpr int slots = 5;
@@ -30,6 +31,7 @@ class Music {
     int queued = 0;
 
     void decode();
+    bool stop(u64 timeout);
 
 public:
     PlaybackClock clock;
@@ -37,6 +39,9 @@ public:
     bool finished = false;
 
     void stop();
+    bool tryStop() override { return stop(0); }
+    void play(const Beatmap& map, bool previewOnly) override;
+    bool finishedPlaying() const override { return finished; }
     ~Music();
     void start(bool enabled, const std::string& filename, bool previewOnly = false, int timestamp = -1);
     void pause(bool paused);

@@ -13,7 +13,7 @@ all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
 HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) source/core/Menu.cpp \
-                source/audio/Playback.cpp source/input/Controls.cpp tests/gameplay.cpp
+                source/audio/Playback.cpp source/audio/MenuMusic.cpp source/input/Controls.cpp tests/gameplay.cpp
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
 COMPILE_FLAGS := -Isource -MMD -MP

@@ -20,9 +20,7 @@ struct Application {
     Beatmap selected;
     Menu menu;
     bool waitForLift = false;
-    int menuSong = -1;
-    int musicDelay = 0;
-    bool previewing = false;
+    MenuMusic menuMusic;
     bool loadFailed = false;
     bool saveFailed = false;
     int binding = -1;

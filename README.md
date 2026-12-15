@@ -30,7 +30,8 @@ Keep the original relative audio filenames. The browser lists standard
 charts and loads the selected difficulty's JPEG or non-interlaced PNG
 background for the top screen and thumbnail. Keep artwork in the relative
 location named by the beatmap. Missing or unsupported images use the ocean
-illustration. After a short selection delay, a 15-second preview loops at
+illustration. Opening the library keeps the current full song playing.
+Selecting a different song starts a looping 15-second preview after a short delay at
 reduced volume from PreviewTime (or 40% into the song if unspecified).
 Difficulty changes on the same song don't restart audio. Play always
 starts the full song from the beginning.
