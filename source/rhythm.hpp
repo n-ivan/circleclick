@@ -1,6 +1,7 @@
 #pragma once
 
 #include "practice.hpp"
+#include "beatmap.hpp"
 #include <cstdlib>
 
 namespace practice {
@@ -11,7 +12,19 @@ struct Chart {
     static constexpr int duration = 30000;
     static constexpr int beat = 500;
     static constexpr int lead = 1000;
-    static constexpr int count = 56;
+    const Beatmap* song = nullptr;
+    int count = 56;
+    int end = duration;
+
+    void use(const Beatmap& map)
+    {
+        song = &map;
+        count = map.notes.size();
+        end = map.notes.back().time + 500;
+    }
+
+    int noteTime(int index) const { return song ? song->notes[index].time : due(index); }
+    Point target(int index) const { return song ? song->notes[index].point : position(index); }
     int time = 0;
     int next = 0;
     int perfect = 0;
@@ -35,7 +48,7 @@ struct Chart {
         return route[index % 16];
     }
 
-    bool finished() const { return time >= duration; }
+    bool finished() const { return time >= end; }
     int misses() const { return next - perfect - good - partial; }
     int score() const { return 300 * perfect + 100 * good + 50 * partial; }
     double accuracy() const { return next ? score() / (3.0 * next) : 100.0; }
@@ -44,14 +57,14 @@ struct Chart {
     {
         time = std::max(time, now);
         Grade result = Grade::None;
-        while (next < count && time > due(next) + 150) {
+        while (next < count && time > noteTime(next) + 150) {
             ++next;
             combo = 0;
             result = Grade::Miss;
         }
-        if (next < count && pressed && time >= due(next) - 150 &&
-            distanceSquared(cursor, position(next)) <= radius * radius) {
-            int error = std::abs(time - due(next));
+        if (next < count && pressed && time >= noteTime(next) - 150 &&
+            distanceSquared(cursor, target(next)) <= radius * radius) {
+            int error = std::abs(time - noteTime(next));
             if (error <= 50) {
                 ++perfect;
                 result = Grade::Perfect;

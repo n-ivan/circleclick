@@ -11,9 +11,23 @@ to change modes without resetting the score. Press START again to resume.
 
 Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
 
+## SD beatmaps
+
+Extract each song into its own folder under `/3ds/circleclick/Songs/`.
+Keep the original relative audio filenames. The browser lists standard
+`.osu` difficulties with circles and MP3 or Ogg Vorbis audio. Mixed charts
+are explicitly marked as previews: sliders and spinners are skipped, not
+scored. Timing comes from the chart; hit windows and target size still use
+the practice defaults.
+
+With songs installed, use the D-pad to select a difficulty, A to play or
+B for practice. Tap the touchscreen while paused to reopen the browser.
+After a song, A retries and B returns to the browser. Restart the app to
+rescan the SD card.
+
 ## Rhythm practice
 
-The default 30-second chart starts with four count-in beats at 120 BPM.
+The 30-second practice chart starts with four count-in beats at 120 BPM.
 Hit the numbered targets as the outer ring reaches the inner circle.
 The next target is mint. Hits within 50, 100 or 150 ms award 300, 100
 or 50 points respectively. A missed note breaks the combo. Accuracy is

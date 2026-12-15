@@ -3,6 +3,7 @@
 #include <3ds.h>
 #include <atomic>
 #include <cstdio>
+#include <string>
 #include <mpg123.h>
 #include <tremor/ivorbisfile.h>
 #include "playback.hpp"
@@ -19,10 +20,10 @@ public:
     long rate = 0;
     int channels = 0;
 
-    bool open(bool useOgg)
+    bool open(bool useOgg, const char* path)
     {
         if (useOgg) {
-            auto file = std::fopen("sdmc:/3ds/circleclick/music.ogg", "rb");
+            auto file = std::fopen(path, "rb");
             if (!file)
                 return false;
             if (ov_open(file, &ogg, nullptr, 0) < 0) {
@@ -41,7 +42,7 @@ public:
                 return false;
             mp3 = mpg123_new(nullptr, nullptr);
             int format = 0;
-            if (!mp3 || mpg123_open(mp3, "sdmc:/3ds/circleclick/music.mp3") != MPG123_OK ||
+            if (!mp3 || mpg123_open(mp3, path) != MPG123_OK ||
                 mpg123_getformat(mp3, &rate, &channels, &format) != MPG123_OK || format != MPG123_ENC_SIGNED_16)
                 return false;
         }
@@ -99,6 +100,7 @@ class Music {
     } blocks[slots];
     s16* pcm = nullptr;
     Thread worker = nullptr;
+    std::string path;
     std::atomic<bool> stopping{false};
     std::atomic<bool> ended{false};
     std::atomic<bool> failed{false};
@@ -110,7 +112,7 @@ class Music {
     void decode()
     {
         Decoder decoder;
-        if (!decoder.open(ogg)) {
+        if (!decoder.open(ogg, path.c_str())) {
             failed = true;
             return;
         }
@@ -162,9 +164,10 @@ public:
 
     ~Music() { stop(); }
 
-    void start(bool enabled)
+    void start(bool enabled, const std::string& filename = {})
     {
         stop();
+        path = filename.empty() ? (ogg ? "sdmc:/3ds/circleclick/music.ogg" : "sdmc:/3ds/circleclick/music.mp3") : filename;
         clock = {};
         head = queued = 0;
         stopping = false;

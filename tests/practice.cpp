@@ -31,7 +31,7 @@ static void testChart()
     Chart idle;
     for (int frame = 0; frame <= 1800; ++frame) {
         int now = frame * 1000 / 60;
-        bool press = perfect.next < Chart::count && now == Chart::due(perfect.next);
+        bool press = perfect.next < perfect.count && now == Chart::due(perfect.next);
         perfect.update(now, Chart::position(perfect.next), press);
         idle.update(now, {}, false);
     }
@@ -40,8 +40,39 @@ static void testChart()
     std::puts("Passed: 303 timing offsets, combo breaks, perfect and idle 30-second charts");
 }
 
-int main()
+static void testBeatmap(const char* path)
 {
+    Beatmap summary, map;
+    assert(summary.load(path, false) && summary.notes.empty());
+    assert(map.load(path, true) && map.circles == summary.circles);
+    assert(map.notes.size() == size_t(map.circles) && !map.timing.empty());
+    auto audio = std::fopen(map.audio.c_str(), "rb");
+    assert(audio);
+    std::fclose(audio);
+    Chart chart;
+    chart.use(map);
+    for (const auto& note : map.notes)
+        assert(chart.update(note.time, note.point, true) == Grade::Perfect);
+    chart.update(chart.end, {}, false);
+    assert(chart.finished() && chart.best == map.circles && chart.accuracy() == 100);
+    std::printf("%s / %s: %d perfect, %d sliders, %d spinners, first %d ms, last %d ms\n",
+                map.title.c_str(), map.version.c_str(), chart.best, map.sliders, map.spinners,
+                map.notes.front().time, map.notes.back().time);
+}
+
+int main(int argc, char** argv)
+{
+    for (int index = 1; index < argc; ++index)
+        testBeatmap(argv[index]);
+    assert(relativeFile("root", "../outside.mp3").empty());
+    assert(relativeFile("root", "folder\\audio.ogg") == "root/folder/audio.ogg");
+    Beatmap sample;
+    sample.notes = {{{100, 50}, 522}, {{300, 90}, 1593}};
+    Chart mapped;
+    mapped.use(sample);
+    assert(mapped.update(522, {100, 50}, true) == Grade::Perfect);
+    assert(mapped.update(1744, {}, false) == Grade::Miss);
+    assert(mapped.next == 2 && mapped.accuracy() == 50);
     PlaybackClock clock;
     clock.rate = 44100;
     clock.update(0, false, false);

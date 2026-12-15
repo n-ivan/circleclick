@@ -11,6 +11,8 @@ LDFLAGS := -specs=3dsx.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libctru/lib
 .PHONY: all deploy clean test
 all: circleclick.3dsx
 
+build/circleclick.elf build/practice-test: source/beatmap.hpp
+
 -include .env
 
 deploy: circleclick.3dsx
