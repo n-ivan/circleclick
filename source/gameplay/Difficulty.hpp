@@ -5,7 +5,7 @@
 namespace practice {
 
 struct Difficulty {
-    float hitRadius = radius;
+    float hitRadius = 32.f;
     int preempt = 1000;
     int great = 50, good = 100, partial = 150;
 

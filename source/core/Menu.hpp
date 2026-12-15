@@ -5,8 +5,8 @@
 namespace practice {
 
 enum class Page { Home, Library, Settings, Stats, Hidden };
-enum class Action { None, Play, Practice, Mode, Offset, NoFail, ToggleMusic, Exit };
-enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Practice };
+enum class Action { None, Play, Mode, Offset, NoFail, ToggleMusic, Exit };
+enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next };
 
 struct SongGroup {
     int first;
@@ -15,8 +15,9 @@ struct SongGroup {
 };
 
 struct Menu {
-    static constexpr int musicColumn = 294;
-    static constexpr int musicRow = 19;
+    static constexpr int musicColumn = 242;
+    static constexpr int musicRow = 216;
+    static constexpr int musicSpacing = 48;
     Page page = Page::Home;
     std::vector<SongGroup> groups;
     int song = 0;
@@ -31,6 +32,7 @@ struct Menu {
     int selected() const;
     int firstRow() const;
     int firstTab() const;
+    void move(int delta);
     Action press(Button button);
     Action touch(bool contact, int column, int row);
 
@@ -39,7 +41,6 @@ private:
     bool dragged = false;
     int startRow = 0;
     int startColumn = 0;
-    void move(int delta);
     Action tap(int column, int row);
 };
 

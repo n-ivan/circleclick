@@ -57,8 +57,6 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     topScreen();
     C2D_SceneBegin(bottom);
     tablet();
-    if (app.rhythm && !app.audio.available() && !app.chart.finished())
-        label(160, 190, "Silent mode: DSP unavailable", coral, .4f);
 }
 
 void Renderer::label(float center, float row, const char* message, u32 color, float size)
@@ -70,10 +68,10 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
 
 void Renderer::cursor(bool top)
 {
-    Point position = screen(app.game.cursor, top);
+    Point position = screen(app.cursor, top);
     float outer = 6.f + app.flash * .45f;
     C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer + 1, ink);
-    C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer, app.flash ? (app.feedback == Result::Hit ? mint : coral) : white);
+    C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer, app.flash ? (app.feedback == Grade::Miss ? coral : mint) : white);
     C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer - 2, ink);
     C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, 1.5f, white);
 }
@@ -188,19 +186,15 @@ void Renderer::notes(bool top)
         if (remaining > app.chart.rules.preempt)
             continue;
         Point center = screen(app.chart.target(index), top);
-        u32 color = index == app.chart.next ? mint : C2D_Color32(109, 139, 190, 255);
-        int number = 1 + index % 4;
-        if (app.mapped()) {
-            const Note& note = app.selected.notes[index];
-            if (note.spinDuration) {
-                if (index == app.chart.next)
-                    spinner(top, remaining, note.spinDuration);
-                continue;
-            }
-            Color combo = app.selected.color(note.color);
-            color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
-            number = note.number;
+        const Note& note = app.selected.notes[index];
+        if (note.spinDuration) {
+            if (index == app.chart.next)
+                spinner(top, remaining, note.spinDuration);
+            continue;
         }
+        Color combo = app.selected.color(note.color);
+        u32 color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
+        int number = note.number;
         float size = app.chart.rules.hitRadius * scale;
         if (auto slider = app.chart.slider(index)) {
             sliderBody(*slider, index, top, color, size);
@@ -208,10 +202,10 @@ void Renderer::notes(bool top)
                 continue;
         }
         float progress = float(std::max(0, remaining)) / app.chart.rules.preempt;
-        float ring = size + (app.mapped() ? size * 3 : 25.f) * progress;
+        float ring = size + size * 3 * progress;
         if (remaining > 0)
             approachRing(center, ring, color);
-        if (app.mapped() && index == app.chart.next)
+        if (index == app.chart.next)
             C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size + 1, white);
         C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size, color);
         C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size - 2, ink);
@@ -221,8 +215,6 @@ void Renderer::notes(bool top)
         label(center.horizontal, center.vertical - 16 * font, digits, white, font);
     }
     float middle = top ? 200 : 160;
-    if (!app.mapped() && app.chart.time < 1000)
-        label(middle, 105, "Get ready   /   120 BPM", white, .6f);
     for (const auto& judgment : app.chart.recent) {
         int age = app.chart.time - judgment.time;
         if (judgment.grade == Grade::None || age >= 320)
@@ -240,24 +232,14 @@ void Renderer::notes(bool top)
         label(middle, 219, timing, white, .42f);
     }
     C2D_DrawRectSolid(middle - 160, 0, 0, 320.f * app.chart.time / app.chart.end, 2, mint);
-    if (app.mapped()) {
-        C2D_DrawRectSolid(middle - 160, 4, 0, 320, 4, grid);
-        C2D_DrawRectSolid(middle - 160, 4, 0, 3.2f * app.chart.health, 4,
-                          app.chart.health <= 25 ? coral : mint);
-    }
+    C2D_DrawRectSolid(middle - 160, 4, 0, 320, 4, grid);
+    C2D_DrawRectSolid(middle - 160, 4, 0, 3.2f * app.chart.health, 4,
+                      app.chart.health <= 25 ? coral : mint);
 }
 
 void Renderer::playfield(bool top)
 {
-    if (app.rhythm) {
-        notes(top);
-        cursor(top);
-        return;
-    }
-    Point target = screen(app.game.target, top);
-    C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale, mint);
-    C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale - 2, panel);
-    C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, 5, mint);
+    notes(top);
     cursor(top);
 }
 
@@ -268,38 +250,16 @@ const char* Renderer::modeName() const
     return app.controls.mode == Mode::Tablet ? "Tablet" : "Hybrid";
 }
 
-void Renderer::playbackInfo(float middle)
-{
-    char message[96];
-    int elapsed = app.music.clock.elapsed;
-    std::snprintf(message, sizeof(message), "%s   %02d:%02d.%03d   %u Hz   Gaps: %u",
-                  app.music.ogg ? "Ogg" : "MP3", elapsed / 60000, elapsed / 1000 % 60, elapsed % 1000,
-                  app.music.clock.rate, app.music.clock.underruns);
-    label(middle, 61, app.music.clock.rate ? message : "Buffering...", mint, .42f);
-    int adjusted = std::max(0, elapsed - app.controls.offset);
-    C2D_DrawRectSolid(middle - 120, 82, 0, 240, 2, grid);
-    C2D_DrawRectSolid(middle - 120 + (adjusted % 1000) * .24f, 79, 0, 3, 8, white);
-}
-
 void Renderer::topScreen()
 {
     C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
-    if (app.streaming && !app.game.paused && (app.music.error() || (!app.rhythm && app.music.finished))) {
-        label(200, 48, app.music.error() ? "Playback unavailable" : "Track complete", mint, .65f);
-        if (app.music.error())
-            label(200, 96, !app.audio.available() ? "DSP unavailable" :
-                  app.mapped() ? "Check the beatmap audio file" :
-                  app.music.ogg ? "Check /3ds/circleclick/music.ogg" : "Check /3ds/circleclick/music.mp3", white);
-        else {
-            char summary[80];
-            std::snprintf(summary, sizeof(summary), "%.2f seconds   /   %u gaps",
-                          app.music.clock.elapsed / 1000.0, app.music.clock.underruns);
-            label(200, 96, summary, white);
-        }
-        label(200, 156, app.mapped() ? "A   Retry     B   Songs" : "A   Retry     B   Rhythm chart", mint);
+    if (app.music.error()) {
+        label(200, 48, "Playback unavailable", mint, .65f);
+        label(200, 96, app.audio.available() ? "Check the beatmap audio file" : "DSP unavailable", white);
+        label(200, 156, "A   Retry     B   Songs", mint);
         return;
     }
-    if (app.rhythm && app.chart.finished()) {
+    if (app.chart.finished()) {
         char line[96];
         label(200, 15, app.chart.failed ? "FAILED" : "RESULTS", app.chart.failed ? coral : mint, .8f);
         std::snprintf(line, sizeof(line), "%d points   /   %.2f%%", app.chart.score(), app.chart.accuracy());
@@ -312,18 +272,13 @@ void Renderer::topScreen()
             std::snprintf(line, sizeof(line), "Spinner bonus: +%d", app.chart.bonus);
             label(200, 167, line, mint, .4f);
         }
-        label(200, 194, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Home", mint);
+        label(200, 194, "A   Retry      B   Songs", mint);
         return;
     }
-    if (!app.game.paused && app.controls.mode != Mode::Tablet) {
+    if (!app.paused && app.controls.mode != Mode::Tablet) {
         char summary[80];
         label(200, 26, modeName(), mint, .8f);
-        if (app.streaming && !app.rhythm)
-            playbackInfo(200);
-        if (app.rhythm)
-            std::snprintf(summary, sizeof(summary), "%dx    /    %.1f%%", app.chart.combo, app.chart.accuracy());
-        else
-            std::snprintf(summary, sizeof(summary), "%u hits     /     %u misses", app.game.hits, app.game.misses);
+        std::snprintf(summary, sizeof(summary), "%dx    /    %.1f%%", app.chart.combo, app.chart.accuracy());
         label(200, 87, summary, white, .75f);
         if (app.controls.mode == Mode::Touch)
             label(200, 140, "Tap a target to hit", mint);
@@ -336,24 +291,17 @@ void Renderer::topScreen()
         return;
     }
     char count[32];
-    label(20, 94, app.rhythm ? "RUN" : "HIT", mint, .38f);
-    if (app.rhythm)
-        std::snprintf(count, sizeof(count), "%dx", app.chart.combo);
-    else
-        std::snprintf(count, sizeof(count), "%u", app.game.hits);
+    label(20, 94, "RUN", mint, .38f);
+    std::snprintf(count, sizeof(count), "%dx", app.chart.combo);
     label(20, 111, count, white);
-    label(380, 94, app.rhythm ? "ACC" : "MISS", coral, .38f);
-    if (app.rhythm)
-        std::snprintf(count, sizeof(count), "%.0f%%", app.chart.accuracy());
-    else
-        std::snprintf(count, sizeof(count), "%u", app.game.misses);
+    label(380, 94, "ACC", coral, .38f);
+    std::snprintf(count, sizeof(count), "%.0f%%", app.chart.accuracy());
     label(380, 111, count, white);
-    if (app.game.paused) {
+    if (app.paused) {
         label(200, 12, "PAUSED", mint, .7f);
         label(200, 57, "START   Resume     /     A   Restart", white);
         label(200, 84, "B   Main menu", white);
-        label(200, 116, app.rhythm ? "SELECT   Free practice" : "SELECT   Rhythm chart", mint);
-        label(200, 146, "D-pad Up   MP3   /   Down   Ogg", white);
+        label(200, 133, "Tap touchscreen for songs", mint);
         char offset[64];
         std::snprintf(offset, sizeof(offset), "L / R   Timing offset: %+d ms", app.controls.offset);
         label(200, 183, offset, mint);
@@ -364,14 +312,14 @@ void Renderer::topScreen()
 
 void Renderer::tablet()
 {
-    if (app.rhythm && app.chart.finished()) {
-        label(160, 104, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Home", mint, .6f);
+    if (app.chart.finished() || app.music.error()) {
+        label(160, 104, "A   Retry      B   Songs", mint, .6f);
         return;
     }
     char message[80];
     std::snprintf(message, sizeof(message), "1   %s       /       2   %s",
                   keys[app.controls.buttons[0]].name, keys[app.controls.buttons[1]].name);
-    if (app.game.paused) {
+    if (app.paused) {
         if (app.binding < 0)
             label(160, 184, "Tap screen for songs", mint, .44f);
         label(160, 12, "D-pad Left / Right   Change mode", white, .43f);
@@ -402,8 +350,6 @@ void Renderer::tablet()
     for (int row = 0; row < 240; row += 20)
         C2D_DrawRectSolid(0, row, 0, 320, 1, grid);
     label(160, 6, app.debug ? stats : message, mint, .4f);
-    if (app.streaming && !app.rhythm)
-        playbackInfo(160);
     label(160, 218, "START   Pause      SELECT   Stats", white, .4f);
     for (int index = app.length - 1; index >= 0; --index) {
         Point point = screen(app.trail[index], false);

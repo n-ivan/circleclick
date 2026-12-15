@@ -10,7 +10,6 @@ struct Point {
 };
 
 constexpr float scale = 320.f / 512.f;
-constexpr float radius = 24.f;
 
 constexpr Point fromTouch(int column, int row)
 {

@@ -25,25 +25,12 @@ void Chart::record(Grade grade)
     int offset = time - noteTime(next);
     if (grade != Grade::Miss && !slider(next) && spinning != next)
         lastOffset = offset;
-    if (song) {
-        float change = grade == Grade::Perfect ? 5.f : grade == Grade::Good ? 2.f :
-                       grade == Grade::LateOrEarly ? -2.f : -10.f - song->drain;
-        health = std::clamp(health + change, 0.f, 100.f);
-        failed = !noFail && health <= 0;
-    }
+    float change = grade == Grade::Perfect ? 5.f : grade == Grade::Good ? 2.f :
+                   grade == Grade::LateOrEarly ? -2.f : -10.f - song->drain;
+    health = std::clamp(health + change, 0.f, 100.f);
+    failed = !noFail && health <= 0;
     recent[next % 4] = {grade, target(next), time, offset};
     ++next;
-}
-
-Point Chart::position(int index)
-{
-    constexpr Point route[] = {
-        {112, 192}, {200, 104}, {312, 104}, {400, 192},
-        {312, 280}, {200, 280}, {256, 192}, {144, 104},
-        {256, 192}, {368, 280}, {400, 160}, {288, 96},
-        {176, 128}, {112, 256}, {256, 288}, {320, 176}
-    };
-    return route[index % 16];
 }
 
 void Chart::collect(bool success)
@@ -134,7 +121,7 @@ Grade Chart::update(int now, Point cursor, int presses, bool held, bool touching
     time = std::max(time, now);
     Grade result = Grade::None;
     while (next < count && !failed) {
-        if (song && song->notes[next].spinDuration) {
+        if (song->notes[next].spinDuration) {
             Grade judgment = spin(cursor, held && touching);
             if (judgment == Grade::None)
                 break;

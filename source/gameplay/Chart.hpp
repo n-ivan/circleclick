@@ -16,12 +16,10 @@ struct Judgment {
 };
 
 struct Chart {
-    static constexpr int duration = 30000;
-    static constexpr int beat = 500;
     Difficulty rules;
     const Beatmap* song = nullptr;
-    int count = 56;
-    int end = duration;
+    int count = 0;
+    int end = 0;
 
     int time = 0;
     int next = 0;
@@ -50,12 +48,8 @@ struct Chart {
     const Slider* slider(int index) const;
 
     void use(const Beatmap& map);
-    int noteTime(int index) const { return song ? song->notes[index].time : due(index); }
-    Point target(int index) const { return song ? song->notes[index].point : position(index); }
-
-    static constexpr int due(int index) { return 2000 + index * beat; }
-
-    static Point position(int index);
+    int noteTime(int index) const { return song->notes[index].time; }
+    Point target(int index) const { return song->notes[index].point; }
     bool finished() const { return failed || time >= end; }
     int misses() const { return next - perfect - good - partial; }
     int score() const { return 300 * perfect + 100 * good + 50 * partial + bonus; }

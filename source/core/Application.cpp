@@ -14,8 +14,8 @@ void Application::browse(Page page)
 {
     music.stop();
     menuSong = -1;
-    audio.reset(false);
-    game.paused = false;
+    audio.clear();
+    paused = false;
     binding = -1;
     menu.show(page);
     waitForLift = hidKeysHeld() & KEY_TOUCH;
@@ -45,6 +45,8 @@ void Application::updateMenuMusic()
     music.update();
     if (music.finished) {
         music.stop();
+        if (!preview)
+            menu.move(1);
         musicDelay = 30;
     }
 }
@@ -64,7 +66,8 @@ bool Application::choose(u32 down)
     if (down & KEY_B) button = Button::Back;
     else if (down & KEY_A) button = Button::Confirm;
     else if (down & KEY_X) button = Button::Toggle;
-    else if (down & KEY_Y) button = Button::Practice;
+    else if (down & KEY_L) button = Button::Previous;
+    else if (down & KEY_R) button = Button::Next;
     else if (down & KEY_DUP) button = Button::Up;
     else if (down & KEY_DDOWN) button = Button::Down;
     else if (down & KEY_DLEFT) button = Button::Left;
@@ -77,19 +80,12 @@ bool Application::choose(u32 down)
     switch (action) {
     case Action::Exit:
         return false;
-    case Action::Practice:
-        menu.show(Page::Hidden);
-        streaming = false;
-        rhythm = true;
-        restart();
-        break;
     case Action::Play:
         music.stop();
         menuSong = -1;
         loadFailed = !selected.load(songs[menu.selected()].path, true);
         if (!loadFailed) {
             menu.show(Page::Hidden);
-            rhythm = streaming = true;
             restart();
         }
         break;
@@ -127,20 +123,16 @@ void Application::saveControls()
 
 void Application::restart()
 {
-    game = Session(static_cast<u32>(osGetTime()));
+    cursor = {256, 192};
+    paused = false;
     chart = {};
     length = flash = 0;
-    audio.reset(rhythm && !streaming);
-    if (mapped()) {
-        chart.use(selected);
-        chart.noFail = controls.noFail;
-        music.stop();
-        music.ogg = extension(selected.audio, ".ogg");
-        music.start(audio.available(), selected.audio);
-    } else if (streaming)
-        music.start(audio.available());
-    else
-        music.stop();
+    audio.clear();
+    chart.use(selected);
+    chart.noFail = controls.noFail;
+    music.stop();
+    music.ogg = extension(selected.audio, ".ogg");
+    music.start(audio.available(), selected.audio);
 }
 
 bool Application::input()
@@ -149,25 +141,9 @@ bool Application::input()
     u32 down = hidKeysDown();
     if (menu.page != Page::Hidden)
         return choose(down);
-    if (streaming && !game.paused && (music.error() || (!rhythm && music.finished))) {
-        if (down & KEY_A) {
-            restart();
-            return true;
-        }
+    if (music.error() || chart.finished()) {
         if (down & KEY_B) {
-            if (mapped()) {
-                browse();
-                return true;
-            }
-            streaming = false;
-            rhythm = true;
-            restart();
-            return true;
-        }
-    }
-    if (rhythm && chart.finished()) {
-        if (down & KEY_B) {
-            browse(mapped() ? Page::Library : Page::Home);
+            browse();
             return true;
         }
         if (down & KEY_A)
@@ -176,16 +152,13 @@ bool Application::input()
     }
     if (down & KEY_START) {
         chart.spinner.tracking = false;
-        game.paused = !game.paused;
-        if (rhythm && !streaming)
-            audio.pause(game.paused);
-        if (streaming)
-            music.pause(game.paused);
+        paused = !paused;
+        music.pause(paused);
         binding = -1;
         length = 0;
         return true;
     }
-    if (game.paused) {
+    if (paused) {
         if (binding >= 0) {
             for (unsigned index = 0; index < Controls::keyCount; ++index) {
                 if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
@@ -197,12 +170,6 @@ bool Application::input()
             }
         } else if (down & KEY_TOUCH) {
             browse();
-        } else if (down & (KEY_DUP | KEY_DDOWN)) {
-            music.stop();
-            music.ogg = down & KEY_DDOWN;
-            streaming = true;
-            rhythm = false;
-            restart();
         } else if (down & (KEY_L | KEY_R)) {
             controls.offset = std::clamp(controls.offset + (down & KEY_R ? 5 : -5), -250, 250);
             saveControls();
@@ -214,24 +181,18 @@ bool Application::input()
             browse(Page::Home);
         } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
             binding = (down & KEY_X) ? 0 : 1;
-        } else if (down & (KEY_A | KEY_SELECT)) {
-            if (down & KEY_SELECT) {
-                streaming = false;
-                rhythm = !rhythm;
-            }
+        } else if (down & KEY_A) {
             restart();
         }
         return true;
     }
     if (down & KEY_SELECT)
         debug = !debug;
-    if (streaming) {
-        music.update();
-        if (mapped() && music.finished)
-            chart.update(chart.end, game.cursor, false);
-        if (music.error() || music.finished || (mapped() && !music.clock.running))
-            return true;
-    }
+    music.update();
+    if (music.finished)
+        chart.update(chart.end, cursor, 0);
+    if (music.error() || music.finished || !music.clock.running)
+        return true;
 
     bool touching = hidKeysHeld() & KEY_TOUCH;
     touchPosition touch{};
@@ -240,35 +201,25 @@ bool Application::input()
         length = std::min(length + 1, 8);
         for (int index = length - 1; index > 0; --index)
             trail[index] = trail[index - 1];
-        trail[0] = length == 1 ? fromTouch(touch.px, touch.py) : game.cursor;
+        trail[0] = length == 1 ? fromTouch(touch.px, touch.py) : cursor;
+        cursor = fromTouch(touch.px, touch.py);
     } else {
         length = 0;
     }
     u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
     bool pressed = controls.hit(down & KEY_TOUCH, down & hitMask);
-    auto result = game.update(touching, touch.px, touch.py, !rhythm && pressed);
-    if (rhythm) {
-        int elapsed = mapped() ? music.clock.elapsed : audio.milliseconds();
-        int adjusted = adjustedTime(elapsed, controls.offset, chart.end);
-        int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
-        bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;
-        Grade grade = chart.update(adjusted, game.cursor, presses, held, touching);
-        if (chart.checkpoint && grade == Grade::None)
-            audio.hit();
-        if (mapped() && chart.finished())
-            music.stop();
-        if (grade == Grade::Miss)
-            result = practice::Result::Miss;
-        else if (grade != Grade::None) {
-            result = practice::Result::Hit;
-        }
-    }
+    int adjusted = adjustedTime(music.clock.elapsed, controls.offset, chart.end);
+    int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
+    bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;
+    Grade grade = chart.update(adjusted, cursor, presses, held, touching);
+    if (chart.checkpoint || (grade != Grade::None && grade != Grade::Miss))
+        audio.hit();
+    if (chart.finished())
+        music.stop();
     if (flash)
         --flash;
-    if (result != practice::Result::None) {
-        if (result == practice::Result::Hit && (rhythm || streaming))
-            audio.hit();
-        feedback = result;
+    if (grade != Grade::None) {
+        feedback = grade;
         flash = 9;
     }
     return true;

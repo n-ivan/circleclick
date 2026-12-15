@@ -1,23 +1,21 @@
 #pragma once
 
-#include "audio/Metronome.hpp"
+#include "audio/Audio.hpp"
 #include "core/Menu.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
-#include "gameplay/Practice.hpp"
 #include "input/Controls.hpp"
 #include <citro3d.h>
 
 namespace practice {
 
 struct Application {
-    Session game{static_cast<u32>(osGetTime())};
+    Point cursor{256, 192};
+    bool paused = false;
     Controls controls;
-    Metronome audio;
+    Audio audio;
     Music music;
-    bool streaming = false;
     Chart chart;
-    bool rhythm = true;
     std::vector<Beatmap> songs;
     Beatmap selected;
     Menu menu;
@@ -32,11 +30,10 @@ struct Application {
     Point trail[8]{};
     int length = 0;
     int flash = 0;
-    Result feedback = Result::None;
+    Grade feedback = Grade::None;
 
     void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
     bool menuPlaying() const { return !controls.menuMusicPaused && music.clock.running && !music.error(); }
-    bool mapped() const { return streaming && rhythm; }
 
 private:
     void browse(Page page = Page::Library);

@@ -2,46 +2,12 @@
 #include "core/Menu.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "gameplay/Chart.hpp"
-#include "gameplay/Practice.hpp"
 #include "input/Controls.hpp"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 
 using namespace practice;
-
-static void testChart()
-{
-    for (int offset = -151; offset <= 151; ++offset) {
-        Chart chart;
-        int error = std::abs(offset);
-        Grade expected = error <= 50 ? Grade::Perfect : error <= 100 ? Grade::Good :
-                         error <= 150 ? Grade::LateOrEarly : offset > 0 ? Grade::Miss : Grade::None;
-        assert(chart.update(Chart::due(0) + offset, Chart::position(0), true) == expected);
-    }
-    Chart chart;
-    assert(chart.update(2000, {0, 0}, true) == Grade::None);
-    assert(chart.update(2000, Chart::position(0), true) == Grade::Perfect);
-    assert(chart.update(2000, Chart::position(0), true) == Grade::None);
-    assert(chart.update(2600, Chart::position(1), true) == Grade::Good);
-    assert(chart.update(3150, Chart::position(2), true) == Grade::LateOrEarly);
-    assert(chart.update(3651, {}, false) == Grade::Miss);
-    assert(chart.combo == 0 && chart.best == 3 && chart.score() == 450 && chart.accuracy() == 37.5);
-    chart.update(Chart::duration, {}, false);
-    assert(chart.finished() && chart.misses() == 53);
-
-    Chart perfect;
-    Chart idle;
-    for (int frame = 0; frame <= 1800; ++frame) {
-        int now = frame * 1000 / 60;
-        bool press = perfect.next < perfect.count && now == Chart::due(perfect.next);
-        perfect.update(now, Chart::position(perfect.next), press);
-        idle.update(now, {}, false);
-    }
-    assert(perfect.finished() && perfect.best == 56 && perfect.score() == 16800);
-    assert(perfect.accuracy() == 100 && idle.misses() == 56 && idle.accuracy() == 0);
-    std::puts("Passed: 303 timing offsets, combo breaks, perfect and idle 30-second charts");
-}
 
 static void testCircleRules()
 {
@@ -258,10 +224,10 @@ static void testMenu()
     assert(tap(Menu::musicColumn, Menu::musicRow) == Action::None);
     tap(160, 77);
     assert(menu.page == Page::Library && menu.selected() == -1);
-    assert(tap(230, 210) == Action::Practice);
-    tap(45, 208);
+    assert(menu.press(Button::Confirm) == Action::None);
+    assert(tap(160, 210) == Action::None);
     assert(menu.page == Page::Home);
-    assert(tap(244, 216) == Action::Practice);
+    assert(tap(244, 216) == Action::None);
     tap(64, 154);
     assert(menu.page == Page::Settings && tap(200, 45) == Action::Mode);
     assert(tap(30, 96) == Action::Offset && menu.direction == -1);
@@ -285,7 +251,19 @@ static void testMenu()
     assert(tap(Menu::musicColumn, Menu::musicRow) == Action::ToggleMusic);
     assert(menu.press(Button::Toggle) == Action::ToggleMusic);
     assert(menu.page == Page::Home && menu.selected() == 0);
+    tap(Menu::musicColumn - Menu::musicSpacing, Menu::musicRow);
+    assert(menu.song == 3 && menu.selected() == 6);
+    tap(Menu::musicColumn + Menu::musicSpacing, Menu::musicRow);
+    assert(menu.song == 0);
+    menu.press(Button::Previous);
+    assert(menu.song == 3);
+    menu.press(Button::Next);
+    assert(menu.song == 0);
+    menu.move(1);
+    assert(menu.selected() == 4);
     tap(290, 44);
+    assert(menu.page == Page::Library && menu.selected() == 4);
+    menu.press(Button::Up);
     assert(menu.page == Page::Library);
     assert(menu.groups.size() == 4 && menu.circles == 7 && menu.selected() == 0);
     tap(275, 166);
@@ -303,7 +281,6 @@ static void testMenu()
     menu.press(Button::Up);
     assert(menu.firstRow() == 1 && menu.selected() == 6);
     assert(menu.press(Button::Toggle) == Action::NoFail);
-    assert(menu.press(Button::Practice) == Action::Practice);
     menu.press(Button::Back);
     assert(tap(40, 222) == Action::Exit);
     std::puts("Passed: touch and D-pad menus, grouped difficulties, swipes, empty library, settings");
@@ -399,19 +376,19 @@ int main(int argc, char** argv)
     assert(adjustedTime(1900, -100, 30000) == 2000);
     assert(adjustedTime(30000, 250, 30000) == 30000);
     std::puts("Passed: playback clock, underruns, track end, timing offsets");
-    testChart();
     Controls controls;
     assert(controls.mode == Mode::Tablet);
     assert(!controls.hit(true, false) && controls.hit(false, true));
     controls.cycle(true);
     assert(controls.mode == Mode::Touch);
-    Session tapping(42);
-    tapping.target = fromTouch(80, 100);
-    assert(tapping.update(true, 0, 0, controls.hit(true, false)) == Result::Miss);
-    assert(tapping.update(true, 80, 100, controls.hit(false, false)) == Result::None);
-    assert(tapping.update(true, 80, 100, controls.hit(false, true)) == Result::None);
-    assert(tapping.update(false, 0, 0, controls.hit(false, false)) == Result::None);
-    assert(tapping.update(true, 80, 100, controls.hit(true, true)) == Result::Hit);
+    Beatmap taps;
+    taps.notes = {{fromTouch(80, 100), 1000}};
+    Chart tapping;
+    tapping.use(taps);
+    assert(tapping.update(950, {}, controls.hit(true, false)) == Grade::None);
+    assert(tapping.update(970, fromTouch(80, 100), controls.hit(false, false)) == Grade::None);
+    assert(tapping.update(990, fromTouch(80, 100), controls.hit(false, true)) == Grade::None);
+    assert(tapping.update(1000, fromTouch(80, 100), controls.hit(true, true)) == Grade::Perfect);
     controls.cycle(true);
     assert(controls.mode == Mode::Hybrid);
     assert(!controls.hit(true, false) && controls.hit(false, true));
@@ -454,26 +431,5 @@ int main(int argc, char** argv)
         }
     }
 
-    Session game(0);
-    game.target = {256, 192};
-    assert(game.update(true, 176, 120, false) == Result::None);
-    assert(game.update(false, 0, 0, true) == Result::Miss);
-    assert(game.cursor.horizontal == fromTouch(176, 120).horizontal);
-    assert(game.update(true, 175, 120, true) == Result::Hit);
-    game.paused = true;
-    assert(game.update(true, 0, 0, true) == Result::None);
-    assert(game.cursor.horizontal == 280);
-    game.paused = false;
-
-    for (int round = 0; round < 1000; ++round) {
-        Point previous = game.target;
-        Point touch = screen(previous, false);
-        assert(touch.horizontal >= 20 && touch.horizontal <= 299);
-        assert(touch.vertical >= 20 && touch.vertical <= 219);
-        assert(game.update(true, int(touch.horizontal), int(touch.vertical), false) == Result::None);
-        assert(game.update(false, 0, 0, true) == Result::Hit);
-        assert(distanceSquared(previous, game.target) >= 96.f * 96.f);
-    }
-    assert(game.hits == 1001 && game.misses == 1);
-    std::puts("Passed: 76800 tablet positions, lift, pause, hit boundary, 1000 targets");
+    std::puts("Passed: 76800 tablet positions");
 }

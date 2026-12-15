@@ -173,7 +173,7 @@ void Music::start(bool enabled, const std::string& filename, bool previewOnly, i
     stop();
     preview = previewOnly;
     previewTime = timestamp;
-    path = filename.empty() ? (ogg ? "sdmc:/3ds/circleclick/music.ogg" : "sdmc:/3ds/circleclick/music.mp3") : filename;
+    path = filename;
     clock = {};
     head = queued = 0;
     stopping = false;

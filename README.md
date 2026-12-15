@@ -3,15 +3,16 @@
 Tap **Play** to browse songs, **Settings** to adjust the input mode,
 offset and No Fail, or **Stats** to see library totals. Navigate with
 the D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
-Press Y or tap Practice on the home screen for the built-in rhythm chart.
 
 The home screen plays the selected song in full, starting with the first
-song at launch. Tap the circular button at the top right of the touchscreen
-or press X on the home screen to pause or resume. This preference also
-silences browser previews and persists across launches. Gameplay audio
-is independent. X in the song browser still toggles No Fail.
+song at launch and advancing through the library on completion. Use
+the bottom-right music controls or L / X / R for previous, pause or
+resume, and next. Songs wrap around, skipping alternate difficulties.
+Play opens the library at the current song. Pausing music also silences
+browser previews and persists across launches without muting gameplay.
+X in the song browser still toggles No Fail.
 
-Native Nintendo 3DS rhythm practice. Press START, then D-pad Left or Right
+During gameplay, press START, then D-pad Left or Right
 to change modes without resetting the score. Press START again to resume.
 
 | Mode | Target screen | Hit action |
@@ -59,8 +60,7 @@ The second bar at the top of the playfield shows health. On SD charts,
 300s and 100s restore health, 50s cost a little, and misses cost more
 at higher HP Drain settings. There is no drain between judgments. At zero
 health, press A to retry or B for songs. Toggle **No Fail** with X in
-the song browser to keep playing at zero. This preference is saved;
-the built-in practice modes never fail.
+the song browser to keep playing at zero. This preference is saved.
 
 Aim for the white-outlined circle first. Hits are processed in time order.
 Press SELECT to show the latest signed timing error (negative is early,
@@ -72,42 +72,18 @@ touchscreen while paused to reopen the browser.
 After a song, A retries and B returns to the browser. Restart the app to
 rescan the SD card.
 
-## Rhythm practice
-
-The 30-second practice chart starts with four count-in beats at 120 BPM.
-Hit the numbered targets as the outer ring reaches the inner circle.
-The next target is mint. Hits within 50, 100 or 150 ms award 300, 100
-or 50 points respectively. A missed note breaks the combo. Accuracy is
-points earned divided by the maximum for judged notes.
-
-At practice results, A retries and B returns home. During play, START pauses; press SELECT
-while paused to switch between the chart and untimed target practice.
-If audio is unavailable, the chart uses a silent clock. Check for
-`sdmc:/3ds/dspfirm.cdc` on the console if silent mode appears.
-
-## Music playback test
-
-Copy a mono or stereo song (8–48 kHz) to the SD card. From pause, press
-D-pad Up for `/3ds/circleclick/music.mp3` or D-pad Down for
-`/3ds/circleclick/music.ogg` (Vorbis). This streams the full song during
-untimed aim practice, not the built-in 120 BPM chart. The moving marker
-tracks one second of audio, not the beat of the song.
-
-Use START to pause, then START to resume, A to restart, or SELECT to
-return to the chart. From the end screen, A retries and B returns to
-the chart. Watch the elapsed time and Gaps count: the clock should freeze
-on pause and the queue should never run dry during playback.
-
 While paused, L/R adjust the saved timing offset in 5 ms steps (±250 ms).
-Positive values delay the chart and marker relative to the audio.
+Positive values delay the chart relative to the audio. A restarts the
+song, and B returns home. Check for sdmc:/3ds/dspfirm.cdc on the console
+if the audio system is unavailable.
 
 ## Build
 
 Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
-Install the audio libraries with
+Install the audio and image libraries with
 `sudo dkp-pacman -S --needed 3ds-mpg123 3ds-libvorbisidec 3ds-libogg 3ds-libjpeg-turbo 3ds-libpng 3ds-zlib`.
 Run `make` to build `circleclick.3dsx`. Run `make test` with a native C++17
-compiler to exercise the coordinate mapping and practice session.
+compiler to exercise the menu, coordinate mapping and gameplay logic.
 
 For wireless deployment, open the Homebrew Launcher netloader with Y and
 run `make deploy`. Optionally set `DS_IP=192.168.1.100` in a local `.env`
@@ -118,28 +94,21 @@ using the console's address. Without it, 3dslink uses discovery.
 - `core/Application` owns the live session, input handling and frame loop.
 - `graphics/Renderer` draws both screens from a read-only application reference.
 - `beatmap/` handles SD discovery, parsing and circle stacking.
-- `gameplay/` handles coordinates, practice, difficulty and judgments.
+- `gameplay/` handles coordinates, difficulty and judgments.
 - `input/` separates saved control settings from 3DS button definitions.
-- `audio/` contains the playback clock, metronome and streaming decoder.
+- `audio/` contains the playback clock, hit sounds and streaming decoder.
 
 The 3DS and host builds keep separate object and header dependency files in
 `build/3ds/` and `build/host/`. Use `make test` for the portable logic, or
-run `build/practice-test path/to/*.osu` after building to exercise local charts.
+run `build/gameplay-test path/to/*.osu` after building to exercise local charts.
 With host libjpeg and libpng installed, `make test-images` checks texture
 layout and decoding. Pass `IMAGE_FLAGS` for nonstandard include/library
 paths and `IMAGE_FILES` for extra local images.
 
 ## Hardware playtest
 
-1. Press Y from home, then START and SELECT for free practice. In Tablet mode, touch each corner.
-   The top cursor should follow within the centered
-   playfield, 40 pixels in from either side. Lift to freeze it.
-2. Aim at the mint target and press L or D-pad Right. A hit moves the
-   target; a miss flashes red and leaves it in place. Holding a button
-   should not repeat. In Hybrid, repeat on the lower screen. In Touch,
-   verify that dragging onto a target and pressing buttons do not score.
-3. Press START to pause. Use X or Y, then an unused button, to change
-   either binding in Tablet or Hybrid. START resumes, A restarts and B returns home.
-4. Toggle SELECT during play to check average FPS, frame time and free
-   linear memory. Check for stable 60 FPS and responsive aim on original
-   hardware before moving on to the timed practice chart.
+1. Load two songs and confirm previous and next wrap around the library.
+2. Pause music, change songs, and resume. Verify Play selects the displayed song.
+3. Play a chart in Tablet, Touch and Hybrid modes. Verify pause, restart,
+   button remapping and the return to the library.
+4. Press SELECT during play to check frame timing and input accuracy.

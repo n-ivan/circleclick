@@ -33,7 +33,6 @@ private:
     void sliderBody(const Slider& path, int index, bool top, u32 color, float size);
     void playfield(bool top);
     const char* modeName() const;
-    void playbackInfo(float middle);
     C2D_Font menuFont = nullptr;
     C2D_SpriteSheet art = nullptr;
     Backgrounds backgrounds;

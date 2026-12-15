@@ -70,12 +70,12 @@ Action Menu::press(Button button)
             show(Page::Home);
         return Action::None;
     }
-    if (button == Button::Practice)
-        return Action::Practice;
     int step = button == Button::Left || button == Button::Up ? -1 : 1;
     bool horizontal = button == Button::Left || button == Button::Right;
     bool vertical = button == Button::Up || button == Button::Down;
     if (page == Page::Home) {
+        if (button == Button::Previous || button == Button::Next)
+            move(button == Button::Next ? 1 : -1);
         if (button == Button::Toggle && !groups.empty())
             return Action::ToggleMusic;
         if (vertical) {
@@ -96,7 +96,7 @@ Action Menu::press(Button button)
         if (vertical)
             move(step);
         if (button == Button::Confirm)
-            return groups.empty() ? Action::Practice : Action::Play;
+            return groups.empty() ? Action::None : Action::Play;
         if (horizontal && !groups.empty()) {
             auto& group = groups[song];
             group.difficulty = (group.difficulty + step + group.count) % group.count;
@@ -121,21 +121,27 @@ Action Menu::tap(int column, int row)
 {
     pulse = 10;
     if (page == Page::Home) {
-        if (std::abs(column - musicColumn) <= 18 && std::abs(row - musicRow) <= 18)
-            return press(Button::Toggle);
+        if (std::abs(row - musicRow) <= 20) {
+            if (std::abs(column - musicColumn) <= 21)
+                return press(Button::Toggle);
+            if (std::abs(column - musicColumn + musicSpacing) <= 21)
+                return press(Button::Previous);
+            if (std::abs(column - musicColumn - musicSpacing) <= 21)
+                return press(Button::Next);
+        }
         if (row >= 38 && row < 121 && column >= 16 && column < 304)
             focus = 0;
         else if (row >= 136 && row < 190 && column >= 14 && column < 306)
             focus = column < 160 ? 1 : 2;
         else if (row >= 200 && column < 100)
             focus = 3;
-        else if (row >= 200 && column >= 200)
-            return Action::Practice;
         else
             return Action::None;
         return press(Button::Confirm);
     }
     if (page == Page::Library) {
+        if (row >= 194 && groups.empty())
+            return press(Button::Back);
         if (row >= 194)
             return press(column < 130 ? Button::Back : Button::Confirm);
         if (groups.empty())

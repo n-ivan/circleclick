@@ -81,15 +81,24 @@ struct Canvas {
     }
 };
 
+void skipIcon(float center, float row, float direction)
+{
+    C2D_DrawTriangle(center - direction * 6, row - 6, white, center - direction * 6, row + 6, white,
+                     center + direction * 3, row, white, 0);
+    C2D_DrawRectSolid(center + direction * 5 - 1, row - 6, 0, 2, 12, white);
+}
+
 void home(const Canvas& canvas, const Application& app)
 {
     const Menu& menu = app.menu;
     if (!menu.groups.empty()) {
         float column = Menu::musicColumn;
         float center = Menu::musicRow;
-        C2D_DrawCircleSolid(column, center + 2, 0, 15, dark);
-        C2D_DrawCircleSolid(column, center, 0, 15, app.menuPlaying() ? cyan : lilac);
-        C2D_DrawCircleSolid(column, center, 0, 13.5f, slate);
+        rounded(column - 69, center - 18, 138, 38, 18, dark);
+        skipIcon(column - Menu::musicSpacing, center, -1);
+        skipIcon(column + Menu::musicSpacing, center, 1);
+        C2D_DrawCircleSolid(column, center, 0, 18, app.menuPlaying() ? cyan : lilac);
+        C2D_DrawCircleSolid(column, center, 0, 16.5f, slate);
         if (app.controls.menuMusicPaused) {
             playIcon(column - 4, center, 7);
         } else {
@@ -124,7 +133,6 @@ void home(const Canvas& canvas, const Application& app)
     C2D_DrawCircleSolid(27, 217, 0, 5, menu.focus == 3 ? pink : navy);
     C2D_DrawRectSolid(25, 206, 0, 4, 10, white);
     canvas.text("Exit", 43, 216, 22, 48);
-    canvas.text("Y   Practice", 210, 216, 18, 95, lilac);
 }
 
 void songInfo(const Canvas& canvas, const Application& app)
@@ -161,6 +169,10 @@ void songList(const Canvas& canvas, const Application& app)
     if (menu.groups.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
         canvas.text("Copy beatmaps to /3ds/circleclick/Songs/", 160, 112, 15, 304, lilac, true);
+        canvas.text("Restart after adding songs", 160, 138, 15, 304, lilac, true);
+        button(35, 195, 250, 37, slate);
+        canvas.text("<  Back", 160, 212, 21, 220, white, true);
+        return;
     } else {
         if (menu.groups.size() == 1) {
             canvas.text("SONG LIBRARY    /    01", 160, 22, 15, 295, lilac, true);
@@ -198,7 +210,7 @@ void songList(const Canvas& canvas, const Application& app)
     canvas.text("<  Back", 65, 212, 21, 104, white, true);
     button(132, 194, 181, 39, pink);
     playIcon(154, 214, 9);
-    canvas.text(menu.groups.empty() ? "Practice" : "Play", 234, 211, 28, 118, white, true);
+    canvas.text("Play", 234, 211, 28, 118, white, true);
     if (app.loadFailed || app.saveFailed) {
         rounded(24, 63, 272, 44, 8, dark);
         canvas.text(app.loadFailed ? "Cannot read chart" : "Settings not saved", 160, 84, 21, 255, white, true);

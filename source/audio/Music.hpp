@@ -38,7 +38,7 @@ public:
 
     void stop();
     ~Music();
-    void start(bool enabled, const std::string& filename = {}, bool previewOnly = false, int timestamp = -1);
+    void start(bool enabled, const std::string& filename, bool previewOnly = false, int timestamp = -1);
     void pause(bool paused);
     bool error() const { return failed; }
 
