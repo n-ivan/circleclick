@@ -17,14 +17,14 @@ deploy: circleclick.3dsx
 circleclick.3dsx: build/circleclick.elf
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@
 
-build/circleclick.elf: source/main.cpp source/practice.hpp Makefile
+build/circleclick.elf: source/main.cpp source/practice.hpp source/controls.hpp Makefile
 	mkdir -p build
 	$(DEVKITARM)/bin/arm-none-eabi-g++ $(CXXFLAGS) $(LDFLAGS) $< -o $@ -lcitro2d -lcitro3d -lctru -lm
 
 test: build/practice-test
 	./build/practice-test
 
-build/practice-test: tests/practice.cpp source/practice.hpp Makefile
+build/practice-test: tests/practice.cpp source/practice.hpp source/controls.hpp Makefile
 	mkdir -p build
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $< -o $@
 

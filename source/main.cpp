@@ -1,6 +1,8 @@
 #include <3ds.h>
 #include <citro2d.h>
 #include <cstdio>
+#include <sys/stat.h>
+#include "controls.hpp"
 #include "practice.hpp"
 
 using namespace practice;
@@ -25,9 +27,13 @@ constexpr Key keys[] = {
     {KEY_X, "X"}, {KEY_Y, "Y"}
 };
 
+static_assert(sizeof(keys) / sizeof(keys[0]) == Controls::keyCount);
+constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
+
 struct PracticeView {
     Session game{static_cast<u32>(osGetTime())};
-    Key buttons[2] = {keys[0], keys[1]};
+    Controls controls;
+    bool saveFailed = false;
     int binding = -1;
     bool debug = false;
     Point trail[8]{};
@@ -44,6 +50,13 @@ struct PracticeView {
         C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
     }
 
+    void saveControls()
+    {
+        mkdir("sdmc:/3ds", 0777);
+        mkdir("sdmc:/3ds/circleclick", 0777);
+        saveFailed = !controls.save(configPath);
+    }
+
     bool input()
     {
         hidScanInput();
@@ -56,16 +69,21 @@ struct PracticeView {
         }
         if (game.paused) {
             if (binding >= 0) {
-                for (Key key : keys) {
-                    if ((down & key.mask) && key.mask != buttons[1 - binding].mask) {
-                        buttons[binding] = key;
+                for (unsigned index = 0; index < Controls::keyCount; ++index) {
+                    if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
+                        controls.buttons[binding] = index;
                         binding = -1;
+                        saveControls();
                         break;
                     }
                 }
+            } else if (down & (KEY_DLEFT | KEY_DRIGHT)) {
+                controls.cycle(down & KEY_DRIGHT);
+                flash = 0;
+                saveControls();
             } else if (down & KEY_B) {
                 return false;
-            } else if (down & (KEY_X | KEY_Y)) {
+            } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
                 binding = (down & KEY_X) ? 0 : 1;
             } else if (down & KEY_A) {
                 game = Session(static_cast<u32>(osGetTime()));
@@ -87,7 +105,8 @@ struct PracticeView {
         } else {
             length = 0;
         }
-        bool pressed = down & (buttons[0].mask | buttons[1].mask);
+        u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
+        bool pressed = controls.hit(down & KEY_TOUCH, down & hitMask);
         auto result = game.update(touching, touch.px, touch.py, pressed);
         if (flash)
             --flash;
@@ -108,9 +127,40 @@ struct PracticeView {
         C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, 1.5f, white);
     }
 
+    void playfield(bool top)
+    {
+        Point target = screen(game.target, top);
+        C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale, mint);
+        C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale - 2, panel);
+        C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, 5, mint);
+        cursor(top);
+    }
+
+    const char* modeName() const
+    {
+        if (controls.mode == Mode::Touch)
+            return "Touch";
+        return controls.mode == Mode::Tablet ? "Tablet" : "Hybrid";
+    }
+
     void topScreen()
     {
         C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
+        if (!game.paused && controls.mode != Mode::Tablet) {
+            char summary[80];
+            label(200, 26, modeName(), mint, .8f);
+            std::snprintf(summary, sizeof(summary), "%u hits     /     %u misses", game.hits, game.misses);
+            label(200, 87, summary, white, .75f);
+            if (controls.mode == Mode::Touch)
+                label(200, 140, "Tap a target to hit", mint);
+            else {
+                std::snprintf(summary, sizeof(summary), "Aim and press %s or %s",
+                              keys[controls.buttons[0]].name, keys[controls.buttons[1]].name);
+                label(200, 140, summary, mint);
+            }
+            label(200, 205, debug ? stats : "START   Pause      SELECT   Stats", white, .4f);
+            return;
+        }
         char count[32];
         label(20, 94, "HIT", mint, .38f);
         std::snprintf(count, sizeof(count), "%u", game.hits);
@@ -124,19 +174,24 @@ struct PracticeView {
             label(200, 138, "B   Exit to launcher", white);
             return;
         }
-        Point target = screen(game.target, true);
-        C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale, mint);
-        C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale - 2, panel);
-        C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, 5, mint);
-        cursor(true);
+        playfield(true);
     }
 
     void tablet()
     {
         char message[80];
-        std::snprintf(message, sizeof(message), "1   %s       /       2   %s", buttons[0].name, buttons[1].name);
+        std::snprintf(message, sizeof(message), "1   %s       /       2   %s",
+                      keys[controls.buttons[0]].name, keys[controls.buttons[1]].name);
         if (game.paused) {
-            label(160, 44, "HIT BUTTONS", mint);
+            label(160, 12, "D-pad Left / Right   Change mode", white, .43f);
+            label(160, 35, modeName(), mint, .72f);
+            if (saveFailed)
+                label(160, 205, "Could not save controls to SD", coral, .42f);
+            if (controls.mode == Mode::Touch) {
+                label(160, 103, "Tap targets on the lower screen.", white);
+                label(160, 133, "Lift between hits.", white);
+                return;
+            }
             label(160, 79, message, white, .65f);
             if (binding < 0) {
                 label(160, 128, "X   Change 1       Y   Change 2", white);
@@ -144,6 +199,11 @@ struct PracticeView {
                 label(160, 128, binding ? "Press an unused button for 2" : "Press an unused button for 1", mint);
             }
             label(160, 165, "L / R / D-pad / A / B / X / Y", white, .4f);
+            return;
+        }
+        if (controls.mode != Mode::Tablet) {
+            C2D_DrawRectSolid(0, 0, 0, 320, 240, panel);
+            playfield(false);
             return;
         }
         for (int column = 0; column < 320; column += 20)
@@ -163,6 +223,7 @@ struct PracticeView {
 void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     PracticeView view;
+    view.controls.load(configPath);
     if (!view.buffer)
         return;
     u64 start = svcGetSystemTick();

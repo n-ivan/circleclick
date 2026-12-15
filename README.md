@@ -1,7 +1,15 @@
 # CircleClick
 
-Native Nintendo 3DS target practice. Aim on the lower screen while watching
-the upper screen. The current build tests the controls before adding music.
+Native Nintendo 3DS target practice. Press START, then D-pad Left or Right
+to change modes without resetting the score. Press START again to resume.
+
+| Mode | Target screen | Hit action |
+| --- | --- | --- |
+| Tablet (default) | Top | Aim on the bottom screen and press a hit button |
+| Touch | Bottom | Tap the target; lift between hits |
+| Hybrid | Bottom | Aim on the target and press a hit button |
+
+Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
 
 ## Build
 
@@ -15,13 +23,14 @@ using the console's address. Without it, 3dslink uses discovery.
 
 ## Hardware playtest
 
-1. Touch each corner. The top cursor should follow within the centered
+1. In Tablet mode, touch each corner. The top cursor should follow within the centered
    playfield, 40 pixels in from either side. Lift to freeze it.
 2. Aim at the mint target and press L or D-pad Right. A hit moves the
    target; a miss flashes red and leaves it in place. Holding a button
-   should not repeat. Stylus presses alone never count.
+   should not repeat. In Hybrid, repeat on the lower screen. In Touch,
+   verify that dragging onto a target and pressing buttons do not score.
 3. Press START to pause. Use X or Y, then an unused button, to change
-   either binding for this session. START resumes, A restarts and B exits
+   either binding in Tablet or Hybrid. START resumes, A restarts and B exits
    from the pause menu.
 4. Toggle SELECT during play to check average FPS, frame time and free
    linear memory. Check for stable 60 FPS and responsive aim on original
