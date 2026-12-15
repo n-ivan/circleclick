@@ -8,6 +8,7 @@ struct Controls {
     static constexpr unsigned keyCount = 10;
     Mode mode = Mode::Tablet;
     int offset = 0;
+    bool noFail = false;
     unsigned buttons[2] = {0, 1};
 
     void cycle(bool forward);

@@ -8,7 +8,7 @@ void Chart::use(const Beatmap& map)
     song = &map;
     rules = Difficulty::from(map.size, map.approach, map.difficulty);
     count = map.notes.size();
-    end = map.notes.back().time + 500;
+    end = map.notes.back().time + map.notes.back().spinDuration + 500;
     if (auto path = slider(count - 1))
         end += path->duration();
 }
@@ -23,8 +23,14 @@ const Slider* Chart::slider(int index) const
 void Chart::record(Grade grade)
 {
     int offset = time - noteTime(next);
-    if (grade != Grade::Miss && !slider(next))
+    if (grade != Grade::Miss && !slider(next) && spinning != next)
         lastOffset = offset;
+    if (song) {
+        float change = grade == Grade::Perfect ? 5.f : grade == Grade::Good ? 2.f :
+                       grade == Grade::LateOrEarly ? -2.f : -10.f - song->drain;
+        health = std::clamp(health + change, 0.f, 100.f);
+        failed = !noFail && health <= 0;
+    }
     recent[next % 4] = {grade, target(next), time, offset};
     ++next;
 }
@@ -86,12 +92,55 @@ Grade Chart::follow(const Slider& path, Point cursor, bool held)
     return result;
 }
 
-Grade Chart::update(int now, Point cursor, int presses, bool held)
+Grade Chart::spin(Point cursor, bool engaged)
+{
+    const Note& note = song->notes[next];
+    int elapsed = time - note.time;
+    if (elapsed < 0)
+        return Grade::None;
+    if (spinning != next) {
+        spinning = next;
+        spinner.begin(note.spinDuration, song->difficulty);
+    }
+    if (elapsed <= note.spinDuration && spinner.sample(time, cursor, engaged))
+        checkpoint = true;
+    if (elapsed < note.spinDuration)
+        return Grade::None;
+
+    Grade grade = Grade::Miss;
+    if (spinner.turns >= spinner.required) {
+        grade = Grade::Perfect;
+        ++perfect;
+    } else if (spinner.progress() >= .75f) {
+        grade = Grade::Good;
+        ++good;
+    } else if (spinner.progress() >= .5f) {
+        grade = Grade::LateOrEarly;
+        ++partial;
+    }
+    bonus += spinner.bonus();
+    if (grade == Grade::Miss)
+        combo = 0;
+    else
+        best = std::max(best, ++combo);
+    record(grade);
+    spinning = -1;
+    return grade;
+}
+
+Grade Chart::update(int now, Point cursor, int presses, bool held, bool touching)
 {
     checkpoint = false;
     time = std::max(time, now);
     Grade result = Grade::None;
-    while (next < count) {
+    while (next < count && !failed) {
+        if (song && song->notes[next].spinDuration) {
+            Grade judgment = spin(cursor, held && touching);
+            if (judgment == Grade::None)
+                break;
+            result = judgment;
+            continue;
+        }
         int delta = time - noteTime(next);
         bool hit = presses > 0 && std::abs(delta) <= rules.partial &&
                    distanceSquared(cursor, target(next)) <= rules.hitRadius * rules.hitRadius;

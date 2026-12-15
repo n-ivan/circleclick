@@ -31,6 +31,9 @@ void Application::choose(u32 down)
             bool forward = down & (KEY_DDOWN | KEY_DRIGHT);
             selection = (selection + (forward ? 1 : songs.size() - 1)) % songs.size();
             loadFailed = false;
+        } else if (down & KEY_X) {
+            controls.noFail = !controls.noFail;
+            saveControls();
         } else if (down & KEY_A) {
             loadFailed = !selected.load(songs[selection].path, true);
             if (!loadFailed) {
@@ -57,6 +60,7 @@ void Application::restart()
     audio.reset(rhythm && !streaming);
     if (mapped()) {
         chart.use(selected);
+        chart.noFail = controls.noFail;
         music.stop();
         music.ogg = extension(selected.audio, ".ogg");
         music.start(audio.available(), selected.audio);
@@ -100,6 +104,7 @@ bool Application::input()
         return !(down & KEY_B);
     }
     if (down & KEY_START) {
+        chart.spinner.tracking = false;
         game.paused = !game.paused;
         if (rhythm && !streaming)
             audio.pause(game.paused);
@@ -176,7 +181,7 @@ bool Application::input()
         int adjusted = adjustedTime(elapsed, controls.offset, chart.end);
         int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
         bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;
-        Grade grade = chart.update(adjusted, game.cursor, presses, held);
+        Grade grade = chart.update(adjusted, game.cursor, presses, held, touching);
         if (chart.checkpoint && grade == Grade::None)
             audio.hit();
         if (mapped() && chart.finished())

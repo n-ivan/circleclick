@@ -4,6 +4,7 @@
 #include "gameplay/Practice.hpp"
 #include "input/Controls.hpp"
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 
 using namespace practice;
@@ -148,18 +149,83 @@ static void testSliders()
     std::puts("Passed: slider geometry, repeats, tick order, release grace, drops and recovery");
 }
 
+static Point spinPoint(float turns)
+{
+    float angle = 6.2831853f * turns;
+    return {256 + 105 * std::cos(angle), 192 + 105 * std::sin(angle)};
+}
+
+static void testSpinners()
+{
+    Spinner spin;
+    spin.begin(2000, 0);
+    assert(spin.required == 3);
+    spin.begin(2000, 10);
+    assert(spin.required == 7);
+    spin.begin(2000, 5);
+    assert(spin.required == 5);
+    for (int frame = 0; frame <= 32; ++frame)
+        spin.sample(frame * 16, spinPoint(frame / 32.f), true);
+    assert(spin.turns == 1);
+    for (int frame = 1; frame <= 32; ++frame)
+        spin.sample((frame + 32) * 16, spinPoint(-frame / 32.f), true);
+    assert(spin.turns == 2);
+    spin.sample(1040, {}, false);
+    spin.sample(1056, spinPoint(.5f), true);
+    spin.sample(1072, Spinner::center, true);
+    spin.sample(1088, spinPoint(0), true);
+    assert(std::abs(spin.progress() - .4f) < .001f);
+
+    Beatmap map;
+    map.notes = {{Spinner::center, 100, 1, 0, 0, -1, 2000}};
+    Chart chart;
+    chart.use(map);
+    assert(chart.end == 2600);
+    for (int frame = 0; frame <= 125; ++frame)
+        chart.update(100 + frame * 16, spinPoint(frame / 12.f), 0, true, true);
+    assert(chart.perfect == 1 && chart.bonus == 3000 && chart.score() == 3300 && chart.accuracy() == 100);
+    Chart lifted;
+    lifted.use(map);
+    for (int frame = 0; frame <= 125; ++frame)
+        lifted.update(100 + frame * 16, spinPoint(frame / 12.f), 0, true, false);
+    assert(lifted.misses() == 1 && lifted.combo == 0);
+
+    map.notes.clear();
+    for (int index = 0; index < 9; ++index)
+        map.notes.push_back({{100, 100}, 500 * index});
+    Chart failed;
+    failed.use(map);
+    failed.update(3500, {}, 0);
+    assert(failed.finished() && failed.failed && failed.next == 7 && failed.health == 0);
+    Chart safe;
+    safe.use(map);
+    safe.noFail = true;
+    safe.update(3500, {}, 0);
+    assert(!safe.finished() && !safe.failed && safe.health == 0);
+    safe.update(3500, {100, 100}, 1);
+    assert(safe.health == 5 && safe.combo == 1);
+    std::puts("Passed: spinner difficulty, direction, lift, bonus, failure and No Fail recovery");
+}
+
 static void testBeatmap(const char* path)
 {
     Beatmap summary, map;
     assert(summary.load(path, false) && summary.notes.empty());
     assert(map.load(path, true) && map.circles == summary.circles);
-    assert(map.notes.size() == size_t(map.circles + map.sliders) && !map.timing.empty());
+    assert(map.notes.size() == size_t(map.circles + map.sliders + map.spinners) && !map.timing.empty());
     auto audio = std::fopen(map.audio.c_str(), "rb");
     assert(audio);
     std::fclose(audio);
     Chart chart;
     chart.use(map);
     for (const auto& note : map.notes) {
+        if (note.spinDuration) {
+            for (int offset = 0; offset < note.spinDuration; offset += 16)
+                chart.update(note.time + offset, spinPoint(offset / 200.f), 0, true, true);
+            assert(chart.update(note.time + note.spinDuration, spinPoint(note.spinDuration / 200.f),
+                                0, true, true) == Grade::Perfect);
+            continue;
+        }
         if (note.slider < 0) {
             assert(chart.update(note.time, note.point, true) == Grade::Perfect);
             continue;
@@ -185,20 +251,22 @@ int main(int argc, char** argv)
 {
     testCircleRules();
     testSliders();
+    testSpinners();
     const char* fixture = "build/combo-test.osu";
     auto file = std::fopen(fixture, "w");
     assert(file);
     std::fputs("osu file format v5\n[General]\nAudioFilename: song.mp3\n[Difficulty]\nOverallDifficulty:7\n"
                "[Colours]\nCombo1 : 128,64,0\nCombo2: 255,0,0\nCombo3: 0,255,128\n[HitObjects]\n"
                "100,100,500,1,0\n100,120,700,2,0,L|130:120,1,30\n100,150,900,1,0\n200,200,1200,21,0\n"
-               "250,160,1500,8,0\n300,190,2000,1,0\n", file);
+               "250,160,1500,8,0,1900,0:0:0:0:\n300,190,2000,1,0\n", file);
     std::fclose(file);
     Beatmap combos;
     assert(combos.load(fixture, true));
     assert(combos.approach == 7 && combos.palette.size() == 3);
     assert(combos.notes[0].number == 1 && combos.notes[2].number == 3);
     assert(combos.notes[3].number == 1 && combos.color(combos.notes[3].color).green == 255);
-    assert(combos.notes[4].number == 1 && combos.color(combos.notes[4].color).red == 128);
+    assert(combos.notes[4].spinDuration == 400 && distanceSquared(combos.notes[4].point, Spinner::center) == 0);
+    assert(combos.notes[5].number == 1 && combos.color(combos.notes[5].color).red == 128);
     std::remove(fixture);
     for (int index = 1; index < argc; ++index)
         testBeatmap(argv[index]);
@@ -257,12 +325,13 @@ int main(int argc, char** argv)
     assert(controls.mode == Mode::Hybrid);
     controls.buttons[0] = 4;
     controls.offset = -85;
+    controls.noFail = true;
     controls.buttons[1] = 8;
     const char* path = "build/test-controls.cfg";
     assert(controls.save(path));
     Controls restored;
     assert(restored.load(path));
-    assert(restored.offset == -85);
+    assert(restored.offset == -85 && restored.noFail);
     assert(restored.mode == Mode::Hybrid && restored.buttons[0] == 4 && restored.buttons[1] == 8);
     controls.buttons[1] = 4;
     assert(controls.save(path));
@@ -271,7 +340,7 @@ int main(int argc, char** argv)
     assert(legacy);
     std::fputs("v1 1 0 1\n", legacy);
     std::fclose(legacy);
-    assert(restored.load(path) && restored.offset == 0 && restored.mode == Mode::Touch);
+    assert(restored.load(path) && restored.offset == 0 && restored.mode == Mode::Touch && !restored.noFail);
     std::remove(path);
     std::puts("Passed: mode cycling, tap vs drag, button filtering, control settings round trip");
 

@@ -1,4 +1,5 @@
 #include "beatmap/BeatmapParser.hpp"
+#include "gameplay/Spinner.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -113,9 +114,20 @@ bool Beatmap::load(const std::string& filename, bool full)
                     }
                     notes.push_back(note);
                 }
-            } else if (type & 8)
+            } else if (type & 8) {
+                int endTime;
+                if (std::sscanf(text, "%*d,%*d,%*d,%*d,%*d,%d", &endTime) != 1 ||
+                    endTime <= time || endTime > 86400000) {
+                    valid = false;
+                    break;
+                }
                 ++spinners;
-            else
+                if (full) {
+                    Note spinner{Spinner::center, time + (format < 5 ? 24 : 0)};
+                    spinner.spinDuration = endTime - time;
+                    notes.push_back(spinner);
+                }
+            } else
                 valid = false;
         } else if (section == "[Colours]" && full) {
             unsigned index;
@@ -145,6 +157,7 @@ bool Beatmap::load(const std::string& filename, bool full)
             else if (!std::strcmp(text, "Artist")) artist = colon;
             else if (!std::strcmp(text, "Version")) version = colon;
             else if (!std::strcmp(text, "OverallDifficulty")) difficulty = std::atof(colon);
+            else if (!std::strcmp(text, "HPDrainRate")) drain = std::atof(colon);
             else if (!std::strcmp(text, "CircleSize")) size = std::atof(colon);
             else if (!std::strcmp(text, "ApproachRate")) approach = std::atof(colon);
             else if (!std::strcmp(text, "StackLeniency")) leniency = std::atof(colon);
@@ -159,15 +172,16 @@ bool Beatmap::load(const std::string& filename, bool full)
     if (!std::isfinite(size) || !std::isfinite(approach) || !std::isfinite(difficulty) || !std::isfinite(leniency))
         return false;
     leniency = std::clamp(leniency, 0.f, 1.f);
-    if (!valid)
+    if (!valid || !std::isfinite(drain))
         return false;
+    drain = std::clamp(drain, 0.f, 10.f);
     if (full) {
         std::stable_sort(notes.begin(), notes.end(), [](const Note& left, const Note& right) {
             return left.time < right.time;
         });
         stackCircles(format);
     }
-    return format > 0 && mode == 0 && circles + sliders > 0 &&
+    return format > 0 && mode == 0 && circles + sliders + spinners > 0 &&
            (extension(audio, ".mp3") || extension(audio, ".ogg"));
 }
 

@@ -14,6 +14,7 @@ struct Note {
     int color = 0;
     int stack = 0;
     int slider = -1;
+    int spinDuration = 0;
 };
 
 struct Color {
@@ -35,6 +36,7 @@ struct Beatmap {
     double sliderMultiplier = 1.4, tickRate = 1;
     std::vector<Color> palette;
     float leniency = .7f;
+    float drain = 5;
 
     Color color(int index) const;
     void stackCircles(int format);

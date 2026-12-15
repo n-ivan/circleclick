@@ -26,12 +26,14 @@ void Beatmap::stackCircles(int format)
     if (format < 6) {
         for (int index = 0; index < count; ++index) {
             Note& anchor = notes[index];
-            if (anchor.stack && anchor.slider < 0)
+            if (anchor.spinDuration || (anchor.stack && anchor.slider < 0))
                 continue;
             int last = endTime(anchor);
             int below = 0;
             Point tail = endPoint(anchor);
             for (int later = index + 1; later < count && notes[later].time - last <= threshold; ++later) {
+                if (notes[later].spinDuration)
+                    continue;
                 if (distanceSquared(anchor.point, notes[later].point) < 9) {
                     ++anchor.stack;
                     last = notes[later].time;
@@ -43,19 +45,21 @@ void Beatmap::stackCircles(int format)
         }
     } else {
         for (int index = count - 1; index > 0; --index) {
-            if (notes[index].stack)
+            if (notes[index].stack || notes[index].spinDuration)
                 continue;
             int anchor = index;
             bool sliderStack = notes[index].slider >= 0;
             for (int earlier = index - 1; earlier >= 0; --earlier) {
                 const Note& before = notes[earlier];
+                if (before.spinDuration)
+                    continue;
                 if (notes[anchor].time - (sliderStack ? before.time : endTime(before)) > threshold)
                     break;
                 Point tail = endPoint(before);
                 if (!sliderStack && before.slider >= 0 && distanceSquared(tail, notes[anchor].point) < 9) {
                     int offset = notes[anchor].stack - before.stack + 1;
                     for (int later = earlier + 1; later <= index; ++later)
-                        if (distanceSquared(tail, notes[later].point) < 9)
+                        if (!notes[later].spinDuration && distanceSquared(tail, notes[later].point) < 9)
                             notes[later].stack -= offset;
                     break;
                 }

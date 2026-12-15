@@ -28,6 +28,7 @@ private:
     void cursor(bool top);
     void approachRing(Point center, float size, u32 color);
     void notes(bool top);
+    void spinner(bool top, int remaining, int duration);
     void sliderBody(const Slider& path, int index, bool top, u32 color, float size);
     void playfield(bool top);
     const char* modeName() const;

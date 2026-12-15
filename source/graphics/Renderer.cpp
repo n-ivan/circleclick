@@ -132,6 +132,41 @@ void Renderer::sliderBody(const Slider& path, int index, bool top, u32 color, fl
     }
 }
 
+void Renderer::spinner(bool top, int remaining, int duration)
+{
+    Point center = screen(Spinner::center, top);
+    const auto& spin = app.chart.spinner;
+    if (remaining > 0) {
+        approachRing(center, 64 + 36.f * remaining / app.chart.rules.preempt, mint);
+        label(center.horizontal, 109, "SPIN", white, .65f);
+        return;
+    }
+    bool clear = spin.turns >= spin.required;
+    u32 color = clear ? mint : spin.tracking ? white : coral;
+    approachRing(center, 73, grid);
+    approachRing(center, 58, grid);
+    C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, 46, ink);
+    float progress = spin.progress();
+    for (int index = 0; index < 48 * progress; ++index) {
+        float angle = index * (6.2831853f / 48);
+        C2D_DrawCircleSolid(center.horizontal + 66 * std::sin(angle),
+                            center.vertical - 66 * std::cos(angle), 0, 4, color);
+    }
+    char text[48];
+    std::snprintf(text, sizeof(text), "%d / %d", spin.turns, spin.required);
+    label(center.horizontal, 98, text, white, .56f);
+    if (spin.bonus())
+        std::snprintf(text, sizeof(text), "+%d", spin.bonus());
+    else
+        std::snprintf(text, sizeof(text), "%s", clear ? "CLEAR" : "SPIN");
+    label(center.horizontal, 122, text, color, .48f);
+    float left = center.horizontal - 80;
+    C2D_DrawRectSolid(left, 31, 0, 160, 3, grid);
+    C2D_DrawRectSolid(left, 31, 0, 160.f * (duration + remaining) / duration, 3, white);
+    label(center.horizontal, 199, app.controls.mode == Mode::Touch ?
+          "Trace circles with the stylus" : "Hold a hit button and spin", mint, .44f);
+}
+
 void Renderer::notes(bool top)
 {
     for (int index = std::min(app.chart.next + 15, app.chart.count - 1); index >= app.chart.next; --index) {
@@ -143,6 +178,11 @@ void Renderer::notes(bool top)
         int number = 1 + index % 4;
         if (app.mapped()) {
             const Note& note = app.selected.notes[index];
+            if (note.spinDuration) {
+                if (index == app.chart.next)
+                    spinner(top, remaining, note.spinDuration);
+                continue;
+            }
             Color combo = app.selected.color(note.color);
             color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
             number = note.number;
@@ -186,6 +226,11 @@ void Renderer::notes(bool top)
         label(middle, 219, timing, white, .42f);
     }
     C2D_DrawRectSolid(middle - 160, 0, 0, 320.f * app.chart.time / app.chart.end, 2, mint);
+    if (app.mapped()) {
+        C2D_DrawRectSolid(middle - 160, 4, 0, 320, 4, grid);
+        C2D_DrawRectSolid(middle - 160, 4, 0, 3.2f * app.chart.health, 4,
+                          app.chart.health <= 25 ? coral : mint);
+    }
 }
 
 void Renderer::playfield(bool top)
@@ -239,10 +284,8 @@ void Renderer::library()
     std::snprintf(line, sizeof(line), "%d circles   %d sliders   CS %.1f   AR %.1f   OD %.1f",
                   map.circles, map.sliders, map.size, map.approach, map.difficulty);
     label(200, 157, line, white, .43f);
-    if (map.spinners) {
-        std::snprintf(line, sizeof(line), "Skipped: %d spinners", map.spinners);
-        label(200, 191, line, coral);
-    }
+    std::snprintf(line, sizeof(line), "%d spinners    HP %.1f", map.spinners, map.drain);
+    label(200, 191, line, white);
 }
 
 void Renderer::topScreen()
@@ -269,13 +312,17 @@ void Renderer::topScreen()
     }
     if (app.rhythm && app.chart.finished()) {
         char line[96];
-        label(200, 15, "RESULTS", mint, .8f);
+        label(200, 15, app.chart.failed ? "FAILED" : "RESULTS", app.chart.failed ? coral : mint, .8f);
         std::snprintf(line, sizeof(line), "%d points   /   %.2f%%", app.chart.score(), app.chart.accuracy());
         label(200, 65, line, white, .65f);
         std::snprintf(line, sizeof(line), "300: %d    100: %d    50: %d", app.chart.perfect, app.chart.good, app.chart.partial);
         label(200, 110, line, white);
         std::snprintf(line, sizeof(line), "Miss: %d    Best combo: %dx", app.chart.misses(), app.chart.best);
         label(200, 142, line, white);
+        if (app.chart.bonus) {
+            std::snprintf(line, sizeof(line), "Spinner bonus: +%d", app.chart.bonus);
+            label(200, 167, line, mint, .4f);
+        }
         label(200, 194, app.mapped() ? "A   Retry      B   Songs" : "A   Retry      B   Exit", mint);
         return;
     }
@@ -333,8 +380,10 @@ void Renderer::tablet()
             label(160, 106, "B   Practice", mint);
             return;
         }
-        const auto& map = app.songs[app.selection];
-        label(160, 45, map.spinners ? "Preview: no spinners" : "Standard chart", mint, .62f);
+        label(160, 45, "Standard chart", mint, .62f);
+        label(160, 161, app.controls.noFail ? "X   No Fail: ON" : "X   No Fail: OFF", mint);
+        if (app.saveFailed)
+            label(160, 205, "Could not save settings", coral, .42f);
         label(160, 94, "D-pad   Song / difficulty", white);
         label(160, 134, "A   Play      B   Practice", white);
         if (app.loadFailed)

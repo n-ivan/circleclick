@@ -15,9 +15,8 @@ Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
 
 Extract each song into its own folder under `/3ds/circleclick/Songs/`.
 Keep the original relative audio filenames. The browser lists standard
-`.osu` difficulties with circles or sliders and MP3 or Ogg Vorbis audio.
-Charts with spinners are marked as previews: spinners are skipped, not
-scored. Mapped notes use the chart's Circle Size, Approach Rate and
+`.osu` difficulties with circles, sliders and spinners and MP3 or Ogg
+Vorbis audio. Mapped notes use the chart's Circle Size, Approach Rate and
 Overall Difficulty. Older charts without AR use OD instead. Circle stacks
 are offset together with their hit areas. Slider paths support linear,
 Bézier, perfect arc and Catmull curves, inherited speed changes and repeats.
@@ -27,6 +26,21 @@ stylus down in Touch mode, or hold either hit button in Tablet or Hybrid.
 Reverse direction at arrows. The follow ring is green while tracking and
 red otherwise. Heads, ticks, repeats and tails each affect combo. Collect
 all for 300, at least half for 100, some for 50 or none for a miss.
+
+For a spinner, trace circles around the middle of the touchscreen in
+either direction. In Tablet and Hybrid, hold a hit button while spinning.
+In Touch, stylus contact alone is enough. The ring shows your progress
+and the bar above it shows time remaining. Lifting and repositioning
+preserves progress without counting the jump. Extra turns after the first
+two beyond the target earn 1,000 points each up to a difficulty-based cap.
+Bonus points do not affect accuracy.
+
+The second bar at the top of the playfield shows health. On SD charts,
+300s and 100s restore health, 50s cost a little, and misses cost more
+at higher HP Drain settings. There is no drain between judgments. At zero
+health, press A to retry or B for songs. Toggle **No Fail** with X in
+the song browser to keep playing at zero. This preference is saved;
+the built-in practice modes never fail.
 
 Aim for the white-outlined circle first. Hits are processed in time order.
 Press SELECT to show the latest signed timing error (negative is early,
