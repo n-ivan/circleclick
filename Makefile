@@ -6,8 +6,11 @@ CFLAGS := $(ARCH) -O2 -Wall -Wextra -mword-relocations -ffunction-sections \
           -D__3DS__ -I$(DEVKITPRO)/libctru/include
 LDFLAGS := -specs=3dsx.specs -L$(DEVKITPRO)/libctru/lib
 
-.PHONY: all clean
+.PHONY: all deploy clean
 all: circleclick.3dsx
+
+deploy: circleclick.3dsx
+	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
 circleclick.3dsx: build/circleclick.elf
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@
