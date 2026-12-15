@@ -1,6 +1,6 @@
 # CircleClick
 
-Native Nintendo 3DS target practice. Press START, then D-pad Left or Right
+Native Nintendo 3DS rhythm practice. Press START, then D-pad Left or Right
 to change modes without resetting the score. Press START again to resume.
 
 | Mode | Target screen | Hit action |
@@ -10,6 +10,19 @@ to change modes without resetting the score. Press START again to resume.
 | Hybrid | Bottom | Aim on the target and press a hit button |
 
 Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
+
+## Rhythm practice
+
+The default 30-second chart starts with four count-in beats at 120 BPM.
+Hit the numbered targets as the outer ring reaches the inner circle.
+The next target is mint. Hits within 50, 100 or 150 ms award 300, 100
+or 50 points respectively. A missed note breaks the combo. Accuracy is
+points earned divided by the maximum for judged notes.
+
+At results, A retries and B exits. During play, START pauses; press SELECT
+while paused to switch between the chart and untimed target practice.
+If audio is unavailable, the chart uses a silent clock. Check for
+`sdmc:/3ds/dspfirm.cdc` on the console if silent mode appears.
 
 ## Build
 
@@ -23,7 +36,8 @@ using the console's address. Without it, 3dslink uses discovery.
 
 ## Hardware playtest
 
-1. In Tablet mode, touch each corner. The top cursor should follow within the centered
+1. Press START then SELECT for free practice. In Tablet mode, touch each corner.
+   The top cursor should follow within the centered
    playfield, 40 pixels in from either side. Lift to freeze it.
 2. Aim at the mint target and press L or D-pad Right. A hit moves the
    target; a miss flashes red and leaves it in place. Holding a button

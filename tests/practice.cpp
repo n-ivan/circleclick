@@ -1,12 +1,47 @@
 #include "practice.hpp"
 #include "controls.hpp"
+#include "rhythm.hpp"
 #include <cassert>
 #include <cstdio>
 
 using namespace practice;
 
+static void testChart()
+{
+    for (int offset = -151; offset <= 151; ++offset) {
+        Chart chart;
+        int error = std::abs(offset);
+        Grade expected = error <= 50 ? Grade::Perfect : error <= 100 ? Grade::Good :
+                         error <= 150 ? Grade::LateOrEarly : offset > 0 ? Grade::Miss : Grade::None;
+        assert(chart.update(Chart::due(0) + offset, Chart::position(0), true) == expected);
+    }
+    Chart chart;
+    assert(chart.update(2000, {0, 0}, true) == Grade::None);
+    assert(chart.update(2000, Chart::position(0), true) == Grade::Perfect);
+    assert(chart.update(2000, Chart::position(0), true) == Grade::None);
+    assert(chart.update(2600, Chart::position(1), true) == Grade::Good);
+    assert(chart.update(3150, Chart::position(2), true) == Grade::LateOrEarly);
+    assert(chart.update(3651, {}, false) == Grade::Miss);
+    assert(chart.combo == 0 && chart.best == 3 && chart.score() == 450 && chart.accuracy() == 37.5);
+    chart.update(Chart::duration, {}, false);
+    assert(chart.finished() && chart.misses() == 53);
+
+    Chart perfect;
+    Chart idle;
+    for (int frame = 0; frame <= 1800; ++frame) {
+        int now = frame * 1000 / 60;
+        bool press = perfect.next < Chart::count && now == Chart::due(perfect.next);
+        perfect.update(now, Chart::position(perfect.next), press);
+        idle.update(now, {}, false);
+    }
+    assert(perfect.finished() && perfect.best == 56 && perfect.score() == 16800);
+    assert(perfect.accuracy() == 100 && idle.misses() == 56 && idle.accuracy() == 0);
+    std::puts("Passed: 303 timing offsets, combo breaks, perfect and idle 30-second charts");
+}
+
 int main()
 {
+    testChart();
     Controls controls;
     assert(controls.mode == Mode::Tablet);
     assert(!controls.hit(true, false) && controls.hit(false, true));

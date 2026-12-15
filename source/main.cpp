@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <sys/stat.h>
 #include "controls.hpp"
+#include "metronome.hpp"
 #include "practice.hpp"
 
 using namespace practice;
@@ -33,6 +34,9 @@ constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 struct PracticeView {
     Session game{static_cast<u32>(osGetTime())};
     Controls controls;
+    Metronome audio;
+    Chart chart;
+    bool rhythm = true;
     bool saveFailed = false;
     int binding = -1;
     bool debug = false;
@@ -57,12 +61,27 @@ struct PracticeView {
         saveFailed = !controls.save(configPath);
     }
 
+    void restart()
+    {
+        game = Session(static_cast<u32>(osGetTime()));
+        chart = {};
+        length = flash = 0;
+        audio.reset(rhythm);
+    }
+
     bool input()
     {
         hidScanInput();
         u32 down = hidKeysDown();
+        if (rhythm && chart.finished()) {
+            if (down & KEY_A)
+                restart();
+            return !(down & KEY_B);
+        }
         if (down & KEY_START) {
             game.paused = !game.paused;
+            if (rhythm)
+                audio.pause(game.paused);
             binding = -1;
             length = 0;
             return true;
@@ -85,9 +104,10 @@ struct PracticeView {
                 return false;
             } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
                 binding = (down & KEY_X) ? 0 : 1;
-            } else if (down & KEY_A) {
-                game = Session(static_cast<u32>(osGetTime()));
-                flash = 0;
+            } else if (down & (KEY_A | KEY_SELECT)) {
+                if (down & KEY_SELECT)
+                    rhythm = !rhythm;
+                restart();
             }
             return true;
         }
@@ -107,7 +127,16 @@ struct PracticeView {
         }
         u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
         bool pressed = controls.hit(down & KEY_TOUCH, down & hitMask);
-        auto result = game.update(touching, touch.px, touch.py, pressed);
+        auto result = game.update(touching, touch.px, touch.py, !rhythm && pressed);
+        if (rhythm) {
+            Grade grade = chart.update(audio.milliseconds(), game.cursor, pressed);
+            if (grade == Grade::Miss)
+                result = practice::Result::Miss;
+            else if (grade != Grade::None) {
+                result = practice::Result::Hit;
+                audio.hit();
+            }
+        }
         if (flash)
             --flash;
         if (result != practice::Result::None) {
@@ -127,8 +156,40 @@ struct PracticeView {
         C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, 1.5f, white);
     }
 
+    void notes(bool top)
+    {
+        for (int index = std::min(chart.next + 2, Chart::count - 1); index >= chart.next; --index) {
+            int remaining = Chart::due(index) - chart.time;
+            if (remaining > Chart::lead)
+                continue;
+            Point center = screen(Chart::position(index), top);
+            u32 color = index == chart.next ? mint : C2D_Color32(109, 139, 190, 255);
+            float size = radius * scale;
+            float ring = size + 25.f * std::max(0, remaining) / Chart::lead;
+            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, ring, color);
+            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, ring - 1.5f, panel);
+            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size, color);
+            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size - 2, ink);
+            char number[] = {static_cast<char>('1' + index % 4), 0};
+            label(center.horizontal, center.vertical - 10, number, white, .62f);
+        }
+        float middle = top ? 200 : 160;
+        if (chart.time < 1000)
+            label(middle, 105, "Get ready   /   120 BPM", white, .6f);
+        if (chart.last != Grade::None && chart.time - chart.judgedAt < 350) {
+            const char* grades[] = {"", "300", "100", "50", "MISS"};
+            label(middle, 214, grades[static_cast<int>(chart.last)], chart.last == Grade::Miss ? coral : mint);
+        }
+        C2D_DrawRectSolid(middle - 160, 0, 0, 320.f * chart.time / Chart::duration, 2, mint);
+    }
+
     void playfield(bool top)
     {
+        if (rhythm) {
+            notes(top);
+            cursor(top);
+            return;
+        }
         Point target = screen(game.target, top);
         C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale, mint);
         C2D_DrawCircleSolid(target.horizontal, target.vertical, 0, radius * scale - 2, panel);
@@ -146,10 +207,25 @@ struct PracticeView {
     void topScreen()
     {
         C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
+        if (rhythm && chart.finished()) {
+            char line[96];
+            label(200, 15, "RESULTS", mint, .8f);
+            std::snprintf(line, sizeof(line), "%d points   /   %.2f%%", chart.score(), chart.accuracy());
+            label(200, 65, line, white, .65f);
+            std::snprintf(line, sizeof(line), "300: %d    100: %d    50: %d", chart.perfect, chart.good, chart.partial);
+            label(200, 110, line, white);
+            std::snprintf(line, sizeof(line), "Miss: %d    Best combo: %dx", chart.misses(), chart.best);
+            label(200, 142, line, white);
+            label(200, 194, "A   Retry      B   Exit", mint);
+            return;
+        }
         if (!game.paused && controls.mode != Mode::Tablet) {
             char summary[80];
             label(200, 26, modeName(), mint, .8f);
-            std::snprintf(summary, sizeof(summary), "%u hits     /     %u misses", game.hits, game.misses);
+            if (rhythm)
+                std::snprintf(summary, sizeof(summary), "%dx    /    %.1f%%", chart.combo, chart.accuracy());
+            else
+                std::snprintf(summary, sizeof(summary), "%u hits     /     %u misses", game.hits, game.misses);
             label(200, 87, summary, white, .75f);
             if (controls.mode == Mode::Touch)
                 label(200, 140, "Tap a target to hit", mint);
@@ -162,16 +238,23 @@ struct PracticeView {
             return;
         }
         char count[32];
-        label(20, 94, "HIT", mint, .38f);
-        std::snprintf(count, sizeof(count), "%u", game.hits);
+        label(20, 94, rhythm ? "RUN" : "HIT", mint, .38f);
+        if (rhythm)
+            std::snprintf(count, sizeof(count), "%dx", chart.combo);
+        else
+            std::snprintf(count, sizeof(count), "%u", game.hits);
         label(20, 111, count, white);
-        label(380, 94, "MISS", coral, .38f);
-        std::snprintf(count, sizeof(count), "%u", game.misses);
+        label(380, 94, rhythm ? "ACC" : "MISS", coral, .38f);
+        if (rhythm)
+            std::snprintf(count, sizeof(count), "%.0f%%", chart.accuracy());
+        else
+            std::snprintf(count, sizeof(count), "%u", game.misses);
         label(380, 111, count, white);
         if (game.paused) {
             label(200, 56, "PAUSED", mint, .8f);
             label(200, 106, "START   Resume     /     A   Restart", white);
             label(200, 138, "B   Exit to launcher", white);
+            label(200, 174, rhythm ? "SELECT   Free practice" : "SELECT   Rhythm chart", mint);
             return;
         }
         playfield(true);
@@ -179,6 +262,10 @@ struct PracticeView {
 
     void tablet()
     {
+        if (rhythm && chart.finished()) {
+            label(160, 104, "A   Retry      B   Exit", mint, .6f);
+            return;
+        }
         char message[80];
         std::snprintf(message, sizeof(message), "1   %s       /       2   %s",
                       keys[controls.buttons[0]].name, keys[controls.buttons[1]].name);
@@ -226,6 +313,7 @@ void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     view.controls.load(configPath);
     if (!view.buffer)
         return;
+    view.restart();
     u64 start = svcGetSystemTick();
     unsigned frames = 0;
     while (aptMainLoop()) {
@@ -249,6 +337,8 @@ void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         view.topScreen();
         C2D_SceneBegin(bottom);
         view.tablet();
+        if (view.rhythm && !view.audio.available() && !view.chart.finished())
+            view.label(160, 190, "Silent mode: DSP unavailable", coral, .4f);
         C3D_FrameEnd(0);
     }
     C2D_TextBufDelete(view.buffer);
