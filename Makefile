@@ -12,8 +12,8 @@ LDFLAGS := -specs=3dsx.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libctru/lib
 all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
-HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/storage/*.cpp) source/core/Menu.cpp source/core/Profile.cpp \
-                source/core/Storage.cpp source/core/StorageView.cpp \
+HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/storage/*.cpp source/wireless/*.cpp) source/core/Menu.cpp source/core/Profile.cpp \
+                source/core/Storage.cpp source/core/StorageView.cpp source/graphics/ArtworkCache.cpp source/graphics/TextureStore.cpp \
                 source/audio/Playback.cpp source/audio/MenuMusic.cpp source/audio/CustomSamples.cpp source/input/Controls.cpp source/input/Calibration.cpp source/input/MenuPad.cpp \
                 source/graphics/ArtworkQueue.cpp source/graphics/HomeStereo.cpp source/graphics/RecordMesh.cpp source/graphics/FrameStats.cpp source/graphics/HitArt.cpp \
                 $(filter-out tests/images.cpp,$(wildcard tests/*.cpp))
@@ -30,6 +30,7 @@ deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
 ROMFS := build/romfs
+
 HOME_LAYERS := assets/stereo/sky.png assets/stereo/city.png assets/stereo/rail.png \
                assets/stereo/blossoms.png assets/stereo/wordmark.png assets/stereo/vinyl.png
 circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt

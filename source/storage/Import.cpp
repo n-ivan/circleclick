@@ -275,7 +275,7 @@ std::string inspect(FILE* file, const Options& options, const Progress& progress
     std::map<std::string, Path> paths;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
     for (unsigned i = 0; i < count; ++i) {
-        if (progress.cancelRequested)
+        if (progress.cancelled())
             return {};
         std::array<unsigned char, 46> header{};
         if (centralEnd - cursor < header.size() || !readAt(file, cursor, header.data(), header.size()) ||
@@ -392,7 +392,7 @@ struct Extraction
         std::uint32_t written = 0;
         uLong crc = crc32(0, Z_NULL, 0);
         const auto write = [&](const unsigned char* bytes, std::size_t size) {
-            if (progress.cancelRequested || size > item.size - written ||
+            if (progress.cancelled() || size > item.size - written ||
                 std::fwrite(bytes, 1, size, target) != size)
                 return false;
             crc = crc32(crc, bytes, size);
@@ -404,7 +404,7 @@ struct Extraction
         if (std::fseek(source, item.data, SEEK_SET) != 0)
             return false;
         if (item.method == 0) {
-            while (remaining && !progress.cancelRequested) {
+            while (remaining && !progress.cancelled()) {
                 const auto size = std::min<std::size_t>(input.size(), remaining);
                 if (std::fread(input.data(), 1, size, source) != size || !write(input.data(), size))
                     return false;
@@ -415,7 +415,7 @@ struct Extraction
             if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)
                 return false;
             bool ended = false;
-            while (!progress.cancelRequested) {
+            while (!progress.cancelled()) {
                 if (!stream.avail_in && remaining) {
                     const auto size = std::min<std::size_t>(input.size(), remaining);
                     if (std::fread(input.data(), 1, size, source) != size)
@@ -442,7 +442,7 @@ struct Extraction
             if (!ended)
                 return false;
         }
-        return !progress.cancelRequested && remaining == 0 && written == item.size && crc == item.crc;
+        return !progress.cancelled() && remaining == 0 && written == item.size && crc == item.crc;
     }
 };
 
@@ -569,7 +569,7 @@ Result destinationStatus(const std::string& songs, const std::string& name)
 Result extract(FILE* source, const Plan& plan, const std::string& songs,
                const std::string& name, Progress& progress, Stage& stage, SongMetadata* metadata)
 {
-    if (progress.cancelRequested)
+    if (progress.cancelled())
         return cancelled();
     if (!hasSpace(songs, &plan))
         return failure("Cannot verify enough free space for the song and 16 MiB reserve.");
@@ -579,7 +579,7 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
         return failure("Cannot create a staging folder in Songs.");
     progress.phase = Phase::Extracting;
     for (const auto& directory : plan.directories) {
-        if (progress.cancelRequested)
+        if (progress.cancelled())
             return cancelled();
         auto path = child(stage.root, directory);
         if (mkdir(path.c_str(), 0777) != 0)
@@ -589,7 +589,7 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
 
     auto extraction = std::make_unique<Extraction>(plan.bytes + plan.files.size(), progress);
     for (const auto& item : plan.files) {
-        if (progress.cancelRequested)
+        if (progress.cancelled())
             return cancelled();
         auto path = child(stage.root, item.name);
         const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
@@ -603,7 +603,7 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
         }
         const bool valid = extraction->entry(source, target, item);
         const bool closed = std::fclose(target) == 0;
-        if (progress.cancelRequested)
+        if (progress.cancelled())
             return cancelled();
         if (!valid || !closed)
             return failure("Cannot extract or verify archive file " + item.name + ".");
@@ -613,7 +613,7 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
     progress.phase = Phase::Publishing;
     SongMetadata summary;
     for (const auto& item : plan.files) {
-        if (progress.cancelRequested)
+        if (progress.cancelled())
             return cancelled();
         if (item.name.find('/') != std::string::npos || !practice::extension(item.name, ".osu"))
             continue;
@@ -639,13 +639,13 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
     const std::lock_guard<std::mutex> lock(publishMutex);
 #endif
     auto destination = destinationStatus(songs, name);
-    if (progress.cancelRequested)
+    if (progress.cancelled())
         return cancelled();
     if (destination.status != Status::Imported)
         return destination;
     if (!hasSpace(songs, nullptr))
         return failure("Cannot verify the 16 MiB free space reserve.");
-    if (progress.cancelRequested)
+    if (progress.cancelled())
         return cancelled();
     if (!renameSong(stage.root, destination.songDirectory)) {
         destination = destinationStatus(songs, name);
@@ -665,7 +665,7 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
 Result runImport(const std::string& archive, const std::string& songs, const Options& options,
                  Progress& progress, SongMetadata* metadata)
 {
-    if (progress.cancelRequested)
+    if (progress.cancelled())
         return cancelled();
     const auto filename = archive.substr(archive.find_last_of('/') + 1);
     if (!endsWith(folded(filename), ".osz"))
@@ -687,7 +687,7 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
         return failure("Cannot open the .osz archive.");
     Plan plan;
     const auto error = inspect(file.get(), options, progress, plan);
-    if (progress.cancelRequested)
+    if (progress.cancelled())
         return cancelled();
     if (!error.empty())
         return failure(error);

@@ -26,6 +26,9 @@ struct Progress
     std::atomic<Phase> phase{Phase::Idle};
     std::atomic<std::uint32_t> completed{0};
     std::atomic<bool> cancelRequested{false};
+    const std::atomic<bool>* sessionStop = nullptr;
+
+    bool cancelled() const { return cancelRequested || (sessionStop && *sessionStop); }
 };
 
 enum class Status { Imported, Duplicate, Cancelled, Failed };
