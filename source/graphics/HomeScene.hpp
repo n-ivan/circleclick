@@ -12,7 +12,7 @@ public:
     HomeScene(const HomeScene&) = delete;
     HomeScene& operator=(const HomeScene&) = delete;
     bool ready() const { return mesh != nullptr; }
-    void draw(float eye);
+    void draw(float eye, bool showLogo = true);
 
 private:
     VinylModel record;

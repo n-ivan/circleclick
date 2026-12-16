@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/Audio.hpp"
+#include "core/ConsoleState.hpp"
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
 #include "core/StorageView.hpp"
@@ -58,10 +59,15 @@ struct Application {
     bool storageBusy() const { return storagePending != Action::None; }
     int introSkipTarget() const;
     bool seekingIntro() const { return introSeeking; }
+    BatteryWarning batteryWarning() const { return battery.current(); }
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
     MenuPad menuPad;
+    ConsoleLifecycle console;
+    BatteryMonitor battery;
+    bool wirelessInterrupted = false;
+    bool pauseAfterRestart = false;
     bool sliderDirty = false;
     bool restarting = false;
     bool introSkipped = false, introSeeking = false;
@@ -74,6 +80,11 @@ private:
     void finishWireless(Renderer& renderer, WirelessMode::Completion completion);
     void refreshStorage();
     bool pauseShortcut(u32 down);
+    void pausePlay(bool includeMenuSound = false);
+    void interruptConsole();
+    bool restoreConsole();
+    void pollBattery(std::uint64_t now, bool returning);
+    void flushControlSlider();
     void updateMenuMusic();
     void saveControls();
     void saveProfile();

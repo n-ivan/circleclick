@@ -19,6 +19,7 @@ public:
     void requestStop() { stop = true; }
     Completion poll();
     Completion close();
+    bool active() const { return worker != nullptr; }
     bool stopping() const { return stop; }
     const std::string& address() const { return host; }
     const std::string& pairingCode() const { return code; }

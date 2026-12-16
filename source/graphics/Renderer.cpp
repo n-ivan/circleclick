@@ -1,9 +1,11 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/ModEffects.hpp"
 #include <functional>
+#include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
 #include "gameplay/Mods.hpp"
 #include <cstdio>
+#include <functional>
 
 namespace practice {
 
@@ -27,7 +29,6 @@ Renderer::Renderer(const Application& application)
 {
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
-    rightEye = gameplayTarget(GFX_TOP, GFX_RIGHT);
     manageCache(app.controls.cacheMiB, false);
 }
 
@@ -70,9 +71,15 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     bool showingResults = !menu && !app.music.error() && app.chart.finished();
     bool songInfo = app.menu.page == Page::Library && !app.menu.groups.empty();
     bool stereo = playingTop || showingResults ||
-                  (menu && app.menu.page != Page::Storage && app.menu.page != Page::Mods && !app.menu.progression() &&
+                  (menu && app.menu.page != Page::Storage &&
                    (app.menu.paused() || songInfo || homeScene.ready()));
-    float depth = rightEye && stereo ? osGet3DSliderState() : 0;
+    float depth = stereo ? stereoDepth(osGet3DSliderState()) : 0;
+    if (depth > 0 && !triedStereo) {
+        triedStereo = true;
+        rightEye = gameplayTarget(GFX_TOP, GFX_RIGHT);
+    }
+    if (!rightEye)
+        depth = 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
 
@@ -91,6 +98,7 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             countdown(true);
         else if (playingTop)
             gameplayPrompt(true);
+        batteryIndicator(playingTop);
     };
     drawEye(top, -depth);
     if (depth > 0)
@@ -105,6 +113,25 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         countdown(false);
     else if (!menu && !counting && !showingResults && !app.music.error())
         gameplayPrompt(false);
+}
+
+void Renderer::batteryIndicator(bool playfield)
+{
+    auto warning = app.batteryWarning();
+    if (warning == BatteryWarning::None)
+        return;
+
+    bool critical = warning == BatteryWarning::Critical;
+    u32 color = critical ? C2D_Color32(255, 130, 139, 255) : C2D_Color32(255, 212, 122, 255);
+    if (!playfield) {
+        rounded(277, 2, 119, 17, 5, ink);
+        Canvas{buffer, menuFont, art, backgrounds}.text(
+            critical ? "Battery critical" : "Battery low", 321, 10, 14, 80, color, true);
+    }
+    C2D_DrawRectSolid(373, 5, 0, 16, 9, color);
+    C2D_DrawRectSolid(389, 8, 0, 2, 3, color);
+    C2D_DrawRectSolid(374, 6, 0, 14, 7, ink);
+    C2D_DrawRectSolid(375, 7, 0, critical ? 2 : 5, 5, color);
 }
 
 void Renderer::label(float center, float row, const char* message, u32 color, float size)

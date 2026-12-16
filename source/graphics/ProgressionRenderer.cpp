@@ -272,7 +272,8 @@ void Renderer::progressionScreen(bool top)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const auto& menu = app.menu;
-    C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, navy);
+    if (!top)
+        C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
     if (top) {
         if (menu.page == Page::Stats)
             statsDetail(canvas, app);

@@ -3,12 +3,26 @@
 
 namespace practice {
 
+namespace {
+constexpr int neutral = 38;
+}
+
+Button MenuPad::updateSticks(int horizontal, int vertical, int cHorizontal, int cVertical,
+                             bool enabled, bool repeatHorizontal)
+{
+    if (std::max(std::abs(horizontal), std::abs(vertical)) < neutral) {
+        horizontal = cHorizontal;
+        vertical = cVertical;
+    }
+    return update(horizontal, vertical, enabled, repeatHorizontal);
+}
+
 Button MenuPad::update(int horizontal, int vertical, bool enabled, bool repeatHorizontal)
 {
     int across = std::abs(horizontal);
     int up = std::abs(vertical);
     int strength = std::max(across, up);
-    if (strength < 38) {
+    if (strength < neutral) {
         *this = {};
         return Button::None;
     }

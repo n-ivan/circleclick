@@ -23,7 +23,6 @@ void Renderer::modsScreen(bool top)
     int focus = app.menu.focus;
     auto label = modLabel(mods);
     if (top) {
-        C2D_DrawRectSolid(0, 0, 0, 400, 240, ink);
         canvas.text("Gameplay mods", 16, 27, 32, 235);
         rounded(261, 14, 124, 26, 8, mods ? selected : panel);
         canvas.text(label.empty() ? "None active" : label.c_str(), 323, 26, 16, 108,

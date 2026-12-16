@@ -25,7 +25,7 @@ public:
 
     void prepare(const Beatmap& map);
     void unload();
-    void clear();
+    void clear(bool includeMenu = false);
     void play(const SoundCue& cue) override;
     void slide(const SlideSound& sound) override;
     void endSlides() override;

@@ -3,6 +3,9 @@
 
 int main()
 {
+    bool new3ds = false;
+    if (R_SUCCEEDED(APT_CheckNew3DS(&new3ds)) && new3ds)
+        osSetSpeedupEnable(true);
     gfxInitDefault();
     bool mounted = R_SUCCEEDED(romfsInit());
     if (C3D_Init(2 * C3D_DEFAULT_CMDBUF_SIZE)) {

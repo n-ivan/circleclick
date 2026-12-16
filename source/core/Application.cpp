@@ -40,7 +40,8 @@ void Application::browse(Page page)
 
 void Application::updateMenuMusic()
 {
-    if (!audio.available())
+    if (!audio.available() || console.pending() || menu.page == Page::Hidden ||
+        menu.page == Page::Storage || menu.paused())
         return;
     menuMusic.update(menu, songs, controls.menuMusicPaused, music);
     if (!controls.menuMusicPaused)
@@ -259,7 +260,8 @@ bool Application::choose(u32 down, Renderer& renderer)
         char query[193]{};
         music.pause(true);
         auto answer = swkbdInputText(&keyboard, query, sizeof(query));
-        music.pause(controls.menuMusicPaused);
+        if (!console.pending())
+            music.pause(controls.menuMusicPaused);
         waitForLift = true;
         if (answer == SWKBD_BUTTON_CONFIRM) {
             menu.query = query;
@@ -345,12 +347,9 @@ bool Application::choose(u32 down, Renderer& renderer)
         break;
     }
     updateProgressionRows();
-    if (sliderDirty && !touching) {
-        saveControls();
-        sliderDirty = false;
-    }
-    if (menu.page != Page::Hidden && menu.page != Page::Storage && !menu.paused())
-        updateMenuMusic();
+    if (!touching)
+        flushControlSlider();
+    updateMenuMusic();
     return true;
 }
 
@@ -381,9 +380,13 @@ void Application::finishWireless(Renderer& renderer, WirelessMode::Completion co
     refreshLibrary();
     bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
     refreshStorage();
-    storageMessage = completion == WirelessMode::Completion::Failed ?
-        (cacheOk ? "Wireless transfer ended early" : "Wireless error. Cache cleanup failed.") :
-        (cacheOk ? "Wireless transfer stopped" : "Wireless stopped. Cache cleanup failed.");
+    if (std::exchange(wirelessInterrupted, false)) {
+        storageMessage = cacheOk ? "Wireless stopped during suspend" : "Wireless stopped. Cache cleanup failed.";
+    } else {
+        storageMessage = completion == WirelessMode::Completion::Failed ?
+            (cacheOk ? "Wireless transfer ended early" : "Wireless error. Cache cleanup failed.") :
+            (cacheOk ? "Wireless transfer stopped" : "Wireless stopped. Cache cleanup failed.");
+    }
 }
 
 void Application::serviceStorage(Renderer& renderer)
@@ -524,10 +527,17 @@ bool Application::input(Renderer& renderer)
 {
     hidScanInput();
     u32 down = hidKeysDown();
-    circlePosition pad{};
-    hidCircleRead(&pad);
+    u32 heldKeys = hidKeysHeld();
+    if (!console.acceptInput(heldKeys != 0)) {
+        if (!(heldKeys & KEY_TOUCH))
+            waitForLift = false;
+        updateMenuMusic();
+        return true;
+    }
     if (restarting) {
         restart();
+        if (!restarting && std::exchange(pauseAfterRestart, false) && !music.error())
+            pausePlay();
         return true;
     }
     if (calibration.active) {
@@ -548,11 +558,16 @@ bool Application::input(Renderer& renderer)
         }
         return true;
     }
-    bool navigating = menu.page != Page::Hidden;
+    circlePosition pad{};
+    hidCircleRead(&pad);
+    bool navigating = menu.page != Page::Hidden && !loading;
     bool repeat = menu.page == Page::Library || menu.progression() || (menu.page == Page::Storage && storageView.browsing()) || menu.adjustable();
-    constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN;
-    bool otherInput = (down & ~padKeys) || (hidKeysHeld() & KEY_TOUCH);
-    switch (menuPad.update(pad.dx, pad.dy, navigating && !otherInput, repeat)) {
+    constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN |
+                            KEY_CSTICK_LEFT | KEY_CSTICK_RIGHT | KEY_CSTICK_UP | KEY_CSTICK_DOWN;
+    bool otherInput = (down & ~padKeys) || (heldKeys & KEY_TOUCH);
+    int cHorizontal = (heldKeys & KEY_CSTICK_RIGHT ? 100 : 0) - (heldKeys & KEY_CSTICK_LEFT ? 100 : 0);
+    int cVertical = (heldKeys & KEY_CSTICK_UP ? 100 : 0) - (heldKeys & KEY_CSTICK_DOWN ? 100 : 0);
+    switch (menuPad.updateSticks(pad.dx, pad.dy, cHorizontal, cVertical, navigating && !otherInput, repeat)) {
     case Button::Up: down |= KEY_DUP; break;
     case Button::Down: down |= KEY_DDOWN; break;
     case Button::Left: down |= KEY_DLEFT; break;
@@ -597,13 +612,9 @@ bool Application::input(Renderer& renderer)
         return true;
     }
     if (down & KEY_START) {
-        chart.interruptInput();
-        music.pause(true);
-        audio.clear();
+        pausePlay();
         audio.menu(Sound::Confirm);
-        menu.show(Page::Pause);
-        waitForLift = hidKeysHeld() & KEY_TOUCH;
-        length = 0;
+        waitForLift = heldKeys & KEY_TOUCH;
         return true;
     }
     music.update();
@@ -635,7 +646,6 @@ bool Application::input(Renderer& renderer)
     if (music.error() || music.finished || !music.clock.running)
         return true;
 
-    const u32 heldKeys = hidKeysHeld();
     if (!(heldKeys & KEY_TOUCH))
         waitForLift = false;
     int adjusted = adjustedTime(music.clock.elapsed, music.clock.songDuration(controls.offset), chart.end);
@@ -689,15 +699,24 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     Renderer renderer(*this);
     if (!renderer.ready())
         return;
-    aptHookCookie wirelessHook{};
-    aptHook(&wirelessHook, [](APT_HookType hook, void* context) {
-        if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP || hook == APTHOOK_ONEXIT)
-            static_cast<WirelessMode*>(context)->requestStop();
-    }, &wireless);
+    const bool batteryService = R_SUCCEEDED(ptmuInit());
+    aptHookCookie lifecycleHook{};
+    // APT runs these hooks on the app thread before handing off DSP and GPU rights.
+    aptHook(&lifecycleHook, [](APT_HookType hook, void* context) {
+        if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)
+            static_cast<Application*>(context)->interruptConsole();
+    }, this);
     while (aptMainLoop()) {
+        bool returning = restoreConsole();
+        if (returning)
+            renderer.resetTiming();
+        if (batteryService)
+            pollBattery(monotonicMs(), returning);
         serviceStorage(renderer);
         if (!storageBusy() && !input(renderer))
             break;
+        if (console.pending())
+            continue;
         if (menu.page != Page::Storage)
             renderer.updateBackgrounds();
         if (loading && music.tryStop() && renderer.artworkSettled()) {
@@ -705,12 +724,17 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             audio.prepare(selected);
             restart();
         }
-        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-        renderer.draw(top, bottom);
-        C3D_FrameEnd(0);
+        if (C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) {
+            renderer.draw(top, bottom);
+            C3D_FrameEnd(0);
+        }
     }
-    aptUnhook(&wirelessHook);
-    finishWireless(renderer, wireless.close());
+    aptUnhook(&lifecycleHook);
+    wireless.requestStop();
+    flushControlSlider();
+    wireless.close();
+    if (batteryService)
+        ptmuExit();
 }
 
 }

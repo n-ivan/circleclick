@@ -99,7 +99,7 @@ HomeScene::~HomeScene()
         C2D_SpriteSheetFree(art);
 }
 
-void HomeScene::draw(float eye)
+void HomeScene::draw(float eye, bool showLogo)
 {
     C2D_Flush();
     C3D_BindProgram(&program);
@@ -121,9 +121,11 @@ void HomeScene::draw(float eye)
         C3D_TexEnvInit(C3D_GetTexEnv(stage));
     C3D_TexEnvSrc(C3D_GetTexEnv(0), C3D_Both, GPU_TEXTURE0, GPU_TEXTURE0, GPU_TEXTURE0);
     C3D_DrawElements(GPU_TRIANGLES, indexCount, C3D_UNSIGNED_SHORT, mesh->indices);
-    if (record.ready())
+    if (showLogo && record.ready())
         record.draw();
     C2D_Prepare();
+    if (!showLogo)
+        return;
 
     if (!record.ready())
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, 5), 55, 39, 0);

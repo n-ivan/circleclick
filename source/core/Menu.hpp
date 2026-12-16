@@ -101,6 +101,7 @@ struct Menu {
     void move(int delta);
     Action press(Button button);
     Action touch(bool contact, int column, int row);
+    void cancelTouch() { touching = false; tapFrames = 0; sliderValue = -1; }
 
 private:
     Page settingsOrigin = Page::Home;

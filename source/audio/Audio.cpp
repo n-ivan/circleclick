@@ -283,13 +283,13 @@ void Audio::stop(int voice)
     }
 }
 
-void Audio::clear()
+void Audio::clear(bool includeMenu)
 {
     heldCount = 0;
     owners.fill(-1);
     if (initialized)
         for (int i = 0; i <= failVoice; ++i)
-            if (i < uiStart || i >= feedbackStart)
+            if (includeMenu || i < uiStart || i >= feedbackStart)
                 stop(i);
 }
 

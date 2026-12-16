@@ -4,6 +4,12 @@
 
 namespace practice {
 
+constexpr float stereoDepth(float slider)
+{
+    constexpr float off = .03f;
+    return slider > off ? (std::min(slider, 1.f) - off) / (1.f - off) : 0.f;
+}
+
 struct StereoView {
     bool top;
     float eye;

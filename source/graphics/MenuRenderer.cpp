@@ -445,6 +445,11 @@ void Renderer::results(StereoView view)
 
 void Renderer::menuScreen(bool top, float eye)
 {
+    if (top && (app.menu.page == Page::Mods || app.menu.progression())) {
+        if (homeScene.ready())
+            homeScene.draw(eye, false);
+        C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(8, 11, 41, 185));
+    }
     if (app.menu.page == Page::Mods) {
         modsScreen(top);
         return;

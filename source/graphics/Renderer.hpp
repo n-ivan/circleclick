@@ -25,6 +25,7 @@ public:
     bool ready() const { return buffer != nullptr && skin.ready(); }
     void updateBackgrounds() { backgrounds.update(app); }
     bool artworkSettled() const;
+    void resetTiming() { timing = {}; stats[0] = 0; }
     void suspendArtwork() { backgrounds.suspend(); }
     bool manageCache(int limitMiB, bool clear);
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
@@ -59,6 +60,7 @@ private:
     C2D_SpriteSheet art = nullptr;
     HomeScene homeScene;
     C3D_RenderTarget* rightEye = nullptr;
+    bool triedStereo = false;
     Backgrounds backgrounds;
     void menuScreen(bool top, float eye = 0);
     void modsScreen(bool top);
@@ -69,6 +71,7 @@ private:
     void results(StereoView view);
     void topScreen();
     void tablet();
+    void batteryIndicator(bool playfield);
 };
 
 }
