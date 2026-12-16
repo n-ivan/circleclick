@@ -168,3 +168,19 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - returning Home cancels a pending p
     REQUIRE((stream.current == &maps[3] && !stream.preview));
     CHECK(stream.starts == 2);
 }
+
+TEST_CASE_FIXTURE(MusicFixture, "Menu music - cancelling play waits for old preview shutdown without blocking")
+{
+    menu.show(Page::Library);
+    tick(25);
+    REQUIRE(stream.preview);
+    stream.busy = true;
+    music.stop(stream);
+    menu.show(Page::Home);
+    tick(60);
+    CHECK(stream.starts == 1);
+    stream.busy = false;
+    tick();
+    CHECK(stream.starts == 2);
+    CHECK_FALSE(stream.preview);
+}

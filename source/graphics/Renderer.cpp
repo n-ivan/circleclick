@@ -48,12 +48,14 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     timing.sample(svcGetSystemTick(), SYSCLOCK_ARM11);
     if ((app.controls.performance || app.debug) && timing.fps > 0)
-        std::snprintf(stats, sizeof(stats), "%.1f fps  %.1f avg  %.2f ms  %lu KiB free",
+        std::snprintf(stats, sizeof(stats), "%.1f fps  %.1f avg  %.2f ms  %lu KiB  U%u",
                       timing.fps, timing.averageFps, timing.averageMs,
-                      static_cast<unsigned long>(linearSpaceFree() / 1024));
+                      static_cast<unsigned long>(linearSpaceFree() / 1024), app.music.clock.underruns);
     C2D_TextBufClear(buffer);
     bool counting = app.menu.page == Page::Countdown;
     bool menu = app.menu.page != Page::Hidden && !counting;
+    if (menu)
+        strokes.clear();
     bool playingTop = !menu && app.controls.mode == Mode::Tablet
                       && !app.music.error() && !app.chart.finished();
     bool showingResults = !menu && !app.music.error() && app.chart.finished();
@@ -99,7 +101,7 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
 
 void Renderer::notes(GameplayView view)
 {
-    for (int index = std::min(app.chart.next + 15, app.chart.count - 1); index >= app.chart.next; --index) {
+    for (int index = std::min(app.chart.next + hit::StrokeCache::capacity - 1, app.chart.count - 1); index >= app.chart.next; --index) {
         int remaining = app.chart.noteTime(index) - app.chart.time;
         if (remaining > app.chart.rules.preempt)
             continue;

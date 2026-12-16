@@ -74,3 +74,38 @@ TEST_CASE("Hit artwork - spinner marker follows the stylus and stays put on lift
         CHECK(distanceSquared(hit::orbit(Spinner::center, 100, spin.angle()), cursor) < .001f);
     }
 }
+
+TEST_CASE("Slider strokes - reduced curves stay within half a pixel of the original samples")
+{
+    Slider curve;
+    REQUIRE(curve.build({90, 180}, "B|170:10|300:340|415:165", 2, 393, .104, 65));
+    Point origin{90, 180};
+    hit::Stroke stroke(curve, origin, true);
+    REQUIRE(stroke.count < 33);
+    for (int sample = 0; sample <= 32; ++sample) {
+        Point p = screen(curve.at(origin, sample / 32.f), true);
+        float best = 1e6f;
+        for (int i = 1; i < stroke.count; ++i) {
+            Point a = stroke.points[i - 1], b = stroke.points[i];
+            float dx = b.horizontal - a.horizontal, dy = b.vertical - a.vertical;
+            float t = ((p.horizontal - a.horizontal) * dx + (p.vertical - a.vertical) * dy) / distanceSquared(a, b);
+            t = std::clamp(t, 0.f, 1.f);
+            best = std::min(best, distanceSquared(p, {a.horizontal + dx * t, a.vertical + dy * t}));
+        }
+        CHECK(best <= .2501f);
+    }
+}
+
+TEST_CASE("Slider strokes - preserve reversals and invalidate reused notes, screens and songs")
+{
+    Slider path;
+    path.path = {{0, 0}, {50, 0}, {100, 0}, {75, 0}, {25, 0}};
+    hit::StrokeCache cache;
+    const auto& stroke = cache.get(0, path, {}, true);
+    REQUIRE(stroke.count == 3);
+    CHECK(stroke.points[1].horizontal == screen({100, 0}, true).horizontal);
+    CHECK(cache.get(0, path, {}, false).points[0].horizontal == 0);
+    CHECK(cache.get(hit::StrokeCache::capacity, path, {16, 0}, false).points[0].horizontal == 10);
+    cache.clear();
+    CHECK(cache.get(hit::StrokeCache::capacity, path, {}, false).points[0].horizontal == 0);
+}

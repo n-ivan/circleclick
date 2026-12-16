@@ -14,12 +14,54 @@ class Decoder {
     OggVorbis_File ogg{};
     bool vorbis = false;
     bool initialized = false;
+    std::FILE* previewFile = nullptr;
+    const std::atomic<bool>& stopping;
+
+    // Seeking an unindexed MP3 can scan most of the file. Let a song change
+    // interrupt that scan between SD reads, before the decoder returns.
+    static mpg123_ssize_t readPreview(void* handle, void* output, size_t bytes)
+    {
+        auto& decoder = *static_cast<Decoder*>(handle);
+        if (decoder.stopping)
+            return 0;
+        auto count = std::fread(output, 1, bytes, decoder.previewFile);
+        if (!count && std::ferror(decoder.previewFile))
+            return -1;
+        return count;
+    }
+
+    static off_t seekPreview(void* handle, off_t offset, int origin)
+    {
+        auto& decoder = *static_cast<Decoder*>(handle);
+        if (decoder.stopping)
+            return -1;
+        if (fseeko(decoder.previewFile, offset, origin))
+            return -1;
+        return ftello(decoder.previewFile);
+    }
+
+    bool openMp3(const char* path, bool preview)
+    {
+        if (!preview)
+            return mpg123_open(mp3, path) == MPG123_OK;
+        previewFile = std::fopen(path, "rb");
+        if (!previewFile)
+            return false;
+        std::setvbuf(previewFile, nullptr, _IOFBF, 32 * 1024);
+        // A short menu preview can start near the timestamp. Gameplay uses
+        // the normal reader from sample zero and never enables fuzzy seeking.
+        mpg123_param(mp3, MPG123_ADD_FLAGS, MPG123_FUZZY, 0);
+        return mpg123_replace_reader_handle(mp3, readPreview, seekPreview, nullptr) == MPG123_OK &&
+               mpg123_open_handle(mp3, this) == MPG123_OK;
+    }
 
 public:
+    explicit Decoder(const std::atomic<bool>& stop) : stopping(stop) {}
+
     long rate = 0;
     int channels = 0;
 
-    bool open(bool useOgg, const char* path)
+    bool open(bool useOgg, const char* path, bool preview)
     {
         if (useOgg) {
             auto file = std::fopen(path, "rb");
@@ -41,14 +83,14 @@ public:
                 return false;
             mp3 = mpg123_new(nullptr, nullptr);
             int format = 0;
-            if (!mp3 || mpg123_open(mp3, path) != MPG123_OK ||
+            if (!mp3 || !openMp3(path, preview) ||
                 mpg123_getformat(mp3, &rate, &channels, &format) != MPG123_OK || format != MPG123_ENC_SIGNED_16)
                 return false;
         }
         return rate >= 8000 && rate <= 48000 && (channels == 1 || channels == 2);
     }
 
-    int previewLength(int timestamp, const std::atomic<bool>& stopping)
+    int previewLength(int timestamp)
     {
         std::int64_t total = vorbis ? ov_pcm_total(&ogg, -1) : mpg123_length(mp3);
         if (stopping)
@@ -98,6 +140,8 @@ public:
             mpg123_close(mp3);
             mpg123_delete(mp3);
         }
+        if (previewFile)
+            std::fclose(previewFile);
         if (initialized)
             mpg123_exit();
     }
@@ -107,16 +151,17 @@ public:
 
 void Music::decode()
 {
-    Decoder decoder;
-    if (!decoder.open(ogg, path.c_str())) {
-        failed = true;
+    Decoder decoder(stopping);
+    if (!decoder.open(ogg, path.c_str(), preview)) {
+        if (!stopping)
+            failed = true;
         return;
     }
     if (stopping)
         return;
     rate = decoder.rate;
     channels = decoder.channels;
-    int length = preview ? decoder.previewLength(previewTime, stopping) : 0;
+    int length = preview ? decoder.previewLength(previewTime) : 0;
     int decoded = 0;
     int index = 0;
     while (!stopping) {
@@ -127,6 +172,8 @@ void Music::decode()
         }
         int requested = preview ? std::min(frames, length - decoded) : frames;
         int count = decoder.read(block.wave.data_pcm16, requested);
+        if (stopping)
+            return;
         if (count < 0) {
             failed = true;
             return;

@@ -3,6 +3,12 @@
 
 namespace practice {
 
+void MenuMusic::stop(MenuStream& stream)
+{
+    *this = {};
+    draining = !stream.tryStop();
+}
+
 void MenuMusic::update(Menu& menu, const std::vector<Beatmap>& songs, bool paused, MenuStream& stream)
 {
     if (menu.groups.empty()) {

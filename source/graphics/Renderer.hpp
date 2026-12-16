@@ -31,6 +31,7 @@ private:
     char stats[96]{};
     C2D_TextBuf buffer;
     FrameStats timing;
+    hit::StrokeCache strokes;
 
     void label(float center, float row, const char* message, u32 color, float size = .48f);
     HitSkin skin;

@@ -27,15 +27,16 @@ void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 
     auto position = [&](float fraction) { return view.target(path.at(trackOrigin, fraction)); };
     int elapsed = app.chart.time - app.chart.noteTime(index);
     int span = std::clamp(int(std::max(0, elapsed) / path.spanTime), 0, path.spans - 1);
-    hit::Stroke stroke(path, trackOrigin, view.top);
+    const auto& stroke = strokes.get(index, path, origin, view.top);
+    float shift = view.trackShift();
     auto layer = [&](float radius, u32 shade) {
         for (int i = 1; i < stroke.count; ++i) {
             Point a = stroke.points[i - 1], b = stroke.points[i];
             if (distanceSquared(a, b) > .01f)
-                C2D_DrawLine(a.horizontal, a.vertical, shade, b.horizontal, b.vertical, shade, 2 * radius, 0);
+                C2D_DrawLine(a.horizontal + shift, a.vertical, shade, b.horizontal + shift, b.vertical, shade, 2 * radius, 0);
         }
         for (int i = 0; i < stroke.count; ++i)
-            skin.draw(hit::Disc, stroke.points[i], radius, shade);
+            skin.draw(hit::Disc, {stroke.points[i].horizontal + shift, stroke.points[i].vertical}, radius, shade);
     };
 
     // Paint from the inside out once per pixel, including joins and self-crossings.

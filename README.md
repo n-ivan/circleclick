@@ -26,7 +26,9 @@ the bottom-right music controls or L / X / R for previous, pause or
 resume, and next. Songs wrap around, skipping alternate difficulties.
 Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.
-X in the song browser still toggles No Fail.
+X in the song browser still toggles No Fail. MP3 previews can start near
+the requested timestamp to avoid scanning the entire track. Gameplay
+always starts at the beginning with normal decoding.
 
 **Settings → Visuals → BG dim** adjusts the playfield in 10% steps.
 The default is 70%. Use 0% for full artwork or 100% for a solid dark
@@ -40,8 +42,9 @@ while keeping the entire tablet active. Touch and Hybrid put all five
 indicators on the upper screen so the lower playfield stays clear.
 
 Enable **Settings → Visuals → Performance stats** for live FPS from the last frame,
-average FPS and frame time over the last 30 frames, and free linear
-memory. The display updates every frame. During play the readout
+average FPS and frame time over the last 30 frames, free linear
+memory in KiB and audio underruns for the current stream. U0 means
+the audio queue has never run dry during playback. The display updates every frame. During play the readout
 uses the screen opposite the playfield. SELECT still toggles hit timing.
 
 Press START during play to see the song, score, combo, accuracy and progress.
@@ -233,5 +236,11 @@ and resume to check that depth returns without moving the targets.
    seconds. Check for uninterrupted audio. Select a different song and
    return Home while its preview loads to check responsiveness.
 3. Play a chart in Tablet, Touch and Hybrid modes. Verify pause, restart,
-   button remapping and the return to the library.
-4. Press SELECT during play to check frame timing and input accuracy.
+   button remapping and the return to the library. Open Settings from
+   Pause, change dimming and back out. Confirm the score and progress
+   stay frozen. Cancel one countdown with B, then resume and check sync.
+4. Test volume at 0%, 50% and 100%. Try calibration, cancel once and
+   apply once. Reopen the app to verify saved settings.
+5. Turn on performance stats and alternate Home, previews and gameplay.
+   Check for U0 and stable free memory after artwork has loaded. Press
+   SELECT during play to check frame timing and input accuracy.

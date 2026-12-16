@@ -20,8 +20,7 @@ constexpr char profilePath[] = "sdmc:/3ds/circleclick/profile";
 
 void Application::browse(Page page)
 {
-    music.stop();
-    menuMusic = {};
+    menuMusic.stop(music);
     audio.clear();
     binding = -1;
     menu.show(page);
@@ -143,8 +142,7 @@ bool Application::choose(u32 down)
     case Action::Exit:
         return false;
     case Action::Play:
-        music.stop();
-        menuMusic = {};
+        menuMusic.stop(music);
         loadFailed = !selected.load(songs[menu.selected()].path, true);
         if (!loadFailed) {
             loading = true;
@@ -248,7 +246,7 @@ void Application::saveProfile()
 
 void Application::finishPlay()
 {
-    music.stop();
+    music.tryStop();
     previousBest = profile.record(selected.path).best;
     newRecord = profile.finish(selected.path, chart, music.clock.elapsed);
     saveProfile();
@@ -257,6 +255,10 @@ void Application::finishPlay()
 
 void Application::restart()
 {
+    restarting = !music.tryStop();
+    if (restarting)
+        return;
+    menuMusic = {};
     cursor = {256, 192};
     menu.show(Page::Hidden);
     chart = {};
@@ -264,7 +266,6 @@ void Application::restart()
     audio.clear();
     chart.use(selected);
     chart.noFail = controls.noFail;
-    music.stop();
     music.ogg = extension(selected.audio, ".ogg");
     music.start(audio.available(), selected.audio);
 }
@@ -275,6 +276,10 @@ bool Application::input()
     u32 down = hidKeysDown();
     circlePosition pad{};
     hidCircleRead(&pad);
+    if (restarting) {
+        restart();
+        return true;
+    }
     if (calibration.active) {
         calibrate(down);
         return true;
@@ -394,7 +399,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         if (!input())
             break;
         renderer.updateBackgrounds();
-        if (loading && renderer.artworkSettled()) {
+        if (loading && music.tryStop() && renderer.artworkSettled()) {
             loading = false;
             restart();
         }

@@ -54,20 +54,50 @@ float burst(int age)
 Stroke::Stroke(const Slider& path, Point origin, bool top)
 {
     int segments = std::min(32, int(path.path.size()) - 1);
-    points[count++] = screen(origin, top);
-    for (int i = 1; i <= segments; ++i) {
-        Point point = screen(path.at(origin, float(i) / segments), top);
-        if (count >= 2) {
-            Point a = points[count - 2], b = points[count - 1];
-            float dx = point.horizontal - a.horizontal, dy = point.vertical - a.vertical;
-            float cross = dx * (b.vertical - a.vertical) - dy * (b.horizontal - a.horizontal);
-            float dot = dx * (b.horizontal - a.horizontal) + dy * (b.vertical - a.vertical);
-            float lengthSquared = dx * dx + dy * dy;
-            if (dot > 0 && dot < lengthSquared && cross * cross < .0001f * lengthSquared)
-                --count;
+    std::array<Point, 33> samples;
+    samples[0] = screen(origin, top);
+    for (int i = 1; i <= segments; ++i)
+        samples[i] = screen(path.at(origin, float(i) / segments), top);
+
+    // Merge short chords only when every skipped sample stays within half
+    // a screen pixel of the new segment. Keep reversals and both endpoints.
+    points[count++] = samples[0];
+    int first = 0;
+    for (int end = 2; end <= segments; ++end) {
+        Point a = samples[first], b = samples[end];
+        float dx = b.horizontal - a.horizontal, dy = b.vertical - a.vertical;
+        float lengthSquared = dx * dx + dy * dy;
+        float previous = 0;
+        for (int i = first + 1; i < end; ++i) {
+            float x = samples[i].horizontal - a.horizontal, y = samples[i].vertical - a.vertical;
+            float dot = x * dx + y * dy;
+            float cross = x * dy - y * dx;
+            if (dot <= previous || dot >= lengthSquared || cross * cross > .25f * lengthSquared) {
+                first = end - 1;
+                points[count++] = samples[first];
+                break;
+            }
+            previous = dot;
         }
-        points[count++] = point;
     }
+    points[count++] = samples[segments];
+}
+
+const Stroke& StrokeCache::get(int index, const Slider& path, Point origin, bool top)
+{
+    auto& entry = entries[index % capacity];
+    if (entry.index != index || entry.top != top) {
+        entry.index = index;
+        entry.top = top;
+        entry.stroke.emplace(path, origin, top);
+    }
+    return *entry.stroke;
+}
+
+void StrokeCache::clear()
+{
+    for (auto& entry : entries)
+        entry.index = -1;
 }
 
 Point Stroke::inward(bool atEnd) const

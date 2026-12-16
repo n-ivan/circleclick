@@ -23,6 +23,7 @@ class MenuMusic {
     bool draining = false;
 
 public:
+    void stop(MenuStream& stream);
     void update(Menu& menu, const std::vector<Beatmap>& songs, bool paused, MenuStream& stream);
 };
 

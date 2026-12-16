@@ -29,7 +29,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `settings.cpp` | Slider drags, tab switching, calibration timing and outlier rejection |
 | `controls.cpp` | Input modes, hit filtering, background dimming and legacy settings |
 | `coordinates.cpp` | All 76,800 touch positions, edge padding, stacked notes and slider bounds on both displays |
-| `hit_art.cpp` | Texture coverage, approach rings, hit feedback, slider geometry and spinner tracking |
+| `hit_art.cpp` | Texture coverage, approach rings, hit feedback, slider simplification, cache invalidation and spinner tracking |
 | `frame_stats.cpp` | Live FPS, rolling frame time and recovery after a slow frame |
 | `gameplay_stereo.cpp` | Fixed aim, layer order, ring convergence, background coverage and flat lower screen |
 | `menu_stereo.cpp` | Song information, score, badge and grade depth order and flat positions |
@@ -101,6 +101,12 @@ vertex horizontally by its signed eye offset. Keep the mesh columns in
 `HomeStereo.hpp` aligned with wire supports when changing the art. The
 lettering mask in `HomeStereo.cpp` is specific to the 400×240 logo.
 Check both eye views after replacing either asset.
+
+For a slider stress check, compare the same chart with six and sixteen
+visible curved paths at full depth. The renderer keeps one screen-space
+stroke per visible note and applies the eye shift when drawing. Merged
+segments must stay within half a pixel of all original stroke samples.
+The original slider path still drives judgment and ball movement.
 
 The menu stream double can delay shutdown deterministically. It cannot
 measure SD latency, audio glitches, frame pacing or stylus feel. Run the

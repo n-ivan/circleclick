@@ -45,6 +45,7 @@ struct Application {
 private:
     MenuPad menuPad;
     bool sliderDirty = false;
+    bool restarting = false;
     void calibrate(u32 down);
     void bindKey(u32 down);
     void browse(Page page = Page::Library);
