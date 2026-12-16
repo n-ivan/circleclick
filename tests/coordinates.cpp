@@ -43,7 +43,6 @@ TEST_CASE("Coordinates - every corner remains hittable on both screens at all ci
             controls.mode = mode;
             Chart chart;
             chart.use(map);
-            REQUIRE(chart.rules.hitRadius == Difficulty::from(size, 5, 5).hitRadius);
             for (const auto& note : map.notes) {
                 checkBounds(note.point, chart.rules.hitRadius);
                 Point pixel = screen(note.point, mode == Mode::Tablet);

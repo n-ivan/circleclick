@@ -10,6 +10,11 @@ using practice::Image;
 
 TEST_CASE("Images - texture offsets are unique and within bounds")
 {
+    CHECK(Image::offset(1, 0) == 1);
+    CHECK(Image::offset(0, 1) == 2);
+    CHECK(Image::offset(7, 7) == 63);
+    CHECK(Image::offset(8, 0) == 64);
+    CHECK(Image::offset(0, 8) == 8 * Image::textureWidth);
     std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight);
     for (int row = 0; row < Image::height; ++row) {
         for (int column = 0; column < Image::width; ++column) {
@@ -29,14 +34,24 @@ TEST_CASE("Images - invalid and missing files fail to decode")
 
 TEST_CASE("External images - decode supplied artwork")
 {
+    REQUIRE_FALSE(testFiles.empty());
     std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight);
     for (auto path : testFiles) {
         CAPTURE(path);
-        std::fill(pixels.begin(), pixels.end(), 0);
+        std::fill(pixels.begin(), pixels.end(), 0x0000);
         REQUIRE(Image::decode(path, pixels.data()));
-        auto filled = std::count_if(pixels.begin(), pixels.end(), [](auto color) { return color != 0; });
-        CHECK(filled > 0);
-        std::printf("Decoded %s: %ld nonblack pixels\n", path, long(filled));
+        const auto first = pixels;
+        std::fill(pixels.begin(), pixels.end(), 0xffff);
+        REQUIRE(Image::decode(path, pixels.data()));
+        bool complete = true;
+        for (int row = 0; row < Image::height && complete; ++row) {
+            for (int column = 0; column < Image::width && complete; ++column) {
+                auto index = Image::offset(column, row);
+                complete = pixels[index] == first[index];
+            }
+        }
+        CHECK(complete);
+        std::printf("Decoded %s\n", path);
     }
 }
 
@@ -66,10 +81,12 @@ TEST_CASE("Texture cache - exact round trip, invalidation, cancellation and dama
     REQUIRE(store.read(restored.data(), cancel));
     CHECK(pixels == restored);
     cancel = true;
+    std::fill(restored.begin(), restored.end(), 0);
     CHECK_FALSE(store.write(restored.data(), cancel));
     CHECK_FALSE(store.read(restored.data(), cancel));
     cancel = false;
     REQUIRE(store.read(restored.data(), cancel));
+    CHECK(pixels == restored);
     replace("other");
     practice::TextureStore changed("build", source);
     CHECK_FALSE(changed.read(restored.data(), cancel));
@@ -77,8 +94,11 @@ TEST_CASE("Texture cache - exact round trip, invalidation, cancellation and dama
     auto file = std::fopen(changed.path().c_str(), "r+b");
     REQUIRE(file);
     REQUIRE(std::fseek(file, -1, SEEK_END) == 0);
-    std::fputc(42, file);
-    std::fclose(file);
+    int original = std::fgetc(file);
+    REQUIRE(original != EOF);
+    REQUIRE(std::fseek(file, -1, SEEK_END) == 0);
+    REQUIRE(std::fputc(original ^ 0xff, file) != EOF);
+    REQUIRE(std::fclose(file) == 0);
     CHECK_FALSE(changed.read(restored.data(), cancel));
     file = std::fopen(changed.path().c_str(), "wb");
     REQUIRE(file);

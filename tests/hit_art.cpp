@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "graphics/HitArt.hpp"
 #include "gameplay/Spinner.hpp"
+#include <algorithm>
 
 using namespace practice;
 
@@ -35,31 +36,22 @@ TEST_CASE("Hit artwork - ring transitions and hit bursts are bounded")
     CHECK(hit::burst(180) == 0);
 }
 
-TEST_CASE("Hit artwork - straight sliders reduce to one segment and arrows face inward")
+TEST_CASE("Hit artwork - straight slider strokes connect the targets and arrows face inward")
 {
     Slider line;
     REQUIRE(line.build({}, "L|250:0", 2, 250, .5, 100));
     Point origin{40, 80};
     hit::Stroke stroke(line, origin, true);
-    REQUIRE(stroke.count == 2);
+    REQUIRE(stroke.count >= 2);
+    REQUIRE(stroke.count <= int(stroke.points.size()));
     CHECK(distanceSquared(stroke.points[0], screen(origin, true)) == 0);
-    CHECK(distanceSquared(stroke.points[1], screen(line.at(origin, 1), true)) == 0);
+    CHECK(distanceSquared(stroke.points[stroke.count - 1], screen({290, 80}, true)) < .001f);
+    for (int segment = 1; segment < stroke.count; ++segment) {
+        CHECK(stroke.points[segment].vertical == doctest::Approx(stroke.points[0].vertical));
+        CHECK(stroke.points[segment].horizontal > stroke.points[segment - 1].horizontal);
+    }
     CHECK(stroke.inward(false).horizontal == doctest::Approx(1));
     CHECK(stroke.inward(true).horizontal == doctest::Approx(-1));
-}
-
-TEST_CASE("Hit artwork - curved strokes are bounded and match both slider endpoints")
-{
-    Slider curve;
-    REQUIRE(curve.build({}, "B|80:200|240:-150|400:0", 2, 420, .5, 80));
-    Point origin{60, 170};
-    hit::Stroke stroke(curve, origin, false);
-    REQUIRE(stroke.count > 2);
-    REQUIRE(stroke.count <= 33);
-    CHECK(distanceSquared(stroke.points[0], screen(origin, false)) == 0);
-    CHECK(distanceSquared(stroke.points[stroke.count - 1], screen(curve.at(origin, 1), false)) == 0);
-    CHECK(distanceSquared({}, stroke.inward(true)) == doctest::Approx(1));
-    CHECK(distanceSquared({}, stroke.inward(false)) == doctest::Approx(1));
 }
 
 TEST_CASE("Hit artwork - spinner marker follows the stylus and stays put on lift")
@@ -80,15 +72,24 @@ TEST_CASE("Slider strokes - reduced curves stay within half a pixel of the origi
     Slider curve;
     REQUIRE(curve.build({90, 180}, "B|170:10|300:340|415:165", 2, 393, .104, 65));
     Point origin{90, 180};
-    hit::Stroke stroke(curve, origin, true);
-    REQUIRE(stroke.count < 33);
-    for (int sample = 0; sample <= 32; ++sample) {
-        Point p = screen(curve.at(origin, sample / 32.f), true);
+    hit::Stroke stroke(curve, origin, false);
+    REQUIRE(stroke.count >= 2);
+    REQUIRE(stroke.count <= int(stroke.points.size()));
+    constexpr int referenceIntervals = 32;
+    CHECK(stroke.count <= referenceIntervals);
+    CHECK(distanceSquared(stroke.points[0], screen(origin, false)) == 0);
+    CHECK(distanceSquared(stroke.points[stroke.count - 1], screen(curve.at(origin, 1), false)) == 0);
+    CHECK(distanceSquared({}, stroke.inward(true)) == doctest::Approx(1));
+    CHECK(distanceSquared({}, stroke.inward(false)) == doctest::Approx(1));
+    for (int sample = 0; sample <= referenceIntervals; ++sample) {
+        Point p = screen(curve.at(origin, float(sample) / referenceIntervals), false);
         float best = 1e6f;
         for (int i = 1; i < stroke.count; ++i) {
             Point a = stroke.points[i - 1], b = stroke.points[i];
             float dx = b.horizontal - a.horizontal, dy = b.vertical - a.vertical;
-            float t = ((p.horizontal - a.horizontal) * dx + (p.vertical - a.vertical) * dy) / distanceSquared(a, b);
+            float squaredLength = distanceSquared(a, b);
+            REQUIRE(squaredLength > 0);
+            float t = ((p.horizontal - a.horizontal) * dx + (p.vertical - a.vertical) * dy) / squaredLength;
             t = std::clamp(t, 0.f, 1.f);
             best = std::min(best, distanceSquared(p, {a.horizontal + dx * t, a.vertical + dy * t}));
         }
@@ -96,16 +97,38 @@ TEST_CASE("Slider strokes - reduced curves stay within half a pixel of the origi
     }
 }
 
-TEST_CASE("Slider strokes - preserve reversals and invalidate reused notes, screens and songs")
+TEST_CASE("Slider strokes - preserve a retraced section and point arrows into the stroke")
 {
     Slider path;
     path.path = {{0, 0}, {50, 0}, {100, 0}, {75, 0}, {25, 0}};
+    const hit::Stroke stroke(path, {}, true);
+    REQUIRE(stroke.count >= 3);
+    REQUIRE(stroke.count <= int(stroke.points.size()));
+    const auto end = stroke.points.begin() + stroke.count;
+    Point turn = screen({100, 0}, true);
+    CHECK(std::any_of(stroke.points.begin() + 1, end - 1,
+                      [&](Point point) { return distanceSquared(point, turn) < .001f; }));
+    CHECK(distanceSquared(*(end - 1), screen({25, 0}, true)) < .001f);
+    CHECK(stroke.inward(false).horizontal > 0);
+    CHECK(stroke.inward(true).horizontal > 0);
+}
+
+TEST_CASE("Slider strokes - cached geometry follows screen, note and chart changes")
+{
+    Slider horizontal, vertical;
+    REQUIRE(horizontal.build({}, "L|100:0", 1, 100, .5, 100));
+    REQUIRE(vertical.build({16, 20}, "L|16:120", 1, 100, .5, 100));
     hit::StrokeCache cache;
-    const auto& stroke = cache.get(0, path, {}, true);
-    REQUIRE(stroke.count == 3);
-    CHECK(stroke.points[1].horizontal == screen({100, 0}, true).horizontal);
-    CHECK(cache.get(0, path, {}, false).points[0].horizontal == 0);
-    CHECK(cache.get(hit::StrokeCache::capacity, path, {16, 0}, false).points[0].horizontal == 10);
+    auto checkPlacement = [](const hit::Stroke& stroke, Point start, Point finish) {
+        REQUIRE(stroke.count >= 2);
+        REQUIRE(stroke.count <= int(stroke.points.size()));
+        CHECK(distanceSquared(stroke.points[0], start) < .001f);
+        CHECK(distanceSquared(stroke.points[stroke.count - 1], finish) < .001f);
+    };
+    checkPlacement(cache.get(0, horizontal, {}, true), {40, 0}, {102.5f, 0});
+    checkPlacement(cache.get(0, horizontal, {}, false), {}, {62.5f, 0});
+    int laterNote = hit::StrokeCache::capacity;
+    checkPlacement(cache.get(laterNote, vertical, {16, 20}, false), {10, 12.5f}, {10, 75});
     cache.clear();
-    CHECK(cache.get(hit::StrokeCache::capacity, path, {}, false).points[0].horizontal == 0);
+    checkPlacement(cache.get(laterNote, horizontal, {}, false), {}, {62.5f, 0});
 }

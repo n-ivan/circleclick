@@ -6,6 +6,17 @@ using namespace practice;
 TEST_CASE("Pause - actions and settings preserve the active library selection")
 {
     Menu menu;
+    std::vector<Beatmap> maps(3);
+    maps[0].audio = "first.mp3";
+    maps[1].audio = maps[2].audio = "lost.mp3";
+    menu.group(maps);
+    menu.show(Page::Library);
+    menu.press(Button::Down);
+    menu.press(Button::Confirm);
+    menu.press(Button::Down);
+    menu.press(Button::Down);
+    REQUIRE(menu.selected() == 2);
+    REQUIRE(menu.press(Button::Confirm) == Action::Play);
     menu.query = "Lost";
     menu.show(Page::Pause);
     CHECK(menu.press(Button::Back) == Action::Resume);
@@ -18,8 +29,8 @@ TEST_CASE("Pause - actions and settings preserve the active library selection")
     CHECK(menu.paused());
     menu.press(Button::Back);
     CHECK(menu.page == Page::Pause);
-    CHECK(menu.focus == 2);
     CHECK(menu.query == "Lost");
+    CHECK(menu.selected() == 2);
     menu.press(Button::Down);
     CHECK(menu.press(Button::Confirm) == Action::Songs);
     menu.show(Page::Home);

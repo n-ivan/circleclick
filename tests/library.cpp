@@ -57,7 +57,11 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - filters use the whole song")
 {
     menu.filter = Filter::Played;
     menu.refresh(songs, profile);
-    CHECK(menu.groups.size() == 2);
+    REQUIRE(menu.selected() == 1);
+    menu.move(1);
+    REQUIRE(menu.selected() == 2);
+    menu.move(1);
+    CHECK(menu.selected() == 1);
     menu.filter = Filter::Unplayed;
     menu.refresh(songs, profile);
     REQUIRE(menu.selected() == 3);
@@ -151,7 +155,7 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - double tap plays only the same diff
     CHECK(menu.page == Page::Home);
 }
 
-TEST_CASE("Library - every difficulty is reachable by scrolling without a release tap")
+TEST_CASE("Library - a long difficulty list scrolls to the last chart without playing on release")
 {
     Menu menu;
     std::vector<Beatmap> maps(24);
@@ -161,13 +165,14 @@ TEST_CASE("Library - every difficulty is reachable by scrolling without a releas
     for (int swipe = 0; swipe < 6; ++swipe) {
         menu.touch(true, 110, 180);
         menu.touch(true, 110, 36);
-        menu.touch(false, 0, 0);
+        CHECK(menu.touch(false, 0, 0) == Action::None);
     }
     REQUIRE(menu.selected() == 0);
     CHECK(menu.scrollPosition() == menu.scrollLimit());
     menu.touch(true, 110, 224);
-    menu.touch(false, 0, 0);
+    CHECK(menu.touch(false, 0, 0) == Action::None);
     REQUIRE(menu.selected() == 23);
+    CHECK(menu.press(Button::Confirm) == Action::Play);
     menu.press(Button::Down);
     CHECK_FALSE(menu.onDifficulty);
     CHECK(menu.expanded == 0);

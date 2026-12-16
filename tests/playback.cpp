@@ -43,5 +43,6 @@ TEST_CASE("Playback - timing offsets respect track bounds")
     REQUIRE(adjustedTime(0, 150, 30000) == 0);
     REQUIRE(adjustedTime(2100, 100, 30000) == 2000);
     REQUIRE(adjustedTime(1900, -100, 30000) == 2000);
+    REQUIRE(adjustedTime(29950, -100, 30000) == 29999);
     REQUIRE(adjustedTime(30000, 250, 30000) == 30000);
 }

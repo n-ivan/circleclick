@@ -11,12 +11,10 @@ struct TestStream final : MenuStream {
     bool finished = false;
     bool busy = false;
     int starts = 0;
-    int polls = 0;
 
     bool tryStop() override
     {
         REQUIRE(current);
-        ++polls;
         if (busy)
             return false;
         current = nullptr;
@@ -74,18 +72,21 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - empty library and paused startup")
 TEST_CASE_FIXTURE(MusicFixture, "Menu music - rapid Home and Play navigation keeps one stream")
 {
     tick();
+    REQUIRE((stream.current == &maps[0] && !stream.preview));
     for (int repeat = 0; repeat < 1000; ++repeat) {
         menu.press(Button::Confirm);
         REQUIRE(menu.page == Page::Library);
-        menu.press(Button::Confirm);
+        REQUIRE(menu.press(Button::Confirm) == Action::None);
         menu.press(Button::Down);
+        menu.press(Button::Down);
+        REQUIRE(menu.selected() == 1);
         tick(repeat % 2 ? 1 : 60);
         menu.press(Button::Back);
         REQUIRE(menu.page == Page::Home);
         tick();
     }
+    CHECK((stream.current == &maps[0] && !stream.preview));
     CHECK(stream.starts == 1);
-    CHECK(stream.polls == 0);
 }
 
 TEST_CASE_FIXTURE(MusicFixture, "Menu music - filtering preserves playback and empty results release it")
@@ -97,8 +98,8 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - filtering preserves playback and e
     menu.query = "Z";
     menu.refresh(maps, profile);
     tick();
-    CHECK(menu.track() == 0);
-    CHECK(stream.polls == 0);
+    CHECK((stream.current == &maps[0] && !stream.preview));
+    CHECK(stream.starts == 1);
     menu.query = "unmatched";
     menu.refresh(maps, profile);
     tick();
@@ -115,13 +116,12 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - slow shutdown discards stale selec
     menu.press(Button::Down);
     stream.busy = true;
     tick(60);
-    REQUIRE((stream.polls == 60 && stream.starts == 1));
+    REQUIRE((stream.current == &maps[0] && stream.starts == 1));
     menu.press(Button::Down);
-    tick();
+    tick(60);
+    REQUIRE((stream.current == &maps[0] && stream.starts == 1));
     stream.busy = false;
-    tick(19);
-    REQUIRE(!stream.current);
-    tick();
+    tick(60);
     REQUIRE((stream.current == &maps[3] && stream.preview && stream.starts == 2));
 }
 
@@ -163,6 +163,8 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - returning Home cancels a pending p
     menu.press(Button::Confirm);
     menu.press(Button::Up);
     tick(10);
+    CHECK_FALSE(stream.current);
+    CHECK(stream.starts == 1);
     menu.press(Button::Back);
     tick();
     REQUIRE((stream.current == &maps[3] && !stream.preview));

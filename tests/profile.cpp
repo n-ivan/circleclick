@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "core/Profile.hpp"
 #include <cstdio>
+#include <filesystem>
 
 using namespace practice;
 
@@ -35,21 +36,31 @@ TEST_CASE("Profile - failed attempts count and only clears set chart records")
     CHECK(profile.finish("a", chart, 500));
     chart.failed = true;
     chart.next = 4;
+    chart.perfect = 3;
     CHECK_FALSE(profile.finish("a", chart, 400));
     CHECK(profile.record("a").best.score == 700);
     CHECK(profile.record("a").plays == 2);
     CHECK(profile.record("b").plays == 0);
     CHECK(profile.totals.clears == 1);
     CHECK(profile.totals.milliseconds == 900);
-    CHECK(profile.totals.accuracy() == doctest::Approx(200.0 / 3));
+    CHECK(profile.totals.accuracy() == doctest::Approx(250.0 / 3));
 }
 
 TEST_CASE("Profile - round trip and recovery after a truncated save")
 {
-    const std::string base = "build/profile-test";
-    auto first = base + ".a", second = base + ".b";
-    std::remove(first.c_str());
-    std::remove(second.c_str());
+    namespace fs = std::filesystem;
+    struct SaveDirectory {
+        fs::path path;
+        ~SaveDirectory()
+        {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    };
+    const fs::path directory = "build/profile-recovery-test";
+    REQUIRE(fs::create_directory(directory));
+    const SaveDirectory fixture{directory};
+    const std::string base = (fixture.path / "profile").string();
     Profile profile;
     REQUIRE(profile.load(base));
     Chart chart;
@@ -58,6 +69,9 @@ TEST_CASE("Profile - round trip and recovery after a truncated save")
     const char* path = "my song/quoted \"chart\".osu";
     REQUIRE(profile.finish(path, chart, 1234));
     REQUIRE(profile.save(base));
+    auto files = fs::directory_iterator(fixture.path);
+    REQUIRE(files != fs::directory_iterator{});
+    fs::path first = files->path();
     profile.toggleFavourite("song.mp3");
     REQUIRE(profile.save(base));
     Profile restored;
@@ -65,18 +79,24 @@ TEST_CASE("Profile - round trip and recovery after a truncated save")
     CHECK(restored.record(path).best.noFail);
     CHECK(restored.record(path).best.accuracy == 10000);
     CHECK(restored.favourite("song.mp3"));
-    auto truncate = [](const std::string& path) {
+    auto truncate = [](const fs::path& path) {
         auto file = std::fopen(path.c_str(), "wb");
         REQUIRE(file);
-        std::fputs("corrupted", file);
-        std::fclose(file);
+        REQUIRE(std::fclose(file) == 0);
     };
-    truncate(second);
+    bool damaged = false;
+    for (const auto& file : fs::directory_iterator(fixture.path)) {
+        if (file.path() != first) {
+            truncate(file.path());
+            damaged = true;
+        }
+    }
+    REQUIRE(damaged);
     REQUIRE(restored.load(base));
     CHECK_FALSE(restored.favourite("song.mp3"));
+    CHECK(restored.record(path).best.noFail);
+    CHECK(restored.record(path).best.score == 300);
     CHECK(restored.totals.milliseconds == 1234);
     truncate(first);
     CHECK_FALSE(restored.load(base));
-    std::remove(first.c_str());
-    std::remove(second.c_str());
 }

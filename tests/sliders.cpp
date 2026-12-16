@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "gameplay/Chart.hpp"
 #include "beatmap/BeatmapParser.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -29,30 +30,40 @@ TEST_CASE("Sliders - ticks, repeats, release grace and recovery")
     map.notes = {{{0, 0}, 1000, 1, 0, 0, 0}};
     Slider& slider = map.paths.emplace_back();
     REQUIRE(slider.build({}, "L|300:0", 2, 250, .5, 100));
-    REQUIRE((slider.duration() == 1000 && slider.events.size() == 6));
-    REQUIRE((slider.events[3].elapsed == 600 && slider.events[4].elapsed == 800));
-    REQUIRE(slider.at({}, slider.progress(750)).horizontal == 125);
-    Chart complete;
-    complete.use(map);
-    REQUIRE(complete.end == 2500);
-    REQUIRE((complete.update(1000, {}, 1, true) == Grade::None && complete.checkpoint));
-    for (int offset = 10; offset <= 980; offset += 10)
-        complete.update(1000 + offset, slider.at({}, slider.progress(offset)), 0, true);
-    REQUIRE(complete.update(2000, {}, 0, false) == Grade::Perfect);
-    REQUIRE((complete.best == 7 && complete.accuracy() == 100));
-    Chart dropped;
-    dropped.use(map);
-    dropped.update(1000, {}, 1, true);
-    REQUIRE(dropped.update(2000, {}, 0, false) == Grade::LateOrEarly);
-    REQUIRE(dropped.combo == 0);
-    Chart outside;
-    outside.use(map);
-    REQUIRE(outside.update(2000, {500, 320}, 0, true) == Grade::Miss);
-    Chart recovery;
-    recovery.use(map);
-    for (auto event : slider.events)
-        recovery.update(1000 + event.elapsed, slider.at({}, event.progress), 0, true);
-    REQUIRE((recovery.good == 1 && recovery.combo == 6));
+    auto aim = [](int elapsed) { return Point{.5f * std::min(elapsed, 1000 - elapsed), 0}; };
+    CHECK(slider.at({}, slider.progress(750)).horizontal == doctest::Approx(125));
+    for (int release : {0, 950, 980}) {
+        CAPTURE(release);
+        Chart chart;
+        chart.use(map);
+        CHECK(chart.end == 2500);
+        REQUIRE(chart.update(1000, {}, 1, true) == Grade::None);
+        CHECK(chart.combo == 1);
+        CHECK(chart.checkpoint);
+        for (int elapsed = 10; elapsed <= release; elapsed += 10) {
+            int combo = chart.combo;
+            REQUIRE(chart.update(1000 + elapsed, aim(elapsed), 0, true) == Grade::None);
+            bool tickOrRepeat = elapsed == 200 || elapsed == 400 || elapsed == 500 ||
+                                elapsed == 600 || elapsed == 800;
+            CHECK(chart.combo == combo + int(tickOrRepeat));
+        }
+        Grade expected = release == 0 ? Grade::LateOrEarly : release == 950 ? Grade::Good : Grade::Perfect;
+        REQUIRE(chart.update(2000, {}, 0, false) == expected);
+        CHECK(chart.combo == (release == 980 ? 7 : 0));
+        CHECK(chart.best == (release == 0 ? 1 : release == 950 ? 6 : 7));
+        if (release == 980)
+            CHECK(chart.accuracy() == 100);
+    }
+    Chart missed;
+    missed.use(map);
+    REQUIRE(missed.update(2000, {500, 320}, 0, true) == Grade::Miss);
+
+    Chart recovered;
+    recovered.use(map);
+    for (int elapsed : {200, 400, 500, 600, 800})
+        REQUIRE(recovered.update(1000 + elapsed, aim(elapsed), 0, true) == Grade::None);
+    CHECK(recovered.update(2000, {}, 0, true) == Grade::Good);
+    CHECK(recovered.combo == 6);
 }
 
 TEST_CASE("Sliders - speed changes in legacy and modern beatmaps")
@@ -69,6 +80,8 @@ TEST_CASE("Sliders - speed changes in legacy and modern beatmaps")
         std::fclose(file);
         Beatmap speed;
         REQUIRE(speed.load(fixture, true));
+        REQUIRE(speed.paths.size() == 2);
+        REQUIRE(speed.notes.size() == 3);
         REQUIRE((speed.paths[0].duration() == 750 && speed.paths[1].duration() == 1500));
         REQUIRE(speed.paths[0].events.size() == (version < 8 ? 3u : 2u));
         Point tail = speed.paths[0].at(speed.notes[0].point, 1);

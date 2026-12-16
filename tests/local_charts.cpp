@@ -50,6 +50,7 @@ static void testBeatmap(const char* path)
 
 TEST_CASE("External charts - select and play every supplied difficulty")
 {
+    REQUIRE_FALSE(testFiles.empty());
     std::vector<Beatmap> library;
     for (auto path : testFiles) {
         CAPTURE(path);
@@ -60,16 +61,20 @@ TEST_CASE("External charts - select and play every supplied difficulty")
     Menu menu;
     menu.group(library);
     menu.show(Page::Library);
+    size_t selectable = 0;
     for (const auto& group : menu.groups) {
         REQUIRE_FALSE(menu.onDifficulty);
         REQUIRE(menu.press(Button::Confirm) == Action::None);
         for (int tab = 0; tab < group.count; ++tab) {
             menu.press(Button::Down);
-            REQUIRE(menu.selected() == group.first + tab);
+            REQUIRE(selectable < library.size());
+            REQUIRE(menu.selected() == int(selectable));
             REQUIRE(menu.press(Button::Confirm) == Action::Play);
+            ++selectable;
         }
         menu.press(Button::Down);
     }
+    CHECK(selectable == library.size());
     std::printf("Menu: %zu songs, %zu selectable charts, %d objects\n",
                 menu.groups.size(), library.size(), menu.circles + menu.sliders + menu.spinners);
     for (auto path : testFiles) {

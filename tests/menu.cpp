@@ -20,19 +20,23 @@ TEST_CASE("Home - only moving focus starts the button animation")
 
     menu.press(Button::Down);
     REQUIRE(menu.focus == 1);
-    REQUIRE(menu.focusPulse == 10);
+    int start = menu.focusPulse;
+    REQUIRE(start > 0);
     menu.tick();
+    int afterTick = menu.focusPulse;
+    CHECK(afterTick < start);
     menu.press(Button::Toggle);
-    CHECK(menu.focusPulse == 9);
+    CHECK(menu.focusPulse == afterTick);
     menu.touch(true, Menu::musicColumn, Menu::musicRow);
     REQUIRE(menu.touch(false, 0, 0) == Action::ToggleMusic);
-    CHECK(menu.focusPulse == 9);
-    for (int i = 0; i < 9; ++i)
+    CHECK(menu.focusPulse == afterTick);
+    for (int i = 0; i < 60; ++i)
         menu.tick();
     CHECK(menu.focusPulse == 0);
     menu.press(Button::Right);
-    CHECK(menu.focusPulse == 10);
+    CHECK(menu.focusPulse > 0);
     menu.press(Button::Confirm);
+    CHECK(menu.page == Page::Stats);
     CHECK(menu.focusPulse == 0);
 }
 

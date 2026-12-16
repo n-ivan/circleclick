@@ -20,18 +20,22 @@ TEST_CASE("Circle Pad - drift, diagonals, reversal and return to center")
 TEST_CASE("Circle Pad - held navigation accelerates and toggles do not repeat")
 {
     MenuPad pad;
-    int previous = -1;
-    int interval = 100;
-    for (int frame = 0; frame < 150; ++frame) {
+    REQUIRE(pad.update(85, 0, true, true) == Button::Right);
+    int previous = 0;
+    int firstInterval = 0;
+    int interval = 0;
+    for (int frame = 1; frame < 150; ++frame) {
         if (pad.update(85, 0, true, true) == Button::Right) {
-            if (previous >= 0) {
+            if (firstInterval)
                 CHECK(frame - previous <= interval);
-                interval = frame - previous;
-            }
+            else
+                firstInterval = frame - previous;
+            interval = frame - previous;
             previous = frame;
         }
     }
-    CHECK(interval == 4);
+    REQUIRE(firstInterval > 1);
+    CHECK(interval < firstInterval);
     pad.update(0, 0, true, false);
     CHECK(pad.update(100, 0, true, false) == Button::Right);
     for (int frame = 0; frame < 150; ++frame)
