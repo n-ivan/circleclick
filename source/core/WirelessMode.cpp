@@ -2,6 +2,7 @@
 #include "wireless/Server.hpp"
 #include <arpa/inet.h>
 #include <array>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
@@ -75,21 +76,36 @@ const char* WirelessMode::start()
     }
     socBuffer = buffer;
 
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = gethostid();
-    if (address.sin_addr.s_addr == INADDR_ANY || address.sin_addr.s_addr == INADDR_NONE)
+    in_addr wifi{};
+    wifi.s_addr = gethostid();
+    if (wifi.s_addr == INADDR_ANY || wifi.s_addr == INADDR_NONE)
         return fail("Connect the 3DS to Wi-Fi and try again");
 
+    auto socketError = [&](const char* operation) {
+        // Storage retains the message after the network session is released.
+        static char message[64];
+        std::snprintf(message, sizeof(message), "Wi-Fi %s failed (errno %d)", operation, errno);
+        return fail(message);
+    };
     listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (listener < 0)
+        return socketError("socket");
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = INADDR_ANY;
     auto* socketAddress = reinterpret_cast<sockaddr*>(&address);
     socklen_t length = sizeof(address);
-    if (listener < 0 || bind(listener, socketAddress, length) < 0 ||
-        listen(listener, 4) < 0 || getsockname(listener, socketAddress, &length) < 0)
-        return fail("Could not open a wireless listening socket");
+    if (bind(listener, socketAddress, length) < 0)
+        return socketError("bind");
+    if (listen(listener, 4) < 0)
+        return socketError("listen");
+    if (getsockname(listener, socketAddress, &length) < 0)
+        return socketError("getsockname");
+    if (!address.sin_port)
+        return fail("Wi-Fi did not assign a port");
 
     char ip[INET_ADDRSTRLEN];
-    if (!inet_ntop(AF_INET, &address.sin_addr, ip, sizeof(ip)))
+    if (!inet_ntop(AF_INET, &wifi, ip, sizeof(ip)))
         return fail("Could not read the wireless address");
     host = std::string(ip) + ":" + std::to_string(ntohs(address.sin_port));
 
