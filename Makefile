@@ -92,13 +92,13 @@ MAKEROM ?= $(if $(wildcard build/toolchain/makerom),build/toolchain/makerom,make
 PYTHON ?= python3
 
 .PHONY: cia test-cia
-cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER)
+cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER) $(CIA_TOOLS)/circleclick.lz11
 	mkdir -p $(CIA_DIR)
 	cat $(CIA_TOOLS)/circleclick.rsf > $(CIA_DIR)/circleclick.rsf
 	printf '\nRomFs:\n  RootPath: "%s"\n' "$(ROMFS)" >> $(CIA_DIR)/circleclick.rsf
 	"$(MAKEROM)" -f cia -target t -o $(CIA_DIR)/circleclick.tmp.cia -elf $< \
 		-rsf $(CIA_DIR)/circleclick.rsf \
-		-icon build/circleclick.smdh -banner "$(CIA_BANNER)"
+		-icon build/circleclick.smdh -banner "$(CIA_BANNER)" -logo $(CIA_TOOLS)/circleclick.lz11
 	mv $(CIA_DIR)/circleclick.tmp.cia $(CIA_DIR)/circleclick.cia
 
 test-cia: cia

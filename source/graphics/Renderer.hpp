@@ -28,7 +28,6 @@ public:
     void resetTiming() { timing = {}; stats[0] = 0; }
     void suspendArtwork() { backgrounds.suspend(); }
     bool manageCache(int limitMiB, bool clear);
-    bool splash(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
 
 private:

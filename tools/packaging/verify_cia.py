@@ -1,6 +1,7 @@
 """Check the CircleClick CIA's executable, HOME Menu assets and RomFS payload."""
 
 import argparse
+import hashlib
 import struct
 from pathlib import Path
 
@@ -93,14 +94,18 @@ def verify(cia, icon, banner, romfs, animated):
     priority = content[0x400 + 0xF]
     require(32 <= priority < 64, f"invalid application thread priority {priority}")
     block_size = 0x200 << content[0x18E]
-    require(struct.unpack_from("<I", content, 0x19C)[0] == 0, "unexpected system launch logo")
+    logo_start, logo_count = struct.unpack_from("<II", content, 0x198)
+    logo = content[logo_start * block_size : (logo_start + logo_count) * block_size]
+    require(len(logo) == 8192 and logo == Path(__file__).with_name("circleclick.lz11").read_bytes(),
+            "missing or incorrect native launch logo")
+    require(hashlib.sha256(logo).digest() == content[0x130:0x150], "launch logo hash mismatch")
     exefs_start, exefs_count = struct.unpack_from("<II", content, 0x1A0)
     romfs_start, romfs_count = struct.unpack_from("<II", content, 0x1B0)
     exefs = content[exefs_start * block_size : (exefs_start + exefs_count) * block_size]
     embedded_romfs = content[romfs_start * block_size : (romfs_start + romfs_count) * block_size]
     verify_exefs(exefs, icon, banner)
     files = verify_romfs(embedded_romfs, romfs)
-    print(f"Verified CIA {title_id:016X}, executable, icon, banner and {files} RomFS files.")
+    print(f"Verified CIA {title_id:016X}, executable, launch logo, icon, banner and {files} RomFS files.")
     if animated:
         print(f"Verified {verify_motion(banner):g} looping banner animation frames.")
 

@@ -21,17 +21,26 @@ make test-cia MAKEROM=/path/to/makerom BANNERTOOL=/path/to/bannertool
 ```
 
 `test-cia` builds the package and checks its title ID, unencrypted executable
-content, embedded SMDH and banner, the built-in banner's animation loop, and the
+content, native launch logo and its NCCH hash, embedded SMDH and banner, the built-in banner's animation loop, and the
 presence of each source RomFS payload. The recipe uses makerom's test target and unencrypted NCCH settings.
 It needs no external keys or Nintendo SDK. A retail signature validator
 will reject the homebrew ticket, title metadata, and access descriptor.
 
 ## Startup and banner
 
-The CIA omits makerom's Homebrew launch logo. CircleClick draws the pink
-vinyl and white wordmark on black on the top screen while loading the song
-library. The logo stays up for at least 650 ms, including library load time.
-The 3DSX skips this screen.
+The HOME Menu displays the CIA's native logo before CircleClick starts.
+The 3DSX and CIA both enter the game without an extra splash or delay.
+Keep the logo section present. A build without it booted in Azahar but
+showed an SD card removal error on hardware, even after a fresh install.
+
+`tools/packaging/circleclick.lz11` is a finished 8 KiB logo for makerom.
+It uses the screen layouts and animation data from
+[ctr-logobuilder's sample](https://github.com/yellows8/ctr-logobuilder)
+with CircleClick's vinyl and wordmark centered on a black 256 × 64 RGB565
+texture on the top screen and a blank lower screen. The logo archive has
+its own authentication tag. Replacing the artwork requires regenerating
+that tag before LZ11 compression and padding. Keep the key and any system
+dumps outside version control. Normal builds only need the finished logo.
 
 Make builds `build/packaging/banner.png` from the same `assets/stereo/vinyl.png`
 and `assets/stereo/wordmark.png` used by the game. The banner includes a
