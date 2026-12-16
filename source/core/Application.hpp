@@ -77,6 +77,7 @@ private:
     void chooseMii();
     void playerInput(Button button, bool tapped, int x, int y);
     MenuPad menuPad;
+    PadHit padHit;
     ConsoleLifecycle console;
     BatteryMonitor battery;
     bool wirelessInterrupted = false;
@@ -86,7 +87,7 @@ private:
     bool introSkipped = false, introSeeking = false;
     int seekAt = 0, playedBeforeSkip = 0;
     void calibrate(u32 down);
-    void bindKey(u32 down);
+    void bindKey(u32 down, bool flick);
     void browse(Page page = Page::Library);
     bool choose(u32 down, Renderer& renderer);
     void serviceStorage(Renderer& renderer);

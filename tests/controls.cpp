@@ -5,6 +5,55 @@
 
 using namespace practice;
 
+TEST_CASE("Circle Pad - centre drift and threshold jitter do not repeat a held hit")
+{
+    PadHit pad;
+    CHECK_FALSE(pad.update(0, 0, true));
+    CHECK_FALSE(pad.update(30, 25, true));
+    CHECK_FALSE(pad.update(0, 58, true));
+    CHECK(pad.update(45, 45, true));
+    CHECK_FALSE(pad.update(0, 50, true));
+    CHECK(pad.held());
+    CHECK_FALSE(pad.update(0, 130, true));
+    CHECK_FALSE(pad.update(130, 0, true));
+    CHECK_FALSE(pad.update(0, -130, true));
+    CHECK(pad.held());
+    CHECK_FALSE(pad.update(15, 15, true));
+    CHECK_FALSE(pad.held());
+    CHECK(pad.update(0, -95, true));
+}
+
+TEST_CASE("Circle Pad - rapid reversals can hit consecutive notes without a sampled centre")
+{
+    PadHit pad;
+    Beatmap map;
+    Point aim = fromTouch(80, 100);
+    map.notes = {{aim, 1000}, {aim, 1060}, {aim, 1120}};
+    Chart chart;
+    chart.use(map);
+    pad.update(0, 0, true);
+    for (int time : {1000, 1060, 1120}) {
+        int x = time == 1060 ? -110 : 120;
+        bool press = pad.update(x, 10, true);
+        CHECK(chart.update(time, aim, press, pad.held(), true) == Grade::Perfect);
+    }
+    CHECK_FALSE(pad.update(-100, 120, true));
+    CHECK(pad.held());
+}
+
+TEST_CASE("Circle Pad - a menu tilt cannot trigger a hit until released")
+{
+    PadHit pad;
+    pad.update(0, 0, true);
+    CHECK_FALSE(pad.update(100, 0, false));
+    CHECK_FALSE(pad.update(110, 0, true));
+    CHECK_FALSE(pad.held());
+    pad.update(0, 0, true);
+    CHECK(pad.update(110, 0, true));
+    CHECK_FALSE(pad.update(110, 0, false));
+    CHECK_FALSE(pad.held());
+}
+
 TEST_CASE("Controls - mode cycling and touch versus button hits")
 {
     Controls controls;
@@ -43,11 +92,12 @@ TEST_CASE("Controls - settings round trip, legacy files and conflicting bindings
     controls.hitVolume = 0;
     controls.cacheMiB = 32;
     controls.uiVolume = 55;
-    controls.buttons[1] = 8;
+    controls.buttons[1] = Controls::circlePad;
     const char* path = "build/test-controls.cfg";
     REQUIRE(controls.save(path));
     Controls restored;
     REQUIRE(restored.load(path));
+    CHECK(restored.buttons[1] == Controls::circlePad);
     REQUIRE((restored.offset == -85 && restored.noFail && restored.menuMusicPaused));
     CHECK(restored.performance);
     CHECK(restored.backgroundDim == 40);

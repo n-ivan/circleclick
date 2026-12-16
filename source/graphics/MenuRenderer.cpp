@@ -541,10 +541,11 @@ void Renderer::menuScreen(bool top, float eye)
         char line[64];
         C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(6, 9, 33, 190));
         rounded(10, 56, 300, 128, 12, navy);
-        std::snprintf(line, sizeof(line), "Press a button for hit %d", app.binding + 1);
+        std::snprintf(line, sizeof(line), "Bind hit %d", app.binding + 1);
         canvas.text(line, 160, 84, 22, 278, white, true);
-        canvas.text("L / R / D-pad / A / B / X / Y", 160, 119, 17, 280, cyan, true);
-        canvas.text("Choose an unused key or START to cancel", 160, 155, 15, 276, lilac, true);
+        canvas.text("Flick the Circle Pad or press a button", 160, 112, 17, 280, cyan, true);
+        canvas.text("L / R / D-pad / A / B / X / Y", 160, 135, 15, 280, white, true);
+        canvas.text("Choose an unused input or START to cancel", 160, 161, 15, 276, lilac, true);
     }
     if (top && app.controls.performance && stats[0]) {
         rounded(135, 3, 261, 17, 5, dark);

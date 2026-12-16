@@ -6,8 +6,19 @@ namespace practice {
 
 enum class Mode { Tablet, Touch, Hybrid };
 
+class PadHit {
+public:
+    bool update(int x, int y, bool enabled);
+    bool held() const { return state == State::Held; }
+
+private:
+    enum class State { Blocked, Ready, Held };
+    State state = State::Blocked;
+    int lastX = 0, lastY = 0;
+};
+
 struct Controls {
-    static constexpr unsigned keyCount = 10;
+    static constexpr unsigned circlePad = 10, keyCount = circlePad + 1;
     Mode mode = Mode::Tablet;
     int offset = 0;
     bool noFail = false;

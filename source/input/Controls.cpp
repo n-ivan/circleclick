@@ -5,6 +5,35 @@
 
 namespace practice {
 
+bool PadHit::update(int x, int y, bool enabled)
+{
+    constexpr int release = 39, press = 62;
+    int radiusSquared = x * x + y * y;
+    if (radiusSquared <= release * release) {
+        state = State::Ready;
+        return false;
+    }
+    if (!enabled)
+        state = State::Blocked;
+    if (state == State::Blocked)
+        return false;
+
+    // A fast reversal can cross the release zone entirely between samples.
+    // Check the chord's distance from centre, ignoring turns around the rim.
+    if (state == State::Held && lastX * x + lastY * y < 0) {
+        int dx = x - lastX, dy = y - lastY;
+        long long cross = lastX * y - lastY * x;
+        if (cross * cross <= 1LL * release * release * (dx * dx + dy * dy))
+            state = State::Ready;
+    }
+    lastX = x;
+    lastY = y;
+    if (state != State::Ready || radiusSquared < press * press)
+        return false;
+    state = State::Held;
+    return true;
+}
+
 void Controls::cycle(bool forward)
 {
     mode = static_cast<Mode>((static_cast<unsigned>(mode) + (forward ? 1 : 2)) % 3);

@@ -46,7 +46,7 @@ void Application::updateMenuMusic()
         music.update();
 }
 
-void Application::bindKey(u32 down)
+void Application::bindKey(u32 down, bool flick)
 {
     if (down & KEY_START) {
         binding = -1;
@@ -54,7 +54,8 @@ void Application::bindKey(u32 down)
         return;
     }
     for (unsigned index = 0; index < Controls::keyCount; ++index) {
-        if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
+        bool pressed = index == Controls::circlePad ? flick : (down & keys[index].mask) != 0;
+        if (pressed && index != controls.buttons[1 - binding]) {
             controls.buttons[binding] = index;
             binding = -1;
             audio.menu(Sound::Confirm);
@@ -554,6 +555,13 @@ bool Application::input(Renderer& renderer)
     hidScanInput();
     u32 down = hidKeysDown();
     u32 heldKeys = hidKeysHeld();
+    circlePosition pad{};
+    hidCircleRead(&pad);
+    bool padBound = controls.mode != Mode::Touch &&
+                    (controls.buttons[0] == Controls::circlePad || controls.buttons[1] == Controls::circlePad);
+    bool playing = menu.page == Page::Hidden && !loading && !restarting && !seekAt &&
+                   music.clock.running && !music.error() && !chart.finished();
+    bool flick = padHit.update(pad.dx, pad.dy, binding >= 0 || (padBound && playing));
     if (!console.acceptInput(heldKeys != 0)) {
         if (!(heldKeys & KEY_TOUCH))
             waitForLift = false;
@@ -571,7 +579,8 @@ bool Application::input(Renderer& renderer)
         return true;
     }
     if (binding >= 0) {
-        bindKey(down);
+        menuPad.update(pad.dx, pad.dy, false, false);
+        bindKey(down, flick);
         return true;
     }
     if (menu.page == Page::Countdown) {
@@ -584,8 +593,6 @@ bool Application::input(Renderer& renderer)
         }
         return true;
     }
-    circlePosition pad{};
-    hidCircleRead(&pad);
     bool navigating = menu.page != Page::Hidden && !loading;
     bool repeat = menu.page == Page::Library || menu.progression() || (menu.page == Page::Storage && storageView.browsing()) || menu.adjustable();
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN |
@@ -689,9 +696,9 @@ bool Application::input(Renderer& renderer)
             aim = fromTouch(touch.px, touch.py);
         }
         u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
-        bool pressed = controls.hit(touching && (down & KEY_TOUCH), down & hitMask);
-        int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
-        bool held = controls.mode == Mode::Touch ? touching : (heldKeys & hitMask) != 0;
+        int presses = controls.mode == Mode::Touch ? int(touching && (down & KEY_TOUCH)) :
+                      __builtin_popcount(down & hitMask) + int(flick);
+        bool held = controls.hit(touching, (heldKeys & hitMask) != 0 || padHit.held());
         grade = chart.update(adjusted, aim, presses, held, touching);
     }
     if (touching || automatic) {
