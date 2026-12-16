@@ -16,7 +16,7 @@ HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/sto
                 source/core/Storage.cpp source/core/StorageView.cpp source/graphics/ArtworkCache.cpp source/graphics/TextureStore.cpp \
                 source/audio/Playback.cpp source/audio/MenuMusic.cpp source/audio/CustomSamples.cpp source/input/Controls.cpp source/input/Calibration.cpp source/input/MenuPad.cpp \
                 source/graphics/ArtworkQueue.cpp source/graphics/HomeStereo.cpp source/graphics/RecordMesh.cpp source/graphics/FrameStats.cpp source/graphics/HitArt.cpp \
-                $(filter-out tests/images.cpp,$(wildcard tests/*.cpp))
+                $(filter-out tests/images.cpp tests/server.cpp,$(wildcard tests/*.cpp))
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
 APP_OBJECTS += build/3ds/home_shader.o
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
@@ -70,8 +70,12 @@ build/3ds/%.o: %.cpp Makefile
 	mkdir -p $(@D)
 	$(ARM_CXX) $(CXXFLAGS) $(COMPILE_FLAGS) -c $< -o $@
 
-test: build/gameplay-test
+test: build/gameplay-test build/server-test
 	./build/gameplay-test $(TEST_ARGS)
+	./build/server-test $(TEST_ARGS)
+
+build/server-test: build/host/tests/main.o build/host/tests/server.o build/host/source/wireless/Server.o
+	$(CXX) $^ -o $@ -pthread
 
 test-images: build/image-test
 	./build/image-test $(TEST_ARGS) assets/title.png assets/ocean.png $(HOME_LAYERS) $(IMAGE_FILES)
@@ -90,9 +94,9 @@ build/host/%.o: %.cpp Makefile
 	mkdir -p $(@D)
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -pthread -Itests/vendor $(COMPILE_FLAGS) -c $< -o $@
 
--include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d
+-include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d build/host/tests/server.d
 
 clean:
 	rm -rf build/3ds build/host $(ROMFS)
 	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
-	rm -f build/circleclick.elf build/gameplay-test circleclick.3dsx
+	rm -f build/circleclick.elf build/gameplay-test build/server-test circleclick.3dsx

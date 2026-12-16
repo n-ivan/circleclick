@@ -1,0 +1,403 @@
+#include <doctest/doctest.h>
+
+#include "wireless/Library.hpp"
+#include "wireless/Server.hpp"
+
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string_view>
+#include <thread>
+
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+namespace {
+
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+
+constexpr const char* code = "123456";
+constexpr const char* token = "fake-session-token";
+const std::string auth = std::string("Authorization: Bearer ") + token + "\r\n";
+const std::string plain = "Content-Type: text/plain; charset=UTF-8\r\n";
+const std::string binary = "Content-Type: application/octet-stream\r\n";
+const std::string installTarget = "/api/install?name=My%20Song.osz";
+const std::string form = "kind=chart&song=A%26B&chart=Hard+Mix.osu";
+const std::string fileBytes = std::string("PK\0\377", 4) + std::string(40 * 1024, '\x83');
+const std::string library = R"({"songs":[],"archives":[],"usage":{"songs":0,"cache":0,"settings":0,"scores":0,"archives":0,"free":0}})";
+
+struct Socket {
+    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+
+    Socket()
+    {
+        REQUIRE(fd >= 0);
+    }
+
+    Socket(const Socket&) = delete;
+    Socket& operator=(const Socket&) = delete;
+
+    ~Socket() { close(fd); }
+};
+
+struct Sandbox {
+    fs::path path;
+
+    Sandbox()
+    {
+        auto name = (fs::temp_directory_path() / "circleclick-server-XXXXXX").string();
+        REQUIRE(mkdtemp(name.data()) != nullptr);
+        path = name;
+    }
+
+    ~Sandbox()
+    {
+        std::error_code error;
+        fs::remove_all(path, error);
+    }
+};
+
+void writeFile(const fs::path& path, const std::string& bytes)
+{
+    std::ofstream stream(path, std::ios::binary);
+    REQUIRE(stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size())).good());
+}
+
+struct Server {
+    Sandbox sandbox;
+    Socket listener;
+    sockaddr_in address{};
+    std::string host;
+    std::atomic<bool> stop{false};
+    bool result = false;
+    int originalFlags;
+    std::thread thread;
+
+    Server()
+        : originalFlags(fcntl(listener.fd, F_GETFL))
+    {
+        REQUIRE(originalFlags >= 0);
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        REQUIRE(bind(listener.fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+        REQUIRE(listen(listener.fd, 8) == 0);
+        socklen_t size = sizeof(address);
+        REQUIRE(getsockname(listener.fd, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+        host = "127.0.0.1:" + std::to_string(ntohs(address.sin_port));
+        fs::create_directory(sandbox.path / "web");
+        thread = std::thread([this] {
+            result = wireless::serve(listener.fd, host, code, token, sandbox.path.string(),
+                                     (sandbox.path / "web").string() + '/', stop);
+        });
+    }
+
+    ~Server() { finish(); }
+
+    void finish()
+    {
+        stop = true;
+        if (thread.joinable())
+            thread.join();
+    }
+
+    void connectClient(const Socket& client) const
+    {
+        const timeval timeout{6, 0};
+        REQUIRE(setsockopt(client.fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
+        REQUIRE(setsockopt(client.fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0);
+#if defined(SO_NOSIGPIPE) && !defined(MSG_NOSIGNAL)
+        const int enabled = 1;
+        REQUIRE(setsockopt(client.fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled)) == 0);
+#endif
+        REQUIRE(connect(client.fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+    }
+
+    std::string start(std::string_view method, std::string_view target) const
+    {
+        return std::string(method) + ' ' + std::string(target) + " HTTP/1.1\r\nHost: " + host + "\r\n";
+    }
+};
+
+void sendAll(const Socket& client, std::string_view bytes)
+{
+#ifdef MSG_NOSIGNAL
+    constexpr int flags = MSG_NOSIGNAL;
+#else
+    constexpr int flags = 0;
+#endif
+    while (!bytes.empty()) {
+        const auto count = send(client.fd, bytes.data(), bytes.size(), flags);
+        REQUIRE(count > 0);
+        bytes.remove_prefix(static_cast<std::size_t>(count));
+    }
+}
+
+struct Reply {
+    std::string wire;
+    int status;
+    std::string body;
+
+    std::string header(const std::string& name) const
+    {
+        const auto start = wire.find("\r\n" + name + ": ");
+        const auto split = wire.find("\r\n\r\n");
+        if (start == std::string::npos || start >= split)
+            return {};
+        const auto value = start + name.size() + 4;
+        return wire.substr(value, wire.find("\r\n", value) - value);
+    }
+};
+
+Reply readReply(const Socket& client)
+{
+    std::string data;
+    std::array<char, 4096> buffer{};
+    for (;;) {
+        const auto count = recv(client.fd, buffer.data(), buffer.size(), 0);
+        if (count == 0)
+            break;
+        REQUIRE(count > 0);
+        data.append(buffer.data(), static_cast<std::size_t>(count));
+    }
+    REQUIRE(data.substr(0, 9) == "HTTP/1.1 ");
+    const auto split = data.find("\r\n\r\n");
+    REQUIRE(split != std::string::npos);
+    Reply reply{data, std::stoi(data.substr(9, 3)), data.substr(split + 4)};
+    CHECK(reply.header("Connection") == "close");
+    if (reply.status != 304)
+        CHECK(reply.header("Content-Length") == std::to_string(reply.body.size()));
+    return reply;
+}
+
+Reply requestReply(const Server& server, const std::string& request)
+{
+    Socket client;
+    server.connectClient(client);
+    sendAll(client, request);
+    REQUIRE(shutdown(client.fd, SHUT_WR) == 0);
+    return readReply(client);
+}
+
+Reply post(const Server& server, std::string_view target, const std::string& headers,
+           const std::string& body)
+{
+    return requestReply(server, server.start("POST", target) + headers
+        + "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);
+}
+
+void checkError(const Reply& reply, int status)
+{
+    CHECK(reply.status == status);
+    CHECK(reply.header("Content-Type") == "application/json");
+    CHECK(reply.header("Cache-Control") == "no-store");
+    CHECK(reply.body.find("{\"error\":\"") == 0);
+}
+
+} // namespace
+
+namespace wireless {
+
+Response handle(const std::string& root, const std::string& method, const std::string& target,
+                const std::string& body, std::atomic<bool>&)
+{
+    if (method == "GET" && target == "/api/library" && body.empty())
+        return {200, library, {}, "application/json"};
+    if (method == "GET" && target == "/api/art?song=A%26B" && body.empty())
+        return {200, {}, root + "/art.png", "image/png"};
+    if (method == "POST" && target == "/api/delete" && body == form)
+        return {200, R"({"ok":true})", {}, "application/json"};
+    if (method == "POST" && (target == installTarget || target == "/api/install?name=duplicate.osz")) {
+        if (body != root + "/.wireless/upload.osz")
+            return {500, R"({"error":"Unexpected staging path"})", {}, "application/json"};
+        std::ifstream stream(body, std::ios::binary);
+        const std::string archive((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        if (archive != fileBytes)
+            return {500, R"({"error":"Unexpected staged bytes"})", {}, "application/json"};
+        if (target != installTarget)
+            return {409, R"({"error":"Duplicate"})", {}, "application/json"};
+        return {200, R"({"ok":true})", {}, "application/json"};
+    }
+    return {404, R"({"error":"Unknown endpoint"})", {}, "application/json"};
+}
+
+} // namespace wireless
+
+TEST_CASE("Wireless serves only its RomFS allowlist and privately revalidates importer files")
+{
+    Server server;
+    const auto web = server.sandbox.path / "web";
+    for (const auto* name : {"index.html", "app.js", "style.css", "logo.png", "importer.js", "worker.js", "secret"})
+        writeFile(web / name, name);
+    writeFile(web / "importer.wasm", fileBytes);
+    fs::create_directory(web / "nested");
+    writeFile(web / "nested" / "app.js", "nested");
+
+    const auto index = requestReply(server, server.start("GET", "/") + "\r\n");
+    CHECK(index.status == 200);
+    CHECK(index.body == "index.html");
+    CHECK(index.header("Cache-Control") == "no-store");
+    CHECK(index.header("Access-Control-Allow-Origin").empty());
+    for (const auto* name : {"index.html", "app.js", "style.css", "logo.png", "importer.js", "worker.js"}) {
+        const auto reply = requestReply(server, server.start("GET", std::string("/") + name) + "\r\n");
+        CHECK(reply.status == 200);
+        CHECK(reply.body == name);
+        if (std::string_view(name) == "importer.js" || std::string_view(name) == "worker.js") {
+            CHECK(reply.header("Cache-Control") == "private, no-cache");
+            CHECK_FALSE(reply.header("ETag").empty());
+        }
+    }
+    for (const auto* path : {"/secret", "/nested/app.js", "/../app.js", "/%61pp.js", "/app.js/"})
+        checkError(requestReply(server, server.start("GET", path) + "\r\n"), 404);
+
+    const auto start = server.start("GET", "/importer.wasm?v=19");
+    const auto initial = requestReply(server, start + "If-None-Match: *\r\n\r\n");
+    CHECK(initial.status == 304);
+    REQUIRE_FALSE(initial.header("ETag").empty());
+    const auto asset = requestReply(server, start + "If-None-Match: \"stale\"\r\n\r\n");
+    CHECK(asset.status == 200);
+    CHECK(asset.body == fileBytes);
+    CHECK(asset.header("Content-Type") == "application/wasm");
+    CHECK(asset.header("Cache-Control") == "private, no-cache");
+    CHECK(asset.header("ETag") == initial.header("ETag"));
+    const auto cached = requestReply(server, start + "If-None-Match: \"stale\", " + asset.header("ETag") + "\r\n\r\n");
+    CHECK(cached.status == 304);
+    CHECK(cached.body.empty());
+    CHECK(cached.header("Content-Length").empty());
+    CHECK(cached.header("ETag") == asset.header("ETag"));
+}
+
+TEST_CASE("Wireless pairs with a raw code and limits guesses across connections")
+{
+    Server server;
+    checkError(post(server, "/api/pair", plain, "1234"), 400);
+    const auto origin = "Origin: http://" + server.host + "\r\n";
+    const auto paired = post(server, "/api/pair", plain + origin, code);
+    CHECK(paired.status == 200);
+    CHECK(paired.body == std::string("{\"token\":\"") + token + "\"}");
+    CHECK(paired.header("Cache-Control") == "no-store");
+    CHECK(paired.header("Access-Control-Allow-Origin").empty());
+
+    for (int i = 0; i < 4; ++i)
+        checkError(post(server, "/api/pair", plain, "654321"), 401);
+    const auto limited = post(server, "/api/pair", plain, code);
+    checkError(limited, 429);
+    CHECK(limited.header("Retry-After") == "30");
+}
+
+TEST_CASE("Wireless authenticates APIs and dispatches the raw target and text body")
+{
+    Server server;
+    writeFile(server.sandbox.path / "art.png", fileBytes);
+    const auto get = server.start("GET", "/api/library");
+    checkError(requestReply(server, get + "\r\n"), 401);
+    checkError(requestReply(server, get + "Authorization: Bearer wrong\r\n\r\n"), 401);
+    const auto reply = requestReply(server, get + auth + "\r\n");
+    CHECK(reply.status == 200);
+    CHECK(reply.body == library);
+    const auto art = requestReply(server, server.start("GET", "/api/art?song=A%26B") + auth + "\r\n");
+    CHECK(art.status == 200);
+    CHECK(art.header("Content-Type") == "image/png");
+    CHECK(art.body == fileBytes);
+    const auto deleted = post(server, "/api/delete", auth + plain, form);
+    CHECK(deleted.status == 200);
+    CHECK(deleted.body == R"({"ok":true})");
+    checkError(post(server, "/api/delete", auth + binary, form), 415);
+    checkError(requestReply(server, server.start("OPTIONS", "/api/library") + auth + "\r\n"), 405);
+}
+
+TEST_CASE("Wireless rejects foreign origins and ambiguous request framing")
+{
+    Server server;
+    const auto get = server.start("GET", "/api/library");
+    const auto request = server.start("POST", "/api/delete") + auth + plain;
+    checkError(requestReply(server, "GET / HTTP/1.1\r\n\r\n"), 400);
+    checkError(requestReply(server, "GET / HTTP/1.1\r\nHost: wrong.example\r\n\r\n"), 400);
+    checkError(requestReply(server, "GET / HTTP/1.0\r\nHost: " + server.host + "\r\n\r\n"), 400);
+    checkError(requestReply(server, server.start("GET", "http://" + server.host + "/") + "\r\n"), 400);
+    checkError(requestReply(server, get + "Host: " + server.host + "\r\n\r\n"), 400);
+    checkError(requestReply(server, get + auth + "Origin: null\r\n\r\n"), 403);
+    checkError(requestReply(server, get + auth + "Origin: https://" + server.host + "\r\n\r\n"), 403);
+    checkError(requestReply(server, get + auth + "Origin: http://" + server.host + ".evil\r\n\r\n"), 403);
+    checkError(requestReply(server, get + auth + auth + "\r\n"), 400);
+    checkError(requestReply(server, get + auth + " Content-Length: 0\r\n\r\n"), 400);
+    checkError(requestReply(server, get + auth + "Content-Length : 0\r\n\r\n"), 400);
+    checkError(requestReply(server, get + auth + "Content-Length: 1\r\n\r\nx"), 400);
+    checkError(requestReply(server, request + "\r\n"), 411);
+    checkError(requestReply(server, request + "Content-Length: 0\r\nContent-Length: 0\r\n\r\n"), 400);
+    checkError(requestReply(server, request + "Content-Length: 0, 0\r\n\r\n"), 400);
+    checkError(requestReply(server, request + "Content-Length: 18446744073709551616\r\n\r\n"), 400);
+    checkError(requestReply(server, request + "Content-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n"), 400);
+    checkError(requestReply(server, request + "Content-Length: 0\r\nExpect: 100-continue\r\n\r\n"), 417);
+    checkError(requestReply(server, request + "Content-Length: 8193\r\n\r\n"), 413);
+    checkError(requestReply(server, get + "X-Test: " + std::string(8200, 'a') + "\r\n\r\n"), 431);
+    checkError(requestReply(server, server.start("GET", "/" + std::string(4096, 'a')) + "\r\n"), 414);
+}
+
+TEST_CASE("Wireless streams binary uploads, preserves library errors, and cleans staging")
+{
+    Server server;
+    const auto staging = server.sandbox.path / ".wireless";
+    const auto staged = staging / "upload.osz";
+    const auto request = server.start("POST", installTarget);
+    {
+        Socket unauthorized;
+        server.connectClient(unauthorized);
+        sendAll(unauthorized, request + binary + "Content-Length: 100\r\n\r\n");
+        checkError(readReply(unauthorized), 401);
+    }
+    checkError(requestReply(server, request + auth + binary + "Content-Length: 1073741825\r\n\r\n"), 413);
+    checkError(post(server, installTarget, auth + plain, "PK"), 415);
+    CHECK_FALSE(fs::exists(staging));
+
+    fs::create_directory(staging);
+    writeFile(staged, "stale");
+    const auto truncated = requestReply(server, request + auth + binary + "Content-Length: 100\r\n\r\nPK");
+    checkError(truncated, 400);
+    CHECK_FALSE(fs::exists(staged));
+
+    Socket client;
+    server.connectClient(client);
+    const auto header = request + auth + binary + "Content-Length: " + std::to_string(fileBytes.size());
+    sendAll(client, header + "\r\n\r");
+    std::this_thread::sleep_for(10ms);
+    sendAll(client, "\n" + fileBytes);
+    const auto installed = readReply(client);
+    CHECK(installed.status == 200);
+    CHECK(installed.body == R"({"ok":true})");
+    CHECK_FALSE(fs::exists(staged));
+
+    checkError(post(server, "/api/install?name=duplicate.osz", auth + binary, fileBytes), 409);
+    CHECK_FALSE(fs::exists(staged));
+}
+
+TEST_CASE("Wireless times out incomplete headers and stops an in-progress upload")
+{
+    Server server;
+    {
+        Socket slow;
+        server.connectClient(slow);
+        sendAll(slow, "GET / HTTP/1.1\r\n");
+        checkError(readReply(slow), 408);
+    }
+
+    Socket upload;
+    server.connectClient(upload);
+    sendAll(upload, server.start("POST", installTarget) + auth + binary + "Content-Length: 100\r\n\r\nPK");
+    const auto staged = server.sandbox.path / ".wireless" / "upload.osz";
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (!fs::exists(staged) && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+    REQUIRE(fs::exists(staged));
+    const auto beforeStop = std::chrono::steady_clock::now();
+    server.finish();
+    CHECK(std::chrono::steady_clock::now() - beforeStop < 1s);
+    CHECK(server.result);
+    CHECK(fcntl(server.listener.fd, F_GETFL) == server.originalFlags);
+    CHECK_FALSE(fs::exists(staged));
+}
