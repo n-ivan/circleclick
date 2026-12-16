@@ -2,6 +2,7 @@
 
 #include "audio/Audio.hpp"
 #include "core/Menu.hpp"
+#include "core/Profile.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "input/Controls.hpp"
@@ -19,6 +20,11 @@ struct Application {
     std::vector<Beatmap> songs;
     Beatmap selected;
     Menu menu;
+    Profile profile;
+    Result previousBest;
+    bool newRecord = false;
+    bool profileInvalid = false;
+    bool profileSaveFailed = false;
     bool waitForLift = false;
     MenuMusic menuMusic;
     bool loadFailed = false;
@@ -38,6 +44,8 @@ private:
     bool choose(u32 down);
     void updateMenuMusic();
     void saveControls();
+    void saveProfile();
+    void finishPlay();
     void restart();
     bool input();
 };

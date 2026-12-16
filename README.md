@@ -87,6 +87,18 @@ Positive values delay the chart relative to the audio. A restarts the
 song, and B returns home. Check for sdmc:/3ds/dspfirm.cdc on the console
 if the audio system is unavailable.
 
+## Local profile
+
+Stats counts clears and failures that reach Results, including their
+active playtime and accuracy weighted by judged objects. Quitting or
+retrying partway through does not count. Only clears set personal bests.
+Higher scores win, with accuracy breaking ties. No Fail clears qualify
+and are marked. Records follow each chart's SD path.
+
+CircleClick alternates between checksummed `profile.a` and `profile.b`
+in `sdmc:/3ds/circleclick/`. Back up both together. If neither existing
+copy is readable, progress stays in memory to protect the originals.
+
 ## Build
 
 See [Dependencies](docs/dependencies.md) for the toolchain, library roles,

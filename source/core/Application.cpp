@@ -8,6 +8,7 @@ namespace practice {
 
 namespace {
 constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
+constexpr char profilePath[] = "sdmc:/3ds/circleclick/profile";
 }
 
 void Application::browse(Page page)
@@ -105,6 +106,22 @@ void Application::saveControls()
     saveFailed = !controls.save(configPath);
 }
 
+void Application::saveProfile()
+{
+    mkdir("sdmc:/3ds", 0777);
+    mkdir("sdmc:/3ds/circleclick", 0777);
+    profileSaveFailed = profileInvalid || !profile.save(profilePath);
+}
+
+void Application::finishPlay()
+{
+    music.stop();
+    previousBest = profile.record(selected.path).best;
+    newRecord = profile.finish(selected.path, chart, music.clock.elapsed);
+    saveProfile();
+    waitForLift = hidKeysHeld() & KEY_TOUCH;
+}
+
 void Application::restart()
 {
     cursor = {256, 192};
@@ -173,8 +190,10 @@ bool Application::input()
     if (down & KEY_SELECT)
         debug = !debug;
     music.update();
-    if (music.finished)
+    if (music.finished && !music.error()) {
         chart.update(chart.end, cursor, 0);
+        finishPlay();
+    }
     if (music.error() || music.finished || !music.clock.running)
         return true;
 
@@ -199,7 +218,7 @@ bool Application::input()
     if (chart.checkpoint || (grade != Grade::None && grade != Grade::Miss))
         audio.hit();
     if (chart.finished())
-        music.stop();
+        finishPlay();
     if (flash)
         --flash;
     if (grade != Grade::None) {
@@ -212,6 +231,7 @@ bool Application::input()
 void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     controls.load(configPath);
+    profileInvalid = !profile.load(profilePath);
     songs = scanSongs("sdmc:/3ds/circleclick/Songs");
     menu.group(songs);
     Renderer renderer(*this);

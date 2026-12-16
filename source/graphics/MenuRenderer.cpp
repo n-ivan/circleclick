@@ -230,7 +230,7 @@ void Renderer::menuScreen(bool top, float eye)
         else
             canvas.scene(0);
         C2D_DrawRectSolid(0, 211, 0, 400, 29, navy);
-        const char* title = menu.page == Page::Stats ? "Library stats" :
+        const char* title = menu.page == Page::Stats ? "Lifetime stats" :
                             menu.page == Page::Settings ? "Settings" : "CircleClick";
         char line[256];
         if (menu.page == Page::Home && !menu.groups.empty()) {
@@ -268,12 +268,21 @@ void Renderer::menuScreen(bool top, float eye)
                 canvas.text("Settings not saved", 160, 231, 14, 256, cyan, true);
         } else {
             char counts[96];
+            const auto& totals = app.profile.totals;
+            auto minutes = static_cast<unsigned long long>(totals.milliseconds / 60000);
+            std::snprintf(counts, sizeof(counts), "%u plays   /   %u clears", totals.plays, totals.clears);
+            canvas.text(counts, 160, 24, 26, 295, cyan, true);
+            std::snprintf(counts, sizeof(counts), "%.2f%% accuracy    /    %dx best", totals.accuracy(), totals.combo);
+            canvas.text(counts, 160, 61, 21, 295, white, true);
+            std::snprintf(counts, sizeof(counts), "%lluh %02llum %02us played", minutes / 60, minutes % 60,
+                          unsigned(totals.milliseconds / 1000 % 60));
+            canvas.text(counts, 160, 91, 19, 295, white, true);
             std::snprintf(counts, sizeof(counts), "%u songs   /   %u charts", unsigned(menu.groups.size()), unsigned(app.songs.size()));
-            canvas.text(counts, 160, 42, 27, 295, cyan, true);
-            std::snprintf(counts, sizeof(counts), "%d circles     /     %d sliders", menu.circles, menu.sliders);
-            canvas.text(counts, 160, 93, 21, 294, white, true);
-            std::snprintf(counts, sizeof(counts), "%d spinners", menu.spinners);
-            canvas.text(counts, 160, 129, 21, 294, white, true);
+            canvas.text(counts, 160, 127, 18, 295, lilac, true);
+            std::snprintf(counts, sizeof(counts), "%d circles   /   %d sliders   /   %d spinners", menu.circles, menu.sliders, menu.spinners);
+            canvas.text(counts, 160, 151, 16, 300, lilac, true);
+            if (app.profileInvalid || app.profileSaveFailed)
+                canvas.text("Profile unavailable - session only", 160, 174, 14, 294, pink, true);
             button(35, 185, 250, 40, pink);
             canvas.text("<  Back", 160, 203, 22, 200, white, true);
         }
