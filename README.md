@@ -79,8 +79,11 @@ positive is late). This is separate from the saved audio offset.
 Use Up/Down or swipe vertically to browse songs. Use Left/Right or tap
 a difficulty tab, then A or Play to start. B returns home. Tap the
 touchscreen while paused to reopen the browser.
-After a song, A retries and B returns to the browser. Restart the app to
-rescan the SD card.
+Results shows your grade, score, combo, accuracy and judgment totals.
+The timing graph groups circle hits and slider heads in 20 ms bins.
+Cyan is early, white is centered and pink is late. The mean uses the
+actual signed offsets. Tap Retry or press A to replay. Tap Songs or
+press B to return to the browser. Restart the app to rescan the SD card.
 
 While paused, L/R adjust the saved timing offset in 5 ms steps (±250 ms).
 Positive values delay the chart relative to the audio. A restarts the

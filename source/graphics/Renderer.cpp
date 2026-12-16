@@ -272,19 +272,7 @@ void Renderer::topScreen()
         return;
     }
     if (app.chart.finished()) {
-        char line[96];
-        label(200, 15, app.chart.failed ? "FAILED" : "RESULTS", app.chart.failed ? coral : mint, .8f);
-        std::snprintf(line, sizeof(line), "%d points   /   %.2f%%", app.chart.score(), app.chart.accuracy());
-        label(200, 65, line, white, .65f);
-        std::snprintf(line, sizeof(line), "300: %d    100: %d    50: %d", app.chart.perfect, app.chart.good, app.chart.partial);
-        label(200, 110, line, white);
-        std::snprintf(line, sizeof(line), "Miss: %d    Best combo: %dx", app.chart.misses(), app.chart.best);
-        label(200, 142, line, white);
-        if (app.chart.bonus) {
-            std::snprintf(line, sizeof(line), "Spinner bonus: +%d", app.chart.bonus);
-            label(200, 167, line, mint, .4f);
-        }
-        label(200, 194, "A   Retry      B   Songs", mint);
+        results(true);
         return;
     }
     if (!app.paused && app.controls.mode != Mode::Tablet) {
@@ -324,7 +312,11 @@ void Renderer::topScreen()
 
 void Renderer::tablet()
 {
-    if (app.chart.finished() || app.music.error()) {
+    if (app.chart.finished() && !app.music.error()) {
+        results(false);
+        return;
+    }
+    if (app.music.error()) {
         label(160, 104, "A   Retry      B   Songs", mint, .6f);
         return;
     }

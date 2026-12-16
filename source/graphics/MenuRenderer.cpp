@@ -218,6 +218,77 @@ void songList(const Canvas& canvas, const Application& app)
 
 }
 
+void Renderer::results(bool top)
+{
+    Canvas canvas{buffer, menuFont, art, backgrounds};
+    const auto& chart = app.chart;
+    const auto result = Result::from(chart);
+    char line[128];
+    if (top) {
+        auto image = backgrounds.get(app.selected.background);
+        if (image.tex)
+            C2D_DrawImageAt(image, 0, 0, 0);
+        else
+            canvas.scene(1);
+        C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(6, 9, 33, 168));
+        canvas.text(app.selected.title.c_str(), 16, 25, 31, 260);
+        canvas.text(app.selected.version.c_str(), 17, 53, 18, 238, lilac);
+        C2D_DrawCircleSolid(333, 72, 0, 52, chart.failed ? pink : cyan);
+        C2D_DrawCircleSolid(333, 72, 0, 49, navy);
+        canvas.text(rankName(result.rank), 333, 69, 77, 85, chart.failed ? pink : white, true);
+        std::snprintf(line, sizeof(line), "%08d", result.score);
+        canvas.text(line, 14, 93, 55, 245);
+        std::snprintf(line, sizeof(line), "%.2f%%    /    %dx combo", result.accuracy / 100., result.combo);
+        canvas.text(line, 16, 137, 23, 260, cyan);
+        if (chart.noFail || chart.failed)
+            canvas.text(chart.failed ? "FAILED" : "NO FAIL", 334, 138, 17, 100, white, true);
+        const char* names[] = {"300", "100", "50", "MISS"};
+        int values[] = {chart.perfect, chart.good, chart.partial, chart.misses()};
+        for (int index = 0; index < 4; ++index) {
+            float center = 56 + index * 96;
+            rounded(center - 45, 162, 90, 68, 9, navy);
+            canvas.text(names[index], center, 179, 16, 80, index == 3 ? pink : lilac, true);
+            std::snprintf(line, sizeof(line), "%d", values[index]);
+            canvas.text(line, center, 207, 29, 78, white, true);
+        }
+        return;
+    }
+    C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
+    const auto& best = app.previousBest;
+    if (app.profileSaveFailed)
+        canvas.text("Score not saved to SD", 160, 18, 21, 294, pink, true);
+    else
+        canvas.text(app.newRecord ? "NEW PERSONAL BEST" : chart.failed ? "TRY AGAIN" : "RESULTS",
+                    160, 18, 21, 295, app.newRecord ? cyan : white, true);
+    if (best.rank != Rank::Failed)
+        std::snprintf(line, sizeof(line), "Previous best  %d   /   %+d pts", best.score, result.score - best.score);
+    else
+        std::snprintf(line, sizeof(line), "%s", chart.failed ? "No clear yet" : "First clear");
+    canvas.text(line, 160, 43, 17, 292, lilac, true);
+    rounded(10, 61, 300, 114, 10, dark);
+    if (chart.timedHits) {
+        std::snprintf(line, sizeof(line), "Mean  %+.1f ms", double(chart.offsetSum) / chart.timedHits);
+        canvas.text(line, 160, 77, 17, 176, white, true);
+        int peak = *std::max_element(chart.timing.begin(), chart.timing.end());
+        for (int index = 0; index < int(chart.timing.size()); ++index) {
+            float height = 51.f * chart.timing[index] / peak;
+            float column = 25 + index * 13;
+            C2D_DrawRectSolid(column, 144, 0, 10, 1, slate);
+            if (height > 0)
+                C2D_DrawRectSolid(column, 144 - height, 0, 10, height, index == 10 ? white : index < 10 ? cyan : pink);
+        }
+        canvas.text("Early", 23, 159, 15, 68, cyan);
+        canvas.text("0 ms", 160, 159, 15, 80, white, true);
+        canvas.text("Late", 267, 159, 15, 40, pink);
+    } else {
+        canvas.text("No timed hits", 160, 113, 20, 270, lilac, true);
+    }
+    button(10, 187, 145, 45, slate);
+    button(165, 187, 145, 45, pink);
+    canvas.text("B   Songs", 82, 207, 22, 124, white, true);
+    canvas.text("A   Retry", 237, 207, 22, 124, white, true);
+}
+
 void Renderer::menuScreen(bool top, float eye)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};

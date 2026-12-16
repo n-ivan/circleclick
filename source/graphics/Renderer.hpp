@@ -40,6 +40,7 @@ private:
     C3D_RenderTarget* rightEye = nullptr;
     Backgrounds backgrounds;
     void menuScreen(bool top, float eye = 0);
+    void results(bool top);
     void topScreen();
     void tablet();
 };

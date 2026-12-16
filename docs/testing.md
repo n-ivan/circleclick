@@ -33,6 +33,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `menu_music.cpp` | Playback requests, 1,000 Home/Play round trips, slow shutdown, pause and looping |
 | `playback.cpp` | Preview timing, fades, underruns, offsets and track end |
 | `profile.cpp` | Grades, records, lifetime totals, save integrity and recovery |
+| `timing.cpp` | Results histogram, mean timing inputs and excluded judgments |
 | `local_charts.cpp` | Optional song selection and simulated perfect plays |
 | `images.cpp` | Texture addressing, invalid input and image decoding |
 

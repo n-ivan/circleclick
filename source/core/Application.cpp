@@ -143,11 +143,17 @@ bool Application::input()
     if (menu.page != Page::Hidden)
         return choose(down);
     if (music.error() || chart.finished()) {
-        if (down & KEY_B) {
+        if (!(hidKeysHeld() & KEY_TOUCH))
+            waitForLift = false;
+        touchPosition touch{};
+        if (!waitForLift && (down & KEY_TOUCH) && !music.error())
+            hidTouchRead(&touch);
+        bool buttons = touch.py >= 187 && touch.py < 232;
+        if ((down & KEY_B) || (buttons && touch.px >= 10 && touch.px < 155)) {
             browse();
             return true;
         }
-        if (down & KEY_A)
+        if ((down & KEY_A) || (buttons && touch.px >= 165 && touch.px < 310))
             restart();
         return true;
     }

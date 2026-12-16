@@ -20,11 +20,19 @@ const Slider* Chart::slider(int index) const
     return &song->paths[song->notes[index].slider];
 }
 
+void Chart::timedHit(int offset)
+{
+    lastOffset = offset;
+    offsetSum += offset;
+    ++timedHits;
+    ++timing[std::clamp((offset + 210) / 20, 0, 20)];
+}
+
 void Chart::record(Grade grade)
 {
     int offset = time - noteTime(next);
     if (grade != Grade::Miss && !slider(next) && spinning != next)
-        lastOffset = offset;
+        timedHit(offset);
     float change = grade == Grade::Perfect ? 5.f : grade == Grade::Good ? 2.f :
                    grade == Grade::LateOrEarly ? -2.f : -10.f - song->drain;
     health = std::clamp(health + change, 0.f, 100.f);
@@ -138,7 +146,7 @@ Grade Chart::update(int now, Point cursor, int presses, bool held, bool touching
                 tracking.index = next;
                 if (hit) {
                     --presses;
-                    lastOffset = delta;
+                    timedHit(delta);
                 }
                 collect(hit);
             }

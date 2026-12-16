@@ -3,6 +3,7 @@
 #include "beatmap/Beatmap.hpp"
 #include "gameplay/Difficulty.hpp"
 #include "gameplay/Spinner.hpp"
+#include <array>
 
 namespace practice {
 
@@ -30,6 +31,9 @@ struct Chart {
     int best = 0;
     Judgment recent[4]{};
     int lastOffset = 0;
+    std::array<int, 21> timing{};
+    int timedHits = 0;
+    int offsetSum = 0;
     struct Tracking {
         int index = -1;
         int collected = 0;
@@ -58,6 +62,7 @@ struct Chart {
     Grade update(int now, Point cursor, int presses, bool held = false, bool touching = false);
 
 private:
+    void timedHit(int offset);
     void record(Grade grade);
     Grade spin(Point cursor, bool engaged);
     void collect(bool success);
