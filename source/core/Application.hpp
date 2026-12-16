@@ -4,6 +4,7 @@
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
 #include "core/StorageView.hpp"
+#include "core/WirelessMode.hpp"
 #include "core/ImportMenu.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
@@ -28,6 +29,7 @@ struct Application {
     Profile profile;
     Storage storage{"sdmc:/3ds/circleclick"};
     StorageView storageView;
+    WirelessMode wireless;
     ImportMenu imports;
     StorageUsage storageUsage;
     const char* storageMessage = nullptr;
@@ -67,6 +69,7 @@ private:
     void browse(Page page = Page::Library);
     bool choose(u32 down, Renderer& renderer);
     void serviceStorage(Renderer& renderer);
+    void finishWireless(Renderer& renderer, WirelessMode::Completion completion);
     void refreshStorage();
     bool pauseShortcut(u32 down);
     void updateMenuMusic();

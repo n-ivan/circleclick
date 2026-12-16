@@ -65,6 +65,32 @@ void Renderer::storageScreen(bool top)
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const auto& view = app.storageView;
     const auto& storage = app.storage;
+    if (view.screen == StorageView::Screen::Wireless) {
+        const auto& wireless = app.wireless;
+        bool starting = app.storageBusy();
+        bool stopping = wireless.stopping();
+        C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, navy);
+        if (top) {
+            canvas.text("Wireless transfer", 22, 28, 29, 350, white);
+            if (!starting && !stopping) {
+                canvas.text("Open this address in a browser on the same Wi-Fi.", 22, 70, 16, 356, white);
+                char address[40];
+                std::snprintf(address, sizeof(address), "http://%s", wireless.address().c_str());
+                canvas.text(address, 22, 101, 25, 356, cyan);
+                canvas.text("Pairing code", 22, 155, 18, 356, white);
+                canvas.text(wireless.pairingCode().c_str(), 22, 187, 33, 356, cyan);
+            }
+        } else {
+            if (starting || stopping) {
+                canvas.text(starting ? "Starting wireless transfer..." : "Stopping wireless transfer...",
+                            160, 110, 20, 296, cyan, true);
+            } else {
+                canvas.text("Keep this screen open while transferring.", 160, 100, 17, 296, white, true);
+                rowButton(canvas, 10, StorageView::footer, 100, 29, "B   Stop", false);
+            }
+        }
+        return;
+    }
     const auto* folder = view.screen == StorageView::Screen::Charts ? storage.find(view.folder) : nullptr;
     int count = view.count(storage);
     const auto* chart = folder && count ? &folder->charts[view.focus] : nullptr;
@@ -156,7 +182,8 @@ void Renderer::storageScreen(bool top)
         int y = StorageView::top + (index - view.first) * StorageView::step;
         rounded(10, y, 300, StorageView::step - 3, 6, index == view.focus ? pink : slate);
         if (screen == StorageView::Screen::Overview) {
-            const char* labels[] = {"Artwork cache", "Manage beatmaps", "Import songs", "Reset settings", "Reset scores"};
+            const char* labels[] = {"Artwork cache", "Manage beatmaps", "Import songs",
+                                    "Wireless transfer", "Reset settings", "Reset scores"};
             canvas.text(labels[index], 20, y + 12, 18, 280, white);
         } else if (screen == StorageView::Screen::Cache) {
             const char* labels[] = {"Cache limit", "Clean unused cache", "Clear artwork cache"};

@@ -262,3 +262,39 @@ TEST_CASE("Storage - Home-only settings, import action and explicit destructive 
     CHECK(menu.press(Button::Back) == Action::None);
     CHECK(menu.page == Page::Home);
 }
+
+TEST_CASE("Storage - wireless transfer opens from the overview and stays modal until stopped")
+{
+    Storage storage("unused");
+    StorageView view;
+    auto tap = [&](int column, int row) {
+        REQUIRE(view.touch(storage, true, column, row) == Action::None);
+        return view.touch(storage, false, 0, 0);
+    };
+    int wirelessRow = StorageView::top + 3 * StorageView::step + 5;
+    CHECK(view.count(storage) == StorageView::rows);
+    CHECK(view.press(storage, Button::Down) == Action::None);
+    CHECK(view.press(storage, Button::Down) == Action::None);
+    CHECK(view.press(storage, Button::Down) == Action::None);
+    REQUIRE(view.press(storage, Button::Confirm) == Action::StartWireless);
+    CHECK(view.screen == StorageView::Screen::Wireless);
+    CHECK(view.confirmation == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(view.press(storage, Button::Down) == Action::None);
+    CHECK(tap(80, StorageView::top + 5) == Action::None);
+    CHECK(tap(240, StorageView::footer + 5) == Action::None);
+    CHECK(view.press(storage, Button::Back) == Action::StopWireless);
+    CHECK(view.screen == StorageView::Screen::Wireless);
+
+    view.closeWireless();
+    CHECK(view.screen == StorageView::Screen::Overview);
+    CHECK(view.focus == 3);
+    REQUIRE(tap(80, wirelessRow) == Action::StartWireless);
+    CHECK(view.touch(storage, true, 80, StorageView::footer + 5) == Action::None);
+    CHECK(view.touch(storage, true, 140, StorageView::footer + 5) == Action::None);
+    CHECK(view.touch(storage, false, 0, 0) == Action::None);
+    CHECK(tap(80, StorageView::footer + 5) == Action::StopWireless);
+    CHECK(view.screen == StorageView::Screen::Wireless);
+    view.closeWireless();
+    CHECK(view.press(storage, Button::Back) == Action::CloseStorage);
+}

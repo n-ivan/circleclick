@@ -10,6 +10,8 @@ int StorageView::count(const Storage& storage) const
         return std::size(cache);
     if (screen == Screen::Folders)
         return storage.folders.size();
+    if (screen == Screen::Wireless)
+        return 0;
     const auto* selected = storage.find(folder);
     return selected ? selected->charts.size() : 0;
 }
@@ -44,6 +46,8 @@ Action StorageView::confirm(Action action)
 
 Action StorageView::press(const Storage& storage, Button button)
 {
+    if (screen == Screen::Wireless)
+        return button == Button::Back ? Action::StopWireless : Action::None;
     if (confirmation != Action::None) {
         if (button == Button::Back) {
             confirmation = Action::None;
@@ -95,6 +99,10 @@ Action StorageView::press(const Storage& storage, Button button)
         }
         if (button != Button::Confirm || action == Action::None)
             return Action::None;
+        if (action == Action::StartWireless) {
+            screen = Screen::Wireless;
+            return action;
+        }
         if (action == Action::ManageBeatmaps || action == Action::Import)
             return action;
         return confirm(action);

@@ -134,6 +134,7 @@ bool Application::choose(u32 down, Renderer& renderer)
             refreshLibrary();
             if (!renderer.manageCache(controls.cacheMiB, false))
                 storageMessage = "Library updated. Cache cleanup failed";
+            refreshStorage();
         }
         waitForLift = touching;
         return true;
@@ -192,6 +193,10 @@ bool Application::choose(u32 down, Renderer& renderer)
         imports.open();
         waitForLift = touching;
         break;
+    case Action::StopWireless:
+        wireless.requestStop();
+        break;
+    case Action::StartWireless:
     case Action::StorageBudget:
     case Action::ManageBeatmaps:
     case Action::CleanCache:
@@ -338,12 +343,25 @@ void Application::refreshLibrary()
     menu.group(songs);
     menu.refresh(songs, profile);
     loadFailed = false;
-    if (menu.page == Page::Storage)
-        refreshStorage();
+}
+
+void Application::finishWireless(Renderer& renderer, WirelessMode::Completion completion)
+{
+    if (completion == WirelessMode::Completion::Pending)
+        return;
+    storageView.closeWireless();
+    storage.folders.clear();
+    refreshLibrary();
+    bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
+    refreshStorage();
+    storageMessage = completion == WirelessMode::Completion::Failed ?
+        (cacheOk ? "Wireless transfer ended early" : "Wireless error. Cache cleanup failed.") :
+        (cacheOk ? "Wireless transfer stopped" : "Wireless stopped. Cache cleanup failed.");
 }
 
 void Application::serviceStorage(Renderer& renderer)
 {
+    finishWireless(renderer, wireless.poll());
     if (!storageBusy() || !music.tryStop())
         return;
     const auto action = storagePending;
@@ -351,6 +369,13 @@ void Application::serviceStorage(Renderer& renderer)
     switch (action) {
     case Action::OpenStorage:
         refreshStorage();
+        break;
+    case Action::StartWireless:
+        createAppDirectory();
+        if (auto error = wireless.start()) {
+            storageView.closeWireless();
+            storageMessage = error;
+        }
         break;
     case Action::ManageBeatmaps:
         storageScanFailed = !storage.scan();
@@ -411,7 +436,7 @@ void Application::serviceStorage(Renderer& renderer)
         }
         refreshLibrary();
         bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
-        storageUsage = storage.usage();
+        refreshStorage();
         storageMessage = !removed ? "Delete incomplete. Library refreshed." :
                          !cacheOk ? "Deleted. Cache cleanup failed." : "Deleted. Records kept.";
         break;
@@ -625,6 +650,11 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     Renderer renderer(*this);
     if (!renderer.ready())
         return;
+    aptHookCookie wirelessHook{};
+    aptHook(&wirelessHook, [](APT_HookType hook, void* context) {
+        if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP || hook == APTHOOK_ONEXIT)
+            static_cast<WirelessMode*>(context)->requestStop();
+    }, &wireless);
     while (aptMainLoop()) {
         serviceStorage(renderer);
         if (!storageBusy() && !input(renderer))
@@ -640,6 +670,8 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         renderer.draw(top, bottom);
         C3D_FrameEnd(0);
     }
+    aptUnhook(&wirelessHook);
+    finishWireless(renderer, wireless.close());
 }
 
 }

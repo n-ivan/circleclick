@@ -11,7 +11,7 @@ class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
                     NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
-                    ResetSettings, ResetScores, DeleteChart, DeleteFolder };
+                    StartWireless, StopWireless, ResetSettings, ResetScores, DeleteChart, DeleteFolder };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 

@@ -6,11 +6,11 @@
 namespace practice {
 
 struct StorageView {
-    enum class Screen { Overview, Cache, Folders, Charts };
+    enum class Screen { Overview, Cache, Folders, Charts, Wireless };
     static constexpr int top = 24, step = 28, rows = 6, bottom = top + step * rows;
     static constexpr int footer = 197;
     static constexpr Action overview[] = {Action::None, Action::ManageBeatmaps, Action::Import,
-                                          Action::ResetSettings, Action::ResetScores};
+                                          Action::StartWireless, Action::ResetSettings, Action::ResetScores};
     static constexpr Action cache[] = {Action::StorageBudget, Action::CleanCache, Action::ClearCache};
     Screen screen = Screen::Overview;
     std::string folder;
@@ -21,6 +21,7 @@ struct StorageView {
     bool confirmYes = false;
 
     void showFolders(const Storage& storage);
+    void closeWireless() { screen = Screen::Overview; cancelTouch(); }
     void refresh(const Storage& storage);
     Action press(const Storage& storage, Button button);
     Action touch(const Storage& storage, bool contact, int column, int row);
