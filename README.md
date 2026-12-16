@@ -106,6 +106,14 @@ value delays notes. Music stays paused during calibration.
 
 Settings save to `sdmc:/3ds/circleclick/controls.cfg`. Missing volume fields default to 100%.
 
+## Wireless beatmap management
+
+Open **Settings → Storage → Wireless transfer** and visit the displayed
+HTTP address from a browser on the same trusted Wi-Fi network. Enter the
+six-digit code to browse songs, send `.osz` files or manage storage.
+Press **B** to stop and refresh the library. The connection is unencrypted.
+See the [wireless guide](docs/wireless.md) for limits and troubleshooting.
+
 ## SD beatmaps
 
 Copy one or more `.osz` files to `/3ds/circleclick/Import/`. From Home,
@@ -227,6 +235,7 @@ host prerequisites and update procedure. To run just the logic tests, use
 Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
 Install the audio and image libraries with
 `sudo dkp-pacman -S --needed 3ds-mpg123 3ds-libvorbisidec 3ds-libogg 3ds-libjpeg-turbo 3ds-libpng 3ds-zlib`.
+Install Node.js 22.12+ with npm and [Emscripten with zlib](docs/dependencies.md#web-bundle).
 Run `make` to build `circleclick.3dsx`.
 
 For wireless deployment, open the Homebrew Launcher netloader with Y and
@@ -244,7 +253,8 @@ using the console's address. Without it, 3dslink uses discovery.
 
 ## Automated tests
 
-Run `make test` for portable logic and `make test-images` for artwork.
+Run `make test` for portable logic and loopback HTTP checks,
+`make test-images` for artwork and `make test-web` for browser import.
 Use `make test TEST_ARGS='--test-case=*rapid*'` for the Home/Play freeze
 regression. See the [testing guide](docs/testing.md) for the test files,
 filters, optional local charts, image library flags and how to add cases.

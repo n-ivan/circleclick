@@ -1,9 +1,9 @@
 # Dependencies
 
-CircleClick builds two kinds of binaries. The console app uses devkitARM
+CircleClick builds native executables and a browser bundle. The console app uses devkitARM
 and libraries compiled for the 3DS. The test executables use the computer's
 C++17 compiler. Make keeps their object files in `build/3ds/` and
-`build/host/` respectively. Neither build downloads code.
+`build/host/` respectively. The first web build fetches npm packages and may fetch the Emscripten zlib port.
 
 ## Console
 
@@ -39,10 +39,28 @@ used for a build, run `dkp-pacman -Q`. After a toolchain update, run
 [hardware checks](../README.md#hardware-playtest). The console also needs
 its DSP firmware for audio. See the [README](../README.md).
 
+## Web bundle
+
+Building the 3DSX also runs `make web`. Install Node.js 22.12 or newer
+with npm, plus [Emscripten](https://emscripten.org/docs/getting_started/downloads.html).
+With the SDK activated, run `embuilder build zlib` to provision its zlib
+port before building offline. The Makefile also detects an SDK installed
+in `build/emsdk`. Set `EMXX=/path/to/em++` to override the compiler.
+This build was tested with Emscripten 7.0.5 and Node.js 25.2.1.
+
+Make runs `npm --prefix web ci --ignore-scripts` when the lockfile changes.
+TypeScript checks the manager and Vite bundles the page and classic worker.
+The worker uses fflate to package stored ZIP entries. The same C++ importer
+and parser are compiled with Emscripten for validation and extraction.
+To update a package, run `npm --prefix web install --save-exact package@version`
+(add `--save-dev` for build tools), review both manifests and licenses,
+and rerun `make test-web` and the browser checks. Generated files live
+in `build/web` and `build/romfs/web`.
+
 ## Host
 
 `make test` needs Make and a native C++17 compiler such as Apple Clang
-or GCC, zlib development headers and POSIX threads. Set `CXX` to select a different compiler. Only `make test-images`
+or GCC, zlib development headers and POSIX threads. The HTTP tests bind to loopback. Set `CXX` to select a different compiler. Only `make test-images`
 needs native JPEG and PNG development libraries. See the
 [image test setup](testing.md#image-tests) for macOS.
 

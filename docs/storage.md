@@ -13,6 +13,7 @@ SD filesystem. An unavailable reading is labelled explicitly.
   removes artwork that is no longer used and enforces the current limit.
   **Clear artwork cache** removes the cached artwork so the app can
   rebuild it as needed. Both actions ask for confirmation.
+- **[Wireless transfer](wireless.md)** opens a temporary browser manager on trusted Wi-Fi.
 - **Manage beatmaps** lists folders and difficulties from largest to
   smallest. Folder sizes include audio, artwork and nested assets.
   Difficulty sizes are for the chart files. A folder is marked **Broken**
@@ -47,8 +48,7 @@ can be selected, and background scheduling stays off while Storage
 remains open.
 
 After import completes, call `Application::refreshLibrary()` while on
-the main thread. It rescans `Songs`, rebuilds the menu groups and
-updates the Storage usage and any open beatmap list. A newly populated
+the main thread. It rescans `Songs` and rebuilds the menu groups. A newly populated
 library starts on its first song even when it was empty at launch. To
 reindex artwork immediately, call `renderer.manageCache(controls.cacheMiB,
 false)` after the rescan, followed by `refreshStorage()` from inside

@@ -6,6 +6,23 @@ for the console toolchain and doctest version.
 
 See [test expectations](tests.md) for how to choose behavioral assertions.
 
+## Wireless transfer
+
+`make test` includes loopback socket tests. Allow local listening for
+the test process. `make test-web` builds and checks the actual WebAssembly
+module and bundled worker with Node and Python 3. It exercises valid and
+invalid archives, metadata, asset preservation, filtering and repackaging.
+Run `npm --prefix web run check` to repeat the strict type check.
+
+Use [make manager](wireless.md#local-development) with disposable files,
+then repeat on a 3DS. Try an incorrect code followed by the displayed code.
+Drop two sets into Import, review artwork and sizes, cancel one upload and
+retry it. Check duplicate handling, search, both layouts, a difficulty
+deletion and confirmed bulk removal. Check that clearing cache and deleting
+an archive leave installed songs and records intact. Stop with B mid-upload,
+then reopen and check that the old session no longer works. Finish a transfer
+and play the new song after returning to the menu.
+
 ## Logic tests
 
 ```sh

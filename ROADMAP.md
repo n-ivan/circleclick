@@ -2,7 +2,7 @@
 
 Target the original 3DS at 60 FPS. Keep the physical 3D slider in charge
 of depth and preserve offline play, user beatmaps and existing saves.
-This cycle covers 9.7, 10, 11 and 14. Hardware verification
+This cycle covers 9.7, 10, 11, 14 and 19. Hardware verification
 is tracked separately from implementation.
 
 ## Implemented · hardware checks pending
@@ -29,6 +29,13 @@ is tracked separately from implementation.
 - [x] **14 Native import**. Read .osz files from the SD Import directory.
   Show extraction progress, skip duplicates, optionally omit video and
   storyboards, report failures, refresh the library and prepare artwork.
+- [x] **19.1–19.3 Wireless transfer**. Start a temporary server from
+  Storage, pair a browser and manage the SD library through scoped operations.
+- [x] **19.4–19.5 Browser import**. Reuse the C++ importer through
+  WebAssembly, preview files, optimize artwork and queue transfers.
+- [x] **19.6–19.7 Library and storage**. Search and inspect songs, confirm
+  bulk deletions, clear cached art and remove archived imports. See the
+  [wireless guide](docs/wireless.md).
 
 ## Deferred
 
