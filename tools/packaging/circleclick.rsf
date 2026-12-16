@@ -1,0 +1,95 @@
+BasicInfo:
+  Title: CIRCLICK
+  CompanyCode: "00"
+  ProductCode: CTR-H-CCLK
+  ContentType: Application
+  Logo: Homebrew
+
+TitleInfo:
+  UniqueId: 0xF8C17
+  Category: Application
+
+Option:
+  UseOnSD: true
+  FreeProductCode: true
+  EnableCrypt: false
+  EnableCompress: true
+
+SystemControlInfo:
+  SaveDataSize: 0KB
+  RemasterVersion: 0
+  StackSize: 0x40000
+
+AccessControlInfo:
+  CoreVersion: 2
+  DescVersion: 2
+  SystemMode: 64MB
+  SystemModeExt: Legacy
+  CpuSpeed: 268MHz
+  EnableL2Cache: false
+  MemoryType: Application
+  ResourceLimitCategory: Application
+  IdealProcessor: 0
+  AffinityMask: 1
+  # makerom adds 32 for application titles.
+  Priority: 16
+  HandleTableSize: 0x200
+  FileSystemAccess:
+    - DirectSdmc
+    - DirectSdmcWrite
+  ServiceAccessControl:
+    - "APT:U"
+    - "dsp::DSP"
+    - "fs:USER"
+    - "gsp::Gpu"
+    - "hid:USER"
+    - "ir:rst"
+    - "ps:ps"
+    - "ptm:u"
+    - "soc:U"
+  MemoryMapping:
+    - 0x1F000000-0x1F5FFFFF
+    - 0x1FF50000-0x1FF57FFF
+    - 0x1FF70000-0x1FF77FFF
+  SystemCallAccess:
+    ControlMemory: 0x01
+    QueryMemory: 0x02
+    ExitProcess: 0x03
+    CreateThread: 0x08
+    ExitThread: 0x09
+    SleepThread: 0x0A
+    GetThreadPriority: 0x0B
+    SetThreadPriority: 0x0C
+    GetProcessorID: 0x11
+    CreateMutex: 0x13
+    ReleaseMutex: 0x14
+    CreateSemaphore: 0x15
+    ReleaseSemaphore: 0x16
+    CreateEvent: 0x17
+    SignalEvent: 0x18
+    ClearEvent: 0x19
+    CreateTimer: 0x1A
+    SetTimer: 0x1B
+    CancelTimer: 0x1C
+    ClearTimer: 0x1D
+    CreateMemoryBlock: 0x1E
+    MapMemoryBlock: 0x1F
+    UnmapMemoryBlock: 0x20
+    CreateAddressArbiter: 0x21
+    ArbitrateAddress: 0x22
+    CloseHandle: 0x23
+    WaitSynchronization: 0x24
+    WaitSynchronizationN: 0x25
+    DuplicateHandle: 0x27
+    GetSystemTick: 0x28
+    GetSystemInfo: 0x2A
+    GetProcessInfo: 0x2B
+    ConnectToPort: 0x2D
+    SendSyncRequest: 0x32
+    GetProcessId: 0x35
+    GetThreadId: 0x37
+    GetResourceLimit: 0x38
+    GetResourceLimitLimitValues: 0x39
+    GetResourceLimitCurrentValues: 0x3A
+    Break: 0x3C
+    OutputDebugString: 0x3D

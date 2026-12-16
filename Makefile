@@ -78,8 +78,49 @@ build/manager-host: build/host/tools/manager.o $(filter-out build/host/tests/%,$
 
 HOME_LAYERS := assets/stereo/sky.png assets/stereo/city.png assets/stereo/rail.png \
                assets/stereo/blossoms.png assets/stereo/wordmark.png assets/stereo/vinyl.png
-circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(WEB_TARGETS)
+ROMFS_TARGETS := $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(WEB_TARGETS)
+
+circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS_TARGETS)
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
+
+CIA_DIR := build/packaging
+CIA_TOOLS := tools/packaging
+CIA_BANNER ?= $(CIA_DIR)/banner.bnr
+BANNERTOOL ?= bannertool
+MAKEROM ?= makerom
+PYTHON ?= python3
+
+.PHONY: cia test-cia
+cia: build/circleclick.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER)
+	mkdir -p $(CIA_DIR)
+	cat $(CIA_TOOLS)/circleclick.rsf > $(CIA_DIR)/circleclick.rsf
+	printf '\nRomFs:\n  RootPath: "%s"\n' "$(ROMFS)" >> $(CIA_DIR)/circleclick.rsf
+	"$(MAKEROM)" -f cia -target t -o $(CIA_DIR)/circleclick.tmp.cia -elf $< \
+		-rsf $(CIA_DIR)/circleclick.rsf \
+		-icon build/circleclick.smdh -banner "$(CIA_BANNER)"
+	mv $(CIA_DIR)/circleclick.tmp.cia $(CIA_DIR)/circleclick.cia
+
+test-cia: cia
+	"$(PYTHON)" -B $(CIA_TOOLS)/verify_cia.py $(CIA_DIR)/circleclick.cia \
+		build/circleclick.smdh "$(CIA_BANNER)" "$(ROMFS)" \
+		$(if $(filter $(CIA_DIR)/banner.bnr,$(CIA_BANNER)),--animated)
+
+$(CIA_DIR)/banner.bnr: $(CIA_DIR)/banner.cgfx $(CIA_DIR)/banner.wav
+	"$(BANNERTOOL)" makebanner -ci $< -a $(CIA_DIR)/banner.wav -o $@.tmp
+	mv $@.tmp $@
+
+$(CIA_DIR)/banner.cgfx: $(CIA_DIR)/banner-flat.bnr $(CIA_TOOLS)/animate_banner.py
+	"$(PYTHON)" $(CIA_TOOLS)/animate_banner.py $< $@.tmp
+	mv $@.tmp $@
+
+$(CIA_DIR)/banner-flat.bnr: $(CIA_TOOLS)/banner.png $(CIA_DIR)/banner.wav
+	"$(BANNERTOOL)" makebanner -i $< -a $(CIA_DIR)/banner.wav -o $@.tmp
+	mv $@.tmp $@
+
+$(CIA_DIR)/banner.wav: $(CIA_TOOLS)/banner_audio.py
+	mkdir -p $(@D)
+	"$(PYTHON)" $< $@.tmp
+	mv $@.tmp $@
 
 build/circleclick.smdh: assets/icon.png Makefile
 	mkdir -p $(@D)
@@ -145,3 +186,6 @@ clean:
 	rm -rf build/3ds build/host build/web build/manager-host $(ROMFS)
 	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
 	rm -f build/circleclick.elf build/gameplay-test build/server-test circleclick.3dsx
+	rm -f $(CIA_DIR)/banner.bnr $(CIA_DIR)/banner.cgfx $(CIA_DIR)/banner-flat.bnr \
+	      $(CIA_DIR)/banner.wav $(CIA_DIR)/circleclick.rsf \
+	      $(CIA_DIR)/circleclick.cia $(CIA_DIR)/circleclick.tmp.cia
