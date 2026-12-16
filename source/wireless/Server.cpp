@@ -65,6 +65,16 @@ struct Connection {
 
     ~Connection() { close(fd); }
 
+    void finish(std::vector<char>& buffer) const
+    {
+        // On hardware, closing immediately after SHUT_WR can reset queued TCP data.
+        // Wait for the peer's FIN, but don't let a stalled client hold the listener.
+        if (shutdown(fd, SHUT_WR) != 0)
+            return;
+        const auto deadline = Clock::now() + 2s;
+        while (read(buffer.data(), buffer.size(), deadline) > 0) {}
+    }
+
     bool configure() const
     {
 #if defined(SO_NOSIGPIPE) && !defined(MSG_NOSIGNAL) && !defined(__3DS__)
@@ -752,7 +762,7 @@ bool serve(int listeningSocket, const std::string& host, const std::string& code
         const Connection connection{accepted, stop};
         if (connection.configure()) {
             session.request(connection);
-            shutdown(accepted, SHUT_WR);
+            connection.finish(session.buffer);
         }
     }
     return fcntl(listeningSocket, F_SETFL, flags) == 0 && stop.load();

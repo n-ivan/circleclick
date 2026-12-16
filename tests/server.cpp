@@ -272,6 +272,30 @@ TEST_CASE("Wireless serves only its RomFS allowlist and privately revalidates im
     CHECK(cached.header("ETag") == asset.header("ETag"));
 }
 
+TEST_CASE("Wireless delivers complete browser assets across overlapping requests and a disconnect")
+{
+    Server server;
+    const auto web = server.sandbox.path / "web";
+    const std::string page(7480, 'p');
+    writeFile(web / "index.html", page);
+    writeFile(web / "app.js", fileBytes);
+    Socket script;
+    {
+        Socket document;
+        server.connectClient(document);
+        sendAll(document, server.start("GET", "/") + "\r\n");
+        {
+            Socket abandoned;
+            server.connectClient(abandoned);
+            sendAll(abandoned, server.start("GET", "/app.js") + "\r\n");
+        }
+        server.connectClient(script);
+        sendAll(script, server.start("GET", "/app.js") + "\r\n");
+        CHECK(readReply(document).body == page);
+    }
+    CHECK(readReply(script).body == fileBytes);
+}
+
 TEST_CASE("Wireless pairs with a raw code and limits guesses across connections")
 {
     Server server;
