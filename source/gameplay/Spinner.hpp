@@ -13,6 +13,7 @@ struct Spinner {
 
     void begin(int duration, float difficulty);
     bool sample(int time, Point cursor, bool engaged);
+    float angle() const { return previous; }
     float progress() const;
     int bonus() const;
 

@@ -28,7 +28,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `spinners.cpp` | Rotation tracking, direction changes, lift and scoring |
 | `controls.cpp` | Input modes, hit filtering, background dimming and legacy settings |
 | `coordinates.cpp` | All 76,800 touch positions on both displays |
-| `hit_art.cpp` | Texture coverage, approach ring blending and hit feedback duration |
+| `hit_art.cpp` | Texture coverage, approach rings, hit feedback, slider geometry and spinner tracking |
 | `frame_stats.cpp` | Live FPS, rolling frame time and recovery after a slow frame |
 | `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |

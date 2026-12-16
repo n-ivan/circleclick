@@ -73,14 +73,16 @@ the next targets so the numbers stay readable.
 
 For a slider, hit the numbered head and follow the moving ball. Keep the
 stylus down in Touch mode, or hold either hit button in Tablet or Hybrid.
-Reverse direction at arrows. The follow ring is green while tracking and
+Pulsing double arrows mark reversals. A dot inside a ring marks the
+final endpoint. The follow ring is green while tracking and
 red otherwise. Heads, ticks, repeats and tails each affect combo. Collect
 all for 300, at least half for 100, some for 50 or none for a miss.
 
 For a spinner, trace circles around the middle of the touchscreen in
 either direction. In Tablet and Hybrid, hold a hit button while spinning.
-In Touch, stylus contact alone is enough. The ring shows your progress
-and the bar above it shows time remaining. Lifting and repositioning
+In Touch, stylus contact alone is enough. The white marker follows
+your angle. The outer dots fill toward the required turn count and
+the bar above shows time remaining. Lifting and repositioning
 preserves progress without counting the jump. Extra turns after the first
 two beyond the target earn 1,000 points each up to a difficulty-based cap.
 Bonus points do not affect accuracy.

@@ -1,7 +1,6 @@
 #include "graphics/Renderer.hpp"
 #include "core/Application.hpp"
 #include "input/Keys.hpp"
-#include <cmath>
 #include <cstdio>
 
 namespace practice {
@@ -9,7 +8,6 @@ namespace practice {
 namespace {
 const u32 ink = C2D_Color32(12, 17, 33, 255);
 const u32 panel = C2D_Color32(21, 30, 51, 255);
-const u32 grid = C2D_Color32(37, 51, 76, 255);
 const u32 mint = C2D_Color32(77, 246, 200, 255);
 const u32 coral = C2D_Color32(255, 104, 116, 255);
 const u32 white = C2D_Color32(240, 246, 255, 255);
@@ -77,93 +75,6 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
     C2D_Text text;
     C2D_TextParse(&text, buffer, message);
     C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
-}
-
-void Renderer::sliderBody(const Slider& path, int index, bool top, u32 color, float size)
-{
-    Point origin = app.chart.target(index);
-    auto position = [&](float fraction) { return screen(path.at(origin, fraction), top); };
-    int elapsed = app.chart.time - app.chart.noteTime(index);
-    int span = std::clamp(int(std::max(0, elapsed) / path.spanTime), 0, path.spans - 1);
-    size_t stride = (path.path.size() + 31) / 32;
-    for (int pass = 0; pass < 2; ++pass) {
-        u32 shade = pass ? panel : color;
-        float width = pass ? size - 2 : size;
-        Point previous = screen(origin, top);
-        C2D_DrawCircleSolid(previous.horizontal, previous.vertical, 0, width, shade);
-        for (size_t sample = 0; sample + 1 < path.path.size(); sample += stride) {
-            auto offset = path.path[std::min(sample + stride, path.path.size() - 1)];
-            Point point = screen({origin.horizontal + offset.horizontal, origin.vertical + offset.vertical}, top);
-            if (distanceSquared(previous, point) > .01f)
-                C2D_DrawLine(previous.horizontal, previous.vertical, shade, point.horizontal, point.vertical,
-                             shade, 2 * width, 0);
-            C2D_DrawCircleSolid(point.horizontal, point.vertical, 0, width, shade);
-            previous = point;
-        }
-    }
-    auto event = std::lower_bound(path.events.begin(), path.events.end(), elapsed,
-                                  [](const SliderEvent& item, int time) { return item.elapsed < time; });
-    int limit = int(std::round((span + 1) * path.spanTime));
-    for (int shown = 0; event != path.events.end() && event->elapsed < limit && shown < 32; ++event, ++shown) {
-        Point tick = position(event->progress);
-        C2D_DrawCircleSolid(tick.horizontal, tick.vertical, 0, 2, white);
-    }
-    float end = span % 2 ? 0.f : 1.f;
-    Point tip = position(end);
-    if (span + 1 < path.spans) {
-        Point back = position(end ? .94f : .06f);
-        float factor = size * .48f / std::max(.01f, std::sqrt(distanceSquared(tip, back)));
-        float horizontal = (back.horizontal - tip.horizontal) * factor;
-        float vertical = (back.vertical - tip.vertical) * factor;
-        for (int side : {-1, 1})
-            C2D_DrawLine(tip.horizontal + horizontal, tip.vertical + vertical, white,
-                         tip.horizontal - horizontal + side * vertical,
-                         tip.vertical - vertical - side * horizontal, white, 3, 0);
-    } else {
-        C2D_DrawCircleSolid(tip.horizontal, tip.vertical, 0, size * .42f, color);
-    }
-    if (app.chart.tracking.index == index || elapsed >= 0) {
-        Point ball = position(path.progress(elapsed));
-        bool following = app.chart.tracking.index == index && app.chart.tracking.following;
-        approachRing(ball, size * 2.4f, following ? mint : coral);
-        C2D_DrawCircleSolid(ball.horizontal, ball.vertical, 0, size * .8f, white);
-        C2D_DrawCircleSolid(ball.horizontal, ball.vertical, 0, size * .6f, color);
-    }
-}
-
-void Renderer::spinner(bool top, int remaining, int duration)
-{
-    Point center = screen(Spinner::center, top);
-    const auto& spin = app.chart.spinner;
-    if (remaining > 0) {
-        approachRing(center, 64 + 36.f * remaining / app.chart.rules.preempt, mint);
-        label(center.horizontal, 109, "SPIN", white, .65f);
-        return;
-    }
-    bool clear = spin.turns >= spin.required;
-    u32 color = clear ? mint : spin.tracking ? white : coral;
-    approachRing(center, 73, grid);
-    approachRing(center, 58, grid);
-    C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, 46, ink);
-    float progress = spin.progress();
-    for (int index = 0; index < 48 * progress; ++index) {
-        float angle = index * (6.2831853f / 48);
-        C2D_DrawCircleSolid(center.horizontal + 66 * std::sin(angle),
-                            center.vertical - 66 * std::cos(angle), 0, 4, color);
-    }
-    char text[48];
-    std::snprintf(text, sizeof(text), "%d / %d", spin.turns, spin.required);
-    label(center.horizontal, 98, text, white, .56f);
-    if (spin.bonus())
-        std::snprintf(text, sizeof(text), "+%d", spin.bonus());
-    else
-        std::snprintf(text, sizeof(text), "%s", clear ? "CLEAR" : "SPIN");
-    label(center.horizontal, 122, text, color, .48f);
-    float left = center.horizontal - 80;
-    C2D_DrawRectSolid(left, 31, 0, 160, 3, grid);
-    C2D_DrawRectSolid(left, 31, 0, 160.f * (duration + remaining) / duration, 3, white);
-    label(center.horizontal, 199, app.controls.mode == Mode::Touch ?
-          "Trace circles with the stylus" : "Hold a hit button and spin", mint, .44f);
 }
 
 void Renderer::notes(bool top)

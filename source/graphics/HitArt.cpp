@@ -51,4 +51,40 @@ float burst(int age)
     return age < 0 ? 0 : coverage(1 - age / 180.f);
 }
 
+Stroke::Stroke(const Slider& path, Point origin, bool top)
+{
+    int segments = std::min(32, int(path.path.size()) - 1);
+    points[count++] = screen(origin, top);
+    for (int i = 1; i <= segments; ++i) {
+        Point point = screen(path.at(origin, float(i) / segments), top);
+        if (count >= 2) {
+            Point a = points[count - 2], b = points[count - 1];
+            float dx = point.horizontal - a.horizontal, dy = point.vertical - a.vertical;
+            float cross = dx * (b.vertical - a.vertical) - dy * (b.horizontal - a.horizontal);
+            float dot = dx * (b.horizontal - a.horizontal) + dy * (b.vertical - a.vertical);
+            float lengthSquared = dx * dx + dy * dy;
+            if (dot > 0 && dot < lengthSquared && cross * cross < .0001f * lengthSquared)
+                --count;
+        }
+        points[count++] = point;
+    }
+}
+
+Point Stroke::inward(bool atEnd) const
+{
+    Point tip = points[atEnd ? count - 1 : 0];
+    for (int i = 1; i < count; ++i) {
+        Point back = points[atEnd ? count - 1 - i : i];
+        float length = std::sqrt(distanceSquared(tip, back));
+        if (length > .01f)
+            return {(back.horizontal - tip.horizontal) / length, (back.vertical - tip.vertical) / length};
+    }
+    return {1, 0};
+}
+
+Point orbit(Point center, float radius, float angle)
+{
+    return {center.horizontal + radius * std::cos(angle), center.vertical + radius * std::sin(angle)};
+}
+
 }
