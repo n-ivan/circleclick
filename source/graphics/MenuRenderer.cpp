@@ -81,7 +81,7 @@ void home(const Canvas& canvas, const Application& app)
     if (!menu.groups.empty()) {
         float column = Menu::musicColumn;
         float center = Menu::musicRow;
-        rounded(column - 69, center - 18, 138, 38, 18, dark);
+        rounded(column - 100, center - 18, 200, 38, 18, dark);
         skipIcon(column - Menu::musicSpacing, center, -1);
         skipIcon(column + Menu::musicSpacing, center, 1);
         C2D_DrawCircleSolid(column, center, 0, 18, app.menuPlaying() ? cyan : lilac);
@@ -116,12 +116,6 @@ void home(const Canvas& canvas, const Application& app)
     for (int index = 0; index < 3; ++index)
         C2D_DrawRectSolid(186 + index * 8, stats + 25 - index * 6, 0, 6, 10 + index * 6, white);
     canvas.text("Stats", 218, stats + 23, 28, 74);
-    if (menu.focus == 3)
-        rounded(9, 201, 83, 32, 9, pink);
-    C2D_DrawCircleSolid(27, 217, 0, 8, white);
-    C2D_DrawCircleSolid(27, 217, 0, 5, menu.focus == 3 ? pink : navy);
-    C2D_DrawRectSolid(25, 206, 0, 4, 10, white);
-    canvas.text("Exit", 43, 216, 22, 48);
 }
 
 void songInfo(const Canvas& canvas, const Application& app, StereoView view)

@@ -38,7 +38,9 @@ void Application::switchPlayer(const Player& next)
     }
     menuMusic.stop(music);
     loadPlayer(next);
+    const bool fromLauncher = menu.fromLauncher;
     menu = {};
+    menu.fromLauncher = fromLauncher;
     menu.group(songs);
     menu.refresh(songs, profile);
 }

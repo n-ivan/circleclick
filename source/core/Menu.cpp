@@ -317,11 +317,9 @@ Action Menu::press(Button button)
         return progressionPress(button);
     }
     if (button == Button::Back) {
-        if (page == Page::Home)
-            focus = 3;
-        else if (page == Page::Pause)
+        if (page == Page::Pause)
             return Action::Resume;
-        else
+        if (page != Page::Home)
             show(page == Page::Settings ? settingsOrigin : Page::Home);
         return Action::None;
     }
@@ -345,20 +343,14 @@ Action Menu::press(Button button)
         if (button == Button::Toggle && !groups.empty())
             return Action::ToggleMusic;
         int previousFocus = focus;
-        if (vertical) {
-            constexpr int up[] = {3, 0, 0, 1};
-            constexpr int down[] = {1, 3, 3, 0};
-            focus = step < 0 ? up[focus] : down[focus];
-        }
+        if (vertical)
+            focus = focus == 0 ? 1 : 0;
         if (horizontal && (focus == 1 || focus == 2))
             focus = step < 0 ? 1 : 2;
         if (focus != previousFocus)
             focusPulse = 10;
-        if (button == Button::Confirm) {
-            if (focus == 3)
-                return Action::Exit;
+        if (button == Button::Confirm)
             show(focus == 0 ? Page::Library : focus == 1 ? Page::Settings : Page::Stats);
-        }
     } else if (page == Page::Library) {
         if (button == Button::Previous) return Action::Search;
         if (button == Button::Filter) return Action::Filter;
@@ -386,14 +378,20 @@ Action Menu::press(Button button)
             tab = next;
             focus = 0;
         }
+        int back = settingCount();
         if (vertical)
-            focus = (focus + step + settingCount() + 1) % (settingCount() + 1);
+            focus = (std::min(focus, back) + step + back + 1) % (back + 1);
         if (horizontal || button == Button::Confirm) {
             direction = step;
             sliderValue = -1;
-            if (focus == settingCount()) {
-                if (button == Button::Confirm)
+            if (focus >= back) {
+                if (horizontal && showExit())
+                    focus = back + (button == Button::Right);
+                if (button == Button::Confirm) {
+                    if (showExit() && focus > back)
+                        return Action::Exit;
                     show(settingsOrigin);
+                }
             } else if (button == Button::Confirm || adjustable() || setting(focus) == Action::Mode) {
                 return setting(focus);
             }
@@ -542,8 +540,6 @@ Action Menu::tap(int column, int row)
             focus = 0;
         else if (row >= 136 && row < 190 && column >= 14 && column < 306)
             focus = column < 160 ? 1 : 2;
-        else if (row >= 200 && column < 100)
-            focus = 3;
         else
             return Action::None;
         return press(Button::Confirm);
@@ -586,6 +582,8 @@ Action Menu::tap(int column, int row)
             tab = next;
             focus = 0;
         } else if (row >= settingsBack && row < settingsBack + 33) {
+            if (showExit() && column >= exitLeft && column < 310)
+                return Action::Exit;
             return press(Button::Back);
         } else if (row >= settingsTop && row < settingsTop + settingStep() * settingCount()) {
             focus = (row - settingsTop) / settingStep();

@@ -122,7 +122,49 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     menu.press(Button::Back);
     REQUIRE(menu.page == Page::Library);
     menu.press(Button::Back);
-    REQUIRE(tap(40, 222) == Action::Exit);
+    REQUIRE(tap(40, 222) == Action::None);
+    REQUIRE(menu.page == Page::Home);
+}
+
+TEST_CASE("Home - Exit is available only in launcher settings, by touch or buttons")
+{
+    Menu menu;
+    menu.fromLauncher = true;
+    menu.press(Button::Back);
+    menu.press(Button::Confirm);
+    CHECK(menu.page == Page::Library);
+    menu.press(Button::Back);
+    menu.press(Button::Down);
+    menu.press(Button::Confirm);
+    REQUIRE(menu.page == Page::Settings);
+    menu.press(Button::Up);
+    menu.press(Button::Right);
+    CHECK(menu.press(Button::Confirm) == Action::Exit);
+    menu.press(Button::Left);
+    CHECK(menu.press(Button::Confirm) == Action::None);
+    CHECK(menu.page == Page::Home);
+    menu.show(Page::Settings);
+    menu.touch(true, 268, 215);
+    CHECK(menu.touch(false, 0, 0) == Action::Exit);
+}
+
+TEST_CASE("Settings - the footer returns to the installed game or paused chart")
+{
+    for (bool paused : {false, true}) {
+        Menu menu;
+        menu.fromLauncher = paused;
+        auto origin = paused ? Page::Pause : Page::Home;
+        menu.show(origin);
+        menu.show(Page::Settings);
+        menu.press(Button::Up);
+        menu.press(Button::Right);
+        CHECK(menu.press(Button::Confirm) == Action::None);
+        CHECK(menu.page == origin);
+        menu.show(Page::Settings);
+        menu.touch(true, 268, 215);
+        CHECK(menu.touch(false, 0, 0) == Action::None);
+        CHECK(menu.page == origin);
+    }
 }
 
 TEST_CASE("Home switches players and Records switches between Mii and personal scores")

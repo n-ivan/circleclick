@@ -19,6 +19,7 @@ HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/sto
                 $(filter-out tests/images.cpp tests/server.cpp,$(wildcard tests/*.cpp))
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
 APP_OBJECTS += build/3ds/home_shader.o
+CIA_OBJECTS := $(APP_OBJECTS:build/3ds/source/main.o=build/3ds/source/main-cia.o)
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
 COMPILE_FLAGS := -Isource -MMD -MP
 ARM_CXX := $(DEVKITARM)/bin/arm-none-eabi-g++
@@ -86,12 +87,12 @@ circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS_TARGETS)
 CIA_DIR := build/packaging
 CIA_TOOLS := tools/packaging
 CIA_BANNER ?= $(CIA_DIR)/banner.bnr
-BANNERTOOL ?= bannertool
-MAKEROM ?= makerom
+BANNERTOOL ?= $(if $(wildcard build/toolchain/bannertool),build/toolchain/bannertool,bannertool)
+MAKEROM ?= $(if $(wildcard build/toolchain/makerom),build/toolchain/makerom,makerom)
 PYTHON ?= python3
 
 .PHONY: cia test-cia
-cia: build/circleclick.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER)
+cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER)
 	mkdir -p $(CIA_DIR)
 	cat $(CIA_TOOLS)/circleclick.rsf > $(CIA_DIR)/circleclick.rsf
 	printf '\nRomFs:\n  RootPath: "%s"\n' "$(ROMFS)" >> $(CIA_DIR)/circleclick.rsf
@@ -144,6 +145,8 @@ $(ROMFS)/OFL.txt: assets/OFL.txt
 	cp $< $@
 
 build/circleclick.elf: $(APP_OBJECTS)
+build/circleclick-cia.elf: $(CIA_OBJECTS)
+build/circleclick.elf build/circleclick-cia.elf:
 	$(ARM_CXX) $(ARCH) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 build/3ds/home_shader.o: source/graphics/home.v.pica Makefile
@@ -151,6 +154,10 @@ build/3ds/home_shader.o: source/graphics/home.v.pica Makefile
 	$(DEVKITPRO)/tools/bin/picasso -o $(@D)/home.shbin $<
 	$(DEVKITPRO)/tools/bin/bin2s -a 4 $(@D)/home.shbin > $(@D)/home.S
 	$(ARM_CXX) $(ARCH) -c $(@D)/home.S -o $@
+
+build/3ds/source/main-cia.o: source/main.cpp Makefile
+	mkdir -p $(@D)
+	$(ARM_CXX) $(CXXFLAGS) $(COMPILE_FLAGS) -DCIRCLECLICK_CIA -c $< -o $@
 
 build/3ds/%.o: %.cpp Makefile
 	mkdir -p $(@D)
@@ -180,12 +187,13 @@ build/host/%.o: %.cpp Makefile
 	mkdir -p $(@D)
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -pthread -Itests/vendor $(COMPILE_FLAGS) -c $< -o $@
 
+-include build/3ds/source/main-cia.d
 -include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d build/host/tests/server.d
 
 clean:
 	rm -rf build/3ds build/host build/web build/manager-host $(ROMFS)
 	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
-	rm -f build/circleclick.elf build/gameplay-test build/server-test circleclick.3dsx
+	rm -f build/circleclick.elf build/circleclick-cia.elf build/gameplay-test build/server-test circleclick.3dsx
 	rm -f $(CIA_DIR)/banner.bnr $(CIA_DIR)/banner.cgfx $(CIA_DIR)/banner-flat.bnr \
 	      $(CIA_DIR)/banner.wav $(CIA_DIR)/circleclick.rsf \
 	      $(CIA_DIR)/circleclick.cia $(CIA_DIR)/circleclick.tmp.cia

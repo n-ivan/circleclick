@@ -99,9 +99,16 @@ void Renderer::settings()
         if (value[0])
             canvas.text(value, percent >= 0 ? 280 : 242, center, 18, percent >= 0 ? 47 : 116, white, true);
     }
-    rounded(10, Menu::settingsBack, 300, 32, 9, menu.focus == menu.settingCount() ? pink : slate);
-    canvas.text("B   Back", 64, 213, 17, 91, white, true);
-    canvas.text(app.saveFailed ? "Settings not saved" : "L / R   Change tab", 212, 213, 16, 170, cyan, true);
+    int back = menu.settingCount();
+    bool split = menu.showExit();
+    rounded(10, Menu::settingsBack, split ? Menu::exitLeft - 18 : 300, 32, 9, menu.focus == back ? pink : slate);
+    canvas.text("B   Back", split ? 49 : 64, 213, 17, split ? 66 : 91, white, true);
+    canvas.text(app.saveFailed ? "Settings not saved" : "L / R   Change tab",
+                split ? 148 : 212, 213, 16, split ? 124 : 170, cyan, true);
+    if (split) {
+        rounded(Menu::exitLeft, Menu::settingsBack, 310 - Menu::exitLeft, 32, 9, menu.focus > back ? pink : slate);
+        canvas.text("Exit", 267, 213, 17, 72, white, true);
+    }
 }
 
 }

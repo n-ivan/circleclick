@@ -1,16 +1,18 @@
 # HOME Menu CIA
 
 `make cia` builds an installable homebrew title at
-`build/packaging/circleclick.cia`. Use `make` for the Homebrew Launcher release. Both formats use the same ARM
-executable, the existing CircleClick SMDH icon and the game and wireless
-manager files in RomFS.
+`build/packaging/circleclick.cia`. Use `make` for the Homebrew Launcher release.
+Both builds share the game code, icon and RomFS. Make compiles the entry point
+separately so only the 3DSX offers **Settings → Exit**, even in an emulator.
+To close the installed game, press HOME and choose **Close**.
 
 ## Build
 
 Use the [normal CircleClick build dependencies](dependencies.md), Python 3,
 [Project_CTR makerom](https://github.com/3DSGuy/Project_CTR) and
 [bannertool 1.2.3](https://github.com/carstene1ns/3ds-bannertool). Use native executables
-for your build host. Add the tools to your PATH or pass their paths to Make.
+for your build host. Place the two executables in the ignored `build/toolchain/`
+directory or add them to PATH. Explicit paths passed to Make take priority.
 
 ```sh
 make cia MAKEROM=/path/to/makerom BANNERTOOL=/path/to/bannertool
@@ -60,6 +62,16 @@ requires a homebrew-capable 3DS with custom firmware and a CIA installer.
 Check the installed title list before installing. A title ID collision can
 replace an existing title. Keep the ID stable after distributing a release
 so upgrades replace the previous CircleClick install.
+
+Copy `build/packaging/circleclick.cia` to `/cias/` on the SD card. In
+[FBI](https://github.com/Steveice10/FBI), select **SD → cias → circleclick.cia →
+Install CIA**. Return to the HOME Menu and unwrap CircleClick.
+
+For updates, close CircleClick, back up `/3ds/circleclick/`, run `make test-cia`
+and install the new CIA over the existing title. Both formats share the songs,
+Mii profiles and scores in that folder. No uninstall or save migration is
+needed. `make deploy` sends a temporary 3DSX through 3dslink and leaves the
+installed title unchanged.
 
 The package requests standard 64 MB application mode for original 3DS
 hardware and reads and writes the usual `sdmc:/3ds/circleclick` folders.

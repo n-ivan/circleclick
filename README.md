@@ -8,7 +8,10 @@ players or start a temporary Guest session.
 
 Tap **Play** to browse songs, **Settings** to adjust the input mode,
 offset and No Fail, or **Stats** to see lifetime totals, history and achievements. Navigate with
-the Circle Pad or D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
+the Circle Pad or D-pad and A, or use the stylus. B goes back.
+From the Homebrew Launcher, use **Settings → Exit** on Home to quit.
+Tap Exit or move right from Back and press A. For the installed version,
+press HOME and choose Close. Pause settings never offer Exit.
 Hold the Circle Pad to accelerate through a list. Return it to center
 after confirming a menu choice. Settings toggles change once per tilt.
 
@@ -28,7 +31,7 @@ stay at screen depth. Touch and Hybrid gameplay remain in 2D.
 
 The home screen plays the selected song in full, starting with the first
 song at launch and advancing through the library on completion. Use
-the bottom-right music controls or L / X / R for previous, pause or
+the bottom-center music controls or L / X / R for previous, pause or
 resume, and next. Songs wrap around, skipping alternate difficulties.
 Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.

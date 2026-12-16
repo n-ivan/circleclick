@@ -43,12 +43,15 @@ struct LibraryCards {
 };
 
 struct Menu {
-    static constexpr int musicColumn = 242;
+    static constexpr int musicColumn = 160;
     static constexpr int musicRow = 216;
-    static constexpr int musicSpacing = 48;
+    static constexpr int musicSpacing = 72;
     static constexpr int settingsTop = 44, settingsStep = 37, settingsBack = 198;
     static constexpr int sliderLeft = 121, sliderWidth = 126;
     static constexpr int tabs = 4;
+    static constexpr int exitLeft = 225;
+    bool fromLauncher = false;
+    bool showExit() const { return fromLauncher && page == Page::Settings && settingsOrigin == Page::Home; }
     int visibleTabs() const { return tabs + (settingsOrigin == Page::Home); }
     int tabWidth() const { return 320 / visibleTabs(); }
     int tab = 0;

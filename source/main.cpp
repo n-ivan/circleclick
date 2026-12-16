@@ -14,8 +14,13 @@ int main()
             C2D_Prepare();
             auto top = practice::gameplayTarget(GFX_TOP);
             auto bottom = practice::gameplayTarget(GFX_BOTTOM);
-            if (top && bottom)
-                practice::Application{}.run(top, bottom);
+            if (top && bottom) {
+                practice::Application app{};
+#ifndef CIRCLECLICK_CIA
+                app.menu.fromLauncher = true;
+#endif
+                app.run(top, bottom);
+            }
             C2D_Fini();
         }
         C3D_Fini();
