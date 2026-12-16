@@ -50,7 +50,7 @@ This build was tested with Emscripten 7.0.5 and Node.js 25.2.1.
 
 Make runs `npm --prefix web ci --ignore-scripts` when the lockfile changes.
 TypeScript checks the manager and Vite bundles the page and classic worker.
-The worker uses fflate to package stored ZIP entries. The same C++ importer
+Only the worker tests use fflate to create ZIP fixtures. The same C++ importer
 and parser are compiled with Emscripten for validation and extraction.
 To update a package, run `npm --prefix web install --save-exact package@version`
 (add `--save-dev` for build tools), review both manifests and licenses,

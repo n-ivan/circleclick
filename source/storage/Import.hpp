@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -61,4 +62,7 @@ ArchiveList scanArchives(const std::string& importDirectory = sdImportDirectory)
 // Requested metadata is populated on success and cleared on failure.
 Result importArchive(const std::string& archivePath, const std::string& songsDirectory,
                      const Options& options, Progress& progress, SongMetadata* metadata = nullptr);
+Result importStream(const std::string& archiveName, const std::string& songsDirectory,
+                    std::uint64_t length, const std::function<bool(void*, std::size_t)>& readExact,
+                    Progress& progress);
 }

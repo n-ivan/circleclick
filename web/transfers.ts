@@ -41,9 +41,9 @@ function destination(filename: string): string {
 function description(job: Transfer): string {
   switch (job.phase) {
     case "queued": return "Queued";
-    case "preparing": return "Preparing archive…";
+    case "preparing": return "Preparing beatmap…";
     case "uploading":
-      if (job.sent >= job.total) return "Installing on 3DS…";
+      if (job.sent >= job.total) return "Finalizing…";
       return `Uploading · ${bytes(job.sent)} of ${bytes(job.total)} · ${Math.floor(100 * job.sent / job.total)}%`;
     case "done": return "Installed";
     case "failed": return job.error || "Transfer failed.";
@@ -388,13 +388,12 @@ export class Transfers {
     preview.phase = "preparing";
     this.renderPreviews();
     try {
-      // Keep metadata for the preview and release the archive before processing the next file.
       const result = await prepare(preview.file, this.options, controller.signal);
       if (controller.signal.aborted) return;
       preview.title = result.title;
       preview.artist = result.artist;
       preview.difficulties = result.difficulties;
-      preview.size = result.archive.size;
+      preview.size = result.stream.size;
       if (result.art && result.art.size <= 512 * 1024 && this.previewArt + result.art.size <= 8 * 1024 * 1024) {
         preview.art = { url: URL.createObjectURL(result.art), bytes: result.art.size };
         this.previewArt += result.art.size;
@@ -421,14 +420,14 @@ export class Transfers {
     job.phase = "preparing";
     this.changed();
     try {
-      const { archive } = await prepare(job.file, job.options, controller.signal);
+      const { stream } = await prepare(job.file, job.options, controller.signal);
       if (controller.signal.aborted) throw new DOMException("Transfer cancelled.", "AbortError");
-      job.total = archive.size;
+      job.total = stream.size;
       job.sent = 0;
       job.phase = "uploading";
       this.changed();
       requested = true;
-      await this.api.install(job.name, archive, controller.signal, (sent) => {
+      await this.api.install(job.name, stream, controller.signal, (sent) => {
         job.sent = sent;
         this.showProgress(job);
       });

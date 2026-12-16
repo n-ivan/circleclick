@@ -3,6 +3,10 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -48,9 +52,17 @@ struct Fixture {
         return wireless::handle(root.string(), method, target, body, stop);
     }
 
-    wireless::Response install(const std::string& name)
+    wireless::Response install(const std::string& name, std::string_view bytes,
+                               std::size_t declaredLength = 0)
     {
-        return request("POST", "/api/install?name=" + name, (root / ".wireless/upload.osz").string());
+        return wireless::installStream(root.string(), "/api/install?name=" + name,
+            declaredLength ? declaredLength : bytes.size(), [&](void* dest, std::size_t size) {
+                if (size > bytes.size())
+                    return false;
+                std::memcpy(dest, bytes.data(), size);
+                bytes.remove_prefix(size);
+                return true;
+            }, stop);
     }
 };
 
@@ -80,48 +92,24 @@ void littleEndian(std::string& out, std::uint32_t value, int bytes)
     }
 }
 
-std::string storedSong()
+std::uint32_t checksum(std::string_view bytes)
 {
-    std::string zip, directory;
-    const auto member = [&](std::string_view name, std::string_view bytes) {
-        const auto offset = zip.size();
-        const auto crc = crc32(0, reinterpret_cast<const Bytef*>(bytes.data()), bytes.size());
-        std::string header;
-        littleEndian(header, 20, 2);
-        littleEndian(header, 0x0800, 2);
-        littleEndian(header, 0, 2);
-        littleEndian(header, 0, 4);
-        littleEndian(header, crc, 4);
-        littleEndian(header, bytes.size(), 4);
-        littleEndian(header, bytes.size(), 4);
+    return crc32(0, reinterpret_cast<const Bytef*>(bytes.data()), bytes.size());
+}
+
+std::string stream(std::initializer_list<std::pair<std::string_view, std::string_view>> files)
+{
+    std::string header = "CCS1", payload;
+    littleEndian(header, files.size(), 4);
+    for (auto [name, data] : files) {
         littleEndian(header, name.size(), 2);
-        littleEndian(header, 0, 2);
-
-        littleEndian(zip, 0x04034b50, 4);
-        zip += header;
-        zip.append(name);
-        zip.append(bytes);
-
-        littleEndian(directory, 0x02014b50, 4);
-        littleEndian(directory, 0x0314, 2);
-        directory += header;
-        directory.append(10, '\0');
-        littleEndian(directory, offset, 4);
-        directory.append(name);
-    };
-    member("Easy.osu", chart);
-    member("song.ogg", "audio");
-
-    const auto centralOffset = zip.size();
-    zip += directory;
-    littleEndian(zip, 0x06054b50, 4);
-    littleEndian(zip, 0, 4);
-    littleEndian(zip, 2, 2);
-    littleEndian(zip, 2, 2);
-    littleEndian(zip, directory.size(), 4);
-    littleEndian(zip, centralOffset, 4);
-    littleEndian(zip, 0, 2);
-    return zip;
+        littleEndian(header, data.size(), 4);
+        littleEndian(header, checksum(data), 4);
+        header += name;
+        payload += data;
+    }
+    littleEndian(header, checksum(header), 4);
+    return header + payload;
 }
 
 }
@@ -213,7 +201,7 @@ TEST_CASE("Wireless library deletes selected entries and clears only generated a
     CHECK(fs::exists(fixture.root / "controls.cfg"));
 }
 
-TEST_CASE("Wireless library rejects traversal, forged uploads and symlink targets")
+TEST_CASE("Wireless library rejects traversal and symlink targets")
 {
     Fixture fixture;
     fixture.write("../outside/Outside.osu", chart);
@@ -228,7 +216,6 @@ TEST_CASE("Wireless library rejects traversal, forged uploads and symlink target
     fs::create_symlink(fixture.base / "outside/Outside.osu", fixture.root / "Songs/Inside/link.osu");
     fs::create_directory_symlink(fixture.base / "outside", fixture.root / "Import");
     fs::create_directory_symlink(fixture.base / "outside", fixture.root / "cache");
-    fs::create_directory_symlink(fixture.base / "outside", fixture.root / ".wireless");
 
     const auto listing = fixture.request("GET", "/api/library");
     REQUIRE(listing.status == 200);
@@ -247,12 +234,6 @@ TEST_CASE("Wireless library rejects traversal, forged uploads and symlink target
     checkError(fixture.request("POST", "/api/delete", "kind=chart&song=Inside&chart=link.osu"), 404);
     checkError(fixture.request("POST", "/api/delete", "kind=archive&archive=link.osz"), 404);
     checkError(fixture.request("POST", "/api/delete", "kind=cache"), 500);
-    checkError(fixture.request("POST", "/api/install?name=link.osz",
-                               (fixture.base / "outside/link.osz").string()), 400);
-    fixture.write("../outside/upload.osz", "private");
-    checkError(fixture.install("New.osz"), 400);
-    CHECK(fs::exists(fixture.base / "outside/upload.osz"));
-
     CHECK(fixture.request("POST", "/api/delete", "kind=song&song=Inside").status == 200);
     CHECK_FALSE(fs::exists(fixture.root / "Songs/Inside"));
     CHECK(fs::exists(fixture.base / "outside/Cover.PNG"));
@@ -262,57 +243,83 @@ TEST_CASE("Wireless library rejects traversal, forged uploads and symlink target
     CHECK(fs::exists(fixture.base / "outside/backgrounds/12345678.bin"));
 }
 
-TEST_CASE("Wireless library installs prepared ZIPs and cleans up invalid, duplicate and stopped uploads")
+TEST_CASE("Wireless streams a playable folder once and refuses to overwrite it")
 {
     Fixture fixture;
-    const auto upload = fs::path(".wireless/upload.osz");
-    const auto zip = storedSong();
-    fixture.write(upload, zip);
-    fixture.write(".wireless/Name + test.OSZ", "unrelated");
-    fixture.write(".wireless/.install-0/keep", "unrelated");
-    CHECK(fixture.install("Name%20%2B%20test.OSZ").body == "{\"ok\":true}");
-    CHECK(fs::exists(fixture.root / "Songs/Name + test/Easy.osu"));
-    CHECK(fs::exists(fixture.root / "Songs/Name + test/song.ogg"));
-    CHECK(fs::exists(fixture.root / ".wireless/Name + test.OSZ"));
-    CHECK(fs::exists(fixture.root / ".wireless/.install-0/keep"));
-
-    fixture.write(upload, zip);
-    checkError(fixture.install("name%20%2B%20test.osz"), 409);
-    fixture.write(upload, "not a ZIP");
-    checkError(fixture.install("Broken.osz"), 422);
-    CHECK_FALSE(fs::exists(fixture.root / "Songs/Broken"));
-    fixture.write(upload, zip);
-    checkError(fixture.install("..%2FUnsafe.osz"), 400);
-    fixture.write(upload, zip);
-    CHECK(fixture.install("upload.osz").status == 200);
-    CHECK(fs::exists(fixture.root / "Songs/upload/Easy.osu"));
-
-    fixture.write(upload, zip);
-    fixture.stop = true;
-    checkError(fixture.install("Stopped.osz"), 503);
-    CHECK_FALSE(fs::exists(fixture.root / "Songs/Stopped"));
-    CHECK_FALSE(fs::exists(fixture.root / upload));
-    CHECK_FALSE(fs::exists(fixture.root / ".wireless/.install-1"));
-
-    fixture.stop = false;
-    checkError(fixture.request("GET", "/api/install?name=Stopped.osz"), 405);
-    checkError(fixture.request("GET", "/api/unknown"), 404);
-    checkError(fixture.request("POST", "/api/delete", "kind=cache&kind=song"), 400);
+    const auto songs = fixture.root / "Songs";
+    const std::string sound(130000, '\x83');
+    const auto bytes = stream({{"Easy.osu", chart}, {"song.ogg", sound},
+                               {"art/Cover.PNG", "cover"}, {"empty", ""}});
+    REQUIRE(fixture.install("Name%20%2B%20test.OSZ", bytes).status == 200);
+    const auto folder = songs / "Name + test";
+    CHECK(fs::file_size(folder / "empty") == 0);
+    CHECK(fs::file_size(folder / "art/Cover.PNG") == 5);
+    CHECK(contains(fixture.request("GET", "/api/library").body, "\"name\":\"Easy\""));
+    const auto replacement = stream({{"Easy.osu", chart}, {"song.ogg", "different"}});
+    checkError(fixture.install("name%20%2B%20test.osz", replacement), 409);
+    std::ifstream audio(folder / "song.ogg", std::ios::binary);
+    const std::string installed{std::istreambuf_iterator<char>(audio), {}};
+    CHECK(installed == sound);
+    CHECK_FALSE(fs::exists(fixture.root / ".wireless"));
 }
 
-TEST_CASE("Wireless library preserves files behind cache and staging symlinks")
+TEST_CASE("Wireless rejects damaged manifests, corrupt data and incomplete songs without leaving files")
+{
+    Fixture fixture;
+    const auto songs = fixture.root / "Songs";
+    fs::create_directory(songs);
+    const auto valid = stream({{"Easy.osu", chart}, {"song.ogg", std::string(90000, 'a')}});
+    auto broken = valid;
+    broken[broken.find("Easy.osu")] = 'X';
+    checkError(fixture.install("Changed.osz", broken), 422);
+    broken = valid;
+    broken.back() ^= 1;
+    checkError(fixture.install("Corrupt.osz", broken), 422);
+    checkError(fixture.install("Truncated.osz", std::string_view(valid).substr(0, valid.size() - 1), valid.size()), 422);
+    checkError(fixture.install("Trailing.osz", valid + "x"), 422);
+    checkError(fixture.install("Missing.osz", stream({{"Easy.osu", chart}})), 422);
+    checkError(fixture.install("..%2FUnsafe.osz", valid), 400);
+    checkError(fixture.install("Escape.osz", stream({{"Easy.osu", chart}, {"song.ogg", "a"},
+                                                    {"../escape.txt", "x"}})), 422);
+    checkError(fixture.install("Alias.osz", stream({{"Easy.osu", chart}, {"song.ogg", "a"},
+                                                   {"Song.ogg", "b"}})), 422);
+    CHECK(fs::is_empty(songs));
+    CHECK_FALSE(fs::exists(fixture.root / "escape.txt"));
+    REQUIRE(fixture.install("Truncated.osz", valid).status == 200);
+}
+
+TEST_CASE("Stopping a wireless transfer during a file removes the unfinished song")
+{
+    Fixture fixture;
+    const auto bytes = stream({{"Easy.osu", chart}, {"song.ogg", std::string(150000, 'a')}});
+    std::size_t sent = 0;
+    const auto response = wireless::installStream(fixture.root.string(), "/api/install?name=Stop.osz",
+        bytes.size(), [&](void* dest, std::size_t size) {
+            if (size > bytes.size() - sent)
+                return false;
+            std::memcpy(dest, bytes.data() + sent, size);
+            sent += size;
+            if (sent > 70000)
+                fixture.stop = true;
+            return true;
+        }, fixture.stop);
+    checkError(response, 503);
+    CHECK(sent < bytes.size());
+    CHECK(fs::is_empty(fixture.root / "Songs"));
+}
+
+TEST_CASE("Wireless storage rejects symlinks and unsupported requests")
 {
     Fixture fixture;
     fixture.write("../outside/12345678.bin", "private");
-    fixture.write("../outside/upload.osz", "private");
     REQUIRE(fs::create_directory(fixture.root / "cache"));
-    REQUIRE(fs::create_directory(fixture.root / ".wireless"));
     fs::create_directory_symlink(fixture.base / "outside", fixture.root / "cache/backgrounds");
-    fs::create_symlink(fixture.base / "outside/upload.osz", fixture.root / ".wireless/upload.osz");
-
+    fs::create_directory_symlink(fixture.base / "outside", fixture.root / "Songs");
     checkError(fixture.request("POST", "/api/delete", "kind=cache"), 500);
-    checkError(fixture.install("New.osz"), 400);
-    CHECK(fs::is_symlink(fixture.root / ".wireless/upload.osz"));
-    CHECK(fs::exists(fixture.base / "outside/upload.osz"));
     CHECK(fs::exists(fixture.base / "outside/12345678.bin"));
+    checkError(fixture.install("New.osz", stream({{"Easy.osu", chart}, {"song.ogg", "a"}})), 500);
+    CHECK_FALSE(fs::exists(fixture.base / "outside/New"));
+    checkError(fixture.request("GET", "/api/install?name=Stopped.osz"), 405);
+    checkError(fixture.request("GET", "/api/unknown"), 404);
+    checkError(fixture.request("POST", "/api/delete", "kind=cache&kind=cache"), 400);
 }

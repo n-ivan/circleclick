@@ -11,7 +11,9 @@ See [test expectations](tests.md) for how to choose behavioral assertions.
 `make test` includes loopback socket tests. Allow local listening for
 the test process. `make test-web` builds and checks the actual WebAssembly
 module and bundled worker with Node and Python 3. It exercises valid and
-invalid archives, metadata, asset preservation, filtering and repackaging.
+invalid archives, metadata, asset preservation, filtering, stream lengths
+and CRC32 checksums. The host tests also cover corruption, interrupted
+uploads, path conflicts, cleanup and retry without overwriting an existing song.
 Run `npm --prefix web run check` to repeat the strict type check.
 
 Use [make manager](wireless.md#local-development) with disposable files,

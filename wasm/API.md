@@ -54,9 +54,9 @@ The chart count covers root-level osu!standard charts with usable audio, as
 determined by the shared importer. Title and artist come from the first such
 chart in ZIP directory order and may be empty. Artwork paths are absolute,
 unique paths to existing referenced background files for those charts. The
-worker can read or overwrite the artwork at those paths, then package the
-contents of `songDirectory` as ZIP STORE, with the charts at the ZIP root.
-Use the original archive basename as the prepared ZIP's upload name.
+worker can read or overwrite the artwork at those paths, then send the
+contents of `songDirectory` using the [wireless transfer format](../docs/wireless.md#transfer-format).
+Use the original archive basename as the upload name.
 
 Failure returns `{"error":"message"}`. The adapter owns its return string
 until the next call. The worker owns its MEMFS inputs and successful outputs.

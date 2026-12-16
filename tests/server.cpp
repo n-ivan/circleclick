@@ -5,10 +5,11 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
+#include <functional>
 #include <string_view>
 #include <thread>
 
@@ -30,6 +31,8 @@ const std::string binary = "Content-Type: application/octet-stream\r\n";
 const std::string installTarget = "/api/install?name=My%20Song.osz";
 const std::string form = "kind=chart&song=A%26B&chart=Hard+Mix.osu";
 const std::string fileBytes = std::string("PK\0\377", 4) + std::string(40 * 1024, '\x83');
+const std::string streamBytes = "CCS1" + fileBytes;
+std::atomic<bool> installStarted{false};
 const std::string library = R"({"songs":[],"archives":[],"usage":{"songs":0,"cache":0,"settings":0,"scores":0,"archives":0,"free":0}})";
 
 struct Socket {
@@ -212,18 +215,27 @@ Response handle(const std::string& root, const std::string& method, const std::s
         return {200, {}, root + "/art.png", "image/png"};
     if (method == "POST" && target == "/api/delete" && body == form)
         return {200, R"({"ok":true})", {}, "application/json"};
-    if (method == "POST" && (target == installTarget || target == "/api/install?name=duplicate.osz")) {
-        if (body != root + "/.wireless/upload.osz")
-            return {500, R"({"error":"Unexpected staging path"})", {}, "application/json"};
-        std::ifstream stream(body, std::ios::binary);
-        const std::string archive((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-        if (archive != fileBytes)
-            return {500, R"({"error":"Unexpected staged bytes"})", {}, "application/json"};
-        if (target != installTarget)
-            return {409, R"({"error":"Duplicate"})", {}, "application/json"};
-        return {200, R"({"ok":true})", {}, "application/json"};
-    }
     return {404, R"({"error":"Unknown endpoint"})", {}, "application/json"};
+}
+
+Response installStream(const std::string&, const std::string& target, std::uint64_t length,
+                       const std::function<bool(void*, std::size_t)>& readExact, std::atomic<bool>&)
+{
+    installStarted.store(true);
+    std::array<char, 4> magic{};
+    if (length < magic.size() || !readExact(magic.data(), magic.size()))
+        return {422, R"({"error":"Incomplete stream"})", {}, "application/json"};
+    std::string payload(static_cast<std::size_t>(length - magic.size()), '\0');
+    if (!readExact(payload.data(), payload.size()))
+        return {422, R"({"error":"Incomplete stream"})", {}, "application/json"};
+    char extra;
+    if (readExact(&extra, 1) || std::string_view(magic.data(), magic.size()) != "CCS1" || payload != fileBytes)
+        return {500, R"({"error":"Unexpected stream bytes"})", {}, "application/json"};
+    if (target == "/api/install?name=duplicate.osz")
+        return {409, R"({"error":"Duplicate"})", {}, "application/json"};
+    if (target != installTarget)
+        return {404, R"({"error":"Unknown endpoint"})", {}, "application/json"};
+    return {200, R"({"ok":true})", {}, "application/json"};
 }
 
 } // namespace wireless
@@ -363,11 +375,10 @@ TEST_CASE("Wireless rejects foreign origins and ambiguous request framing")
     checkError(requestReply(server, server.start("GET", "/" + std::string(4096, 'a')) + "\r\n"), 414);
 }
 
-TEST_CASE("Wireless streams binary uploads, preserves library errors, and cleans staging")
+TEST_CASE("Wireless streams binary uploads and preserves library errors")
 {
     Server server;
     const auto staging = server.sandbox.path / ".wireless";
-    const auto staged = staging / "upload.osz";
     const auto request = server.start("POST", installTarget);
     {
         Socket unauthorized;
@@ -375,29 +386,24 @@ TEST_CASE("Wireless streams binary uploads, preserves library errors, and cleans
         sendAll(unauthorized, request + binary + "Content-Length: 100\r\n\r\n");
         checkError(readReply(unauthorized), 401);
     }
-    checkError(requestReply(server, request + auth + binary + "Content-Length: 1073741825\r\n\r\n"), 413);
+    checkError(requestReply(server, request + auth + binary + "Content-Length: 540057613\r\n\r\n"), 413);
     checkError(post(server, installTarget, auth + plain, "PK"), 415);
-    CHECK_FALSE(fs::exists(staging));
 
-    fs::create_directory(staging);
-    writeFile(staged, "stale");
-    const auto truncated = requestReply(server, request + auth + binary + "Content-Length: 100\r\n\r\nPK");
+    const auto truncated = requestReply(server, request + auth + binary + "Content-Length: 100\r\n\r\nCCS1");
     checkError(truncated, 400);
-    CHECK_FALSE(fs::exists(staged));
 
     Socket client;
     server.connectClient(client);
-    const auto header = request + auth + binary + "Content-Length: " + std::to_string(fileBytes.size());
+    const auto header = request + auth + binary + "Content-Length: " + std::to_string(streamBytes.size());
     sendAll(client, header + "\r\n\r");
     std::this_thread::sleep_for(10ms);
-    sendAll(client, "\n" + fileBytes);
+    sendAll(client, "\n" + streamBytes);
     const auto installed = readReply(client);
     CHECK(installed.status == 200);
     CHECK(installed.body == R"({"ok":true})");
-    CHECK_FALSE(fs::exists(staged));
 
-    checkError(post(server, "/api/install?name=duplicate.osz", auth + binary, fileBytes), 409);
-    CHECK_FALSE(fs::exists(staged));
+    checkError(post(server, "/api/install?name=duplicate.osz", auth + binary, streamBytes), 409);
+    CHECK_FALSE(fs::exists(staging));
 }
 
 TEST_CASE("Wireless times out incomplete headers and stops an in-progress upload")
@@ -410,18 +416,18 @@ TEST_CASE("Wireless times out incomplete headers and stops an in-progress upload
         checkError(readReply(slow), 408);
     }
 
+    installStarted.store(false);
     Socket upload;
     server.connectClient(upload);
-    sendAll(upload, server.start("POST", installTarget) + auth + binary + "Content-Length: 100\r\n\r\nPK");
-    const auto staged = server.sandbox.path / ".wireless" / "upload.osz";
+    sendAll(upload, server.start("POST", installTarget) + auth + binary + "Content-Length: 100\r\n\r\nCCS1");
     const auto deadline = std::chrono::steady_clock::now() + 2s;
-    while (!fs::exists(staged) && std::chrono::steady_clock::now() < deadline)
+    while (!installStarted.load() && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(10ms);
-    REQUIRE(fs::exists(staged));
+    REQUIRE(installStarted.load());
     const auto beforeStop = std::chrono::steady_clock::now();
     server.finish();
     CHECK(std::chrono::steady_clock::now() - beforeStop < 1s);
     CHECK(server.result);
     CHECK(fcntl(server.listener.fd, F_GETFL) == server.originalFlags);
-    CHECK_FALSE(fs::exists(staged));
+    CHECK_FALSE(fs::exists(server.sandbox.path / ".wireless"));
 }

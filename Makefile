@@ -78,7 +78,7 @@ build/manager-host: build/host/tools/manager.o $(filter-out build/host/tests/%,$
 
 HOME_LAYERS := assets/stereo/sky.png assets/stereo/city.png assets/stereo/rail.png \
                assets/stereo/blossoms.png assets/stereo/wordmark.png assets/stereo/vinyl.png
-circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(ROMFS)/fflate.txt $(WEB_TARGETS)
+circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(WEB_TARGETS)
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
 
 build/circleclick.smdh: assets/icon.png Makefile
@@ -97,10 +97,6 @@ $(ROMFS)/menu.bcfnt: assets/Lato-BlackItalic.ttf Makefile
 	mkdir -p $(@D)
 	seq 32 126 > build/menu-glyphs.txt
 	$(DEVKITPRO)/tools/bin/mkbcfnt -s 26 -w build/menu-glyphs.txt -o $@ $<
-
-$(ROMFS)/fflate.txt: web/node_modules/.installed
-	mkdir -p $(@D)
-	cp web/node_modules/fflate/LICENSE $@
 
 $(ROMFS)/OFL.txt: assets/OFL.txt
 	mkdir -p $(@D)

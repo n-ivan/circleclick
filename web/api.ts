@@ -103,7 +103,7 @@ export class Api {
     return this.textPost<{ ok: true }>("/api/delete", new URLSearchParams({ ...target }).toString());
   }
 
-  install(name: string, archive: Blob, signal: AbortSignal, progress: (sent: number) => void): Promise<void> {
+  install(name: string, stream: Blob, signal: AbortSignal, progress: (sent: number) => void): Promise<void> {
     const token = this.token;
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
@@ -117,8 +117,8 @@ export class Api {
       xhr.responseType = "json";
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
-      xhr.upload.onprogress = (event) => progress(Math.min(event.loaded, archive.size));
-      xhr.upload.onload = () => progress(archive.size);
+      xhr.upload.onprogress = (event) => progress(Math.min(event.loaded, stream.size));
+      xhr.upload.onload = () => progress(stream.size);
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.ok === true) {
           resolve();
@@ -133,7 +133,8 @@ export class Api {
       xhr.onerror = () => reject(new Error("The connection to the 3DS was interrupted."));
       xhr.onabort = () => reject(new DOMException("Transfer cancelled.", "AbortError"));
       xhr.onloadend = () => signal.removeEventListener("abort", abort);
-      xhr.send(archive);
+      // A Blob lets the browser send Content-Length from its known size.
+      xhr.send(stream);
     });
   }
 }

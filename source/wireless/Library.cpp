@@ -401,63 +401,42 @@ Response remove(const std::string& root, const Fields& args)
     return error(400, "Invalid deletion request.");
 }
 
-struct Upload {
-    std::string path, directory;
-
-    ~Upload()
-    {
-        unlink(path.c_str());
-        if (!directory.empty())
-            rmdir(directory.c_str());
-    }
-
-    bool nameArchive(const std::string& staging, const std::string& name)
-    {
-        // Claim a private staging directory so rename cannot replace a stale file,
-        // including when the requested basename is upload.osz itself.
-        for (int index = 0; index < 100; ++index) {
-            auto candidate = staging + "/.install-" + std::to_string(index);
-            if (mkdir(candidate.c_str(), 0700) == 0) {
-                directory = std::move(candidate);
-                auto archive = directory + "/" + name;
-                if (std::rename(path.c_str(), archive.c_str()) != 0)
-                    return false;
-                path = std::move(archive);
-                return true;
-            }
-            if (errno != EEXIST)
-                return false;
-        }
-        return false;
-    }
-};
-
-Response install(const std::string& root, const std::string& requestRoot, std::string_view query,
-                 const std::string& body, const std::atomic<bool>& stop)
+std::string libraryRoot(const std::string& root)
 {
-    const auto staging = root + "/.wireless";
-    const auto source = staging + "/upload.osz";
-    if (body != requestRoot + "/.wireless/upload.osz" ||
-        inspect(staging) != File::Directory || inspect(source) != File::Regular)
-        return error(400, "Staged upload is missing.");
-    Upload upload{source, {}};
+    if (root.empty() || root.find('\0') != root.npos)
+        return {};
+    const auto last = root.find_last_not_of('/');
+    const auto base = last == root.npos ? "/" : root.substr(0, last + 1);
+    return inspect(base) == File::Directory ? base : std::string{};
+}
+
+}
+
+Response installStream(const std::string& root, const std::string& target, std::uint64_t length,
+                       const std::function<bool(void*, std::size_t)>& readExact, std::atomic<bool>& stop)
+{
+    const auto base = libraryRoot(root);
+    if (base.empty())
+        return error(500, "Cannot open library storage.");
+    constexpr std::string_view prefix = "/api/install?";
+    if (target.compare(0, prefix.size(), prefix) != 0)
+        return error(400, "Expected an .osz filename.");
+    const auto query = std::string_view(target).substr(prefix.size());
     const auto args = fields(query);
     const auto name = args ? field(*args, "name") : std::string{};
     if (!args || args->size() != 1 || name.size() <= 4 || name.size() > 255 ||
         !archiveId(name) || name.front() == '.' || name.find_first_of("<>\"|?*") != name.npos ||
         name[name.size() - 5] == '.' || name[name.size() - 5] == ' ')
         return error(400, "Invalid .osz filename.");
-    const auto songs = root + "/Songs";
+    const auto songs = base + "/Songs";
     const auto location = inspect(songs);
     if (location != File::Directory && location != File::Missing)
         return error(500, "Cannot open the Songs directory.");
     if (stop)
         return error(503, "Wireless library stopped.");
-    if (!upload.nameArchive(staging, name))
-        return error(500, "Cannot stage the archive for import.");
     Import::Progress progress;
     progress.sessionStop = &stop;
-    const auto result = Import::importArchive(upload.path, songs, {}, progress);
+    const auto result = Import::importStream(name, songs, length, readExact, progress);
     switch (result.status) {
     case Import::Status::Imported: return ok();
     case Import::Status::Duplicate: return error(409, result.message);
@@ -467,23 +446,18 @@ Response install(const std::string& root, const std::string& requestRoot, std::s
     return error(500, "Cannot import the archive.");
 }
 
-}
-
 Response handle(const std::string& root, const std::string& method, const std::string& target,
                 const std::string& body, std::atomic<bool>& stop)
 {
-    if (root.empty() || root.find('\0') != root.npos)
-        return error(500, "Cannot open library storage.");
-    const auto last = root.find_last_not_of('/');
-    const auto base = last == root.npos ? "/" : root.substr(0, last + 1);
-    if (inspect(base) != File::Directory)
+    const auto base = libraryRoot(root);
+    if (base.empty())
         return error(500, "Cannot open library storage.");
     const std::string_view raw(target);
     const auto split = raw.find('?');
     const auto path = raw.substr(0, split);
     const auto query = split == raw.npos ? std::string_view{} : raw.substr(split + 1);
     if (path == "/api/install")
-        return method == "POST" ? install(base, root, query, body, stop) : error(405, "Use POST.");
+        return error(405, "Use a streaming POST.");
     if (stop)
         return error(503, "Wireless library stopped.");
     if (path == "/api/library" || path == "/api/art") {

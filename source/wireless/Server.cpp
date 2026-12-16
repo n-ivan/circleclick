@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <string_view>
@@ -16,7 +17,6 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <unistd.h>
 
 namespace wireless {
@@ -30,8 +30,7 @@ using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
 constexpr std::size_t bufferSize = 8192;
 constexpr std::size_t textLimit = 8192;
 constexpr std::size_t targetLimit = 4096;
-constexpr std::uint64_t uploadLimit = 1ULL << 30;
-constexpr std::uint64_t diskReserve = 16ULL << 20;
+constexpr std::uint64_t uploadLimit = (512ULL << 20) + 12 + 4096ULL * (10 + 768);
 constexpr auto ioIdle = 5s;
 
 bool retryable(int error)
@@ -509,24 +508,6 @@ void sendFile(const Connection& socket, std::vector<char>& buffer, int status, c
     }
 }
 
-bool hasSpace(const std::string& root, std::uint64_t bytes)
-{
-    struct statvfs space{};
-    if (statvfs(root.c_str(), &space) != 0)
-        return false;
-    const std::uint64_t block = space.f_frsize ? space.f_frsize : space.f_bsize;
-    if (!block)
-        return false;
-    const auto blocks = [block](std::uint64_t size) { return size / block + (size % block != 0); };
-    return space.f_bavail >= blocks(bytes) + blocks(diskReserve);
-}
-
-struct StagedUpload {
-    const std::string path;
-
-    ~StagedUpload() { unlink(path.c_str()); }
-};
-
 void sendResponse(const Connection& socket, std::vector<char>& buffer, const Response& response)
 {
     if (response.type.empty() || response.type.find_first_of("\r\n") != std::string::npos) {
@@ -542,47 +523,41 @@ void sendResponse(const Connection& socket, std::vector<char>& buffer, const Res
 void install(const Connection& socket, std::vector<char>& buffer, std::string_view prefix,
              const std::string& root, const Request& request, std::atomic<bool>& stop)
 {
-    const auto directory = root + "/.wireless";
-    struct stat info{};
-    if ((mkdir(directory.c_str(), 0700) != 0 && errno != EEXIST)
-        || lstat(directory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) {
-        sendError(socket, 507);
-        return;
-    }
-    const auto path = directory + "/upload.osz";
-    if ((unlink(path.c_str()) != 0 && errno != ENOENT) || !hasSpace(root, request.length)) {
-        sendError(socket, 507);
-        return;
-    }
-    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (fd < 0) {
-        sendError(socket, 507);
-        return;
-    }
-    StagedUpload upload{path};
-    File file(fdopen(fd, "wb"), std::fclose);
-    if (!file) {
-        close(fd);
-        sendError(socket, 507);
-        return;
-    }
+    auto remaining = request.length;
+    auto pending = prefix.substr(0, static_cast<std::size_t>(std::min<std::uint64_t>(remaining, prefix.size())));
+    const auto deadline = Clock::now() + 10min;
+    int error = 0;
+    const auto readExact = [&](void* destination, std::size_t size) {
+        if (size > remaining || error || stop.load())
+            return false;
+        auto* output = static_cast<char*>(destination);
+        while (size > 0) {
+            if (pending.empty()) {
+                const auto capacity = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+                const auto count = socket.read(buffer.data(), capacity, std::min(deadline, Clock::now() + ioIdle));
+                if (count <= 0) {
+                    error = count < 0 && errno == ETIMEDOUT ? 408 : 400;
+                    return false;
+                }
+                pending = std::string_view(buffer.data(), static_cast<std::size_t>(count));
+            }
+            const auto count = std::min(size, pending.size());
+            std::memcpy(output, pending.data(), count);
+            pending.remove_prefix(count);
+            remaining -= count;
+            output += count;
+            size -= count;
+        }
+        return true;
+    };
 
-    const int error = receiveBody(socket, buffer, prefix, request.length, Clock::now() + 10min,
-        [&](std::string_view chunk) {
-            return std::fwrite(chunk.data(), 1, chunk.size(), file.get()) == chunk.size();
-        });
-    const int closeResult = std::fclose(file.release());
-    if (error) {
-        sendError(socket, error);
-        return;
-    }
+    const auto response = installStream(root, request.target, request.length, readExact, stop);
     if (stop.load())
         return;
-    if (closeResult != 0 || !hasSpace(root, 0)) {
-        sendError(socket, 507);
-        return;
-    }
-    sendResponse(socket, buffer, handle(root, request.method, request.target, upload.path, stop));
+    if (error)
+        sendError(socket, error);
+    else
+        sendResponse(socket, buffer, response);
 }
 
 struct Asset {

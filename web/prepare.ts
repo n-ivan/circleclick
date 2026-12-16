@@ -9,7 +9,7 @@ export interface Prepared {
   artist: string;
   difficulties: number;
   art?: Blob;
-  archive: Blob;
+  stream: Blob;
 }
 
 export function prepare(file: File, options: Options, signal: AbortSignal): Promise<Prepared> {

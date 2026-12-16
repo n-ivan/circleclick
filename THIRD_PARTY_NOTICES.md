@@ -27,7 +27,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-The wireless transfer worker uses [fflate 0.8.2](https://github.com/101arrowz/fflate) to package prepared songs.
+The browser worker tests use [fflate 0.8.2](https://github.com/101arrowz/fflate) to create beatmap fixtures.
 
 MIT License
 

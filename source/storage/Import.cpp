@@ -1,8 +1,6 @@
 #include "storage/Import.hpp"
 #include "beatmap/BeatmapParser.hpp"
-#ifdef __EMSCRIPTEN__
 #include "storage/ImportText.hpp"
-#endif
 
 #include <algorithm>
 #include <array>
@@ -44,6 +42,7 @@ constexpr std::size_t bufferSize = 32 * 1024;
 
 using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
 using Directory = std::unique_ptr<DIR, decltype(&closedir)>;
+using ReadExact = std::function<bool(void*, std::size_t)>;
 
 std::string folded(std::string_view path)
 {
@@ -333,6 +332,65 @@ std::string inspect(FILE* file, const Options& options, const Progress& progress
     return {};
 }
 
+std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
+                          const Progress& progress, Plan& plan)
+{
+    constexpr std::size_t recordSize = 10;
+    constexpr std::size_t checksumSize = 4;
+    std::array<unsigned char, 8> header{};
+    if (length < header.size() + checksumSize ||
+        length > header.size() + maxEntries * (recordSize + maxName) + checksumSize + maxOutputBytes)
+        return "Invalid stream length.";
+
+    auto remaining = length;
+    uLong crc = crc32(0, Z_NULL, 0);
+    const auto readManifest = [&](void* bytes, std::size_t size) {
+        if (progress.cancelled() || size > remaining - checksumSize || !readExact(bytes, size))
+            return false;
+        remaining -= size;
+        crc = crc32(crc, static_cast<const unsigned char*>(bytes), size);
+        return true;
+    };
+    if (!readManifest(header.data(), header.size()) ||
+        std::string_view(reinterpret_cast<const char*>(header.data()), 4) != "CCS1")
+        return "Invalid stream header.";
+    const auto count = dword(header.data() + 4);
+    if (count == 0 || count > maxEntries)
+        return "Invalid stream file count.";
+
+    std::map<std::string, Path> paths;
+    plan.files.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::array<unsigned char, recordSize> record{};
+        if (!readManifest(record.data(), record.size()))
+            return "Cannot read a stream manifest record.";
+        const auto nameSize = word(record.data());
+        const auto size = dword(record.data() + 2);
+        if (nameSize == 0 || nameSize > maxName)
+            return "Invalid stream file name length.";
+        if (size > maxOutputBytes - plan.bytes)
+            return "The extracted song exceeds 512 MiB.";
+        std::string path(nameSize, '\0');
+        if (!readManifest(path.data(), path.size()))
+            return "Cannot read a stream file name.";
+        if (!detail::validUtf8(path) || !addPath(paths, plan, path, false))
+            return "Unsafe or conflicting stream file path.";
+        plan.bytes += size;
+        plan.hasChart |= path.find('/') == std::string::npos && endsWith(folded(path), ".osu");
+        plan.files.push_back({std::move(path), 0, size, size, dword(record.data() + 6), 0, 0});
+    }
+
+    std::array<unsigned char, checksumSize> checksum{};
+    if (remaining - checksum.size() != plan.bytes)
+        return "Stream length does not match the manifest.";
+    if (progress.cancelled() || !readExact(checksum.data(), checksum.size()) ||
+        dword(checksum.data()) != crc)
+        return "Invalid stream manifest checksum.";
+    if (!plan.hasChart)
+        return "The archive has no .osu chart at its root.";
+    return {};
+}
+
 struct Stage
 {
     std::string root;
@@ -386,7 +444,7 @@ struct Extraction
         progress.completed = completed * (Progress::total - 1) / total;
     }
 
-    bool entry(FILE* source, FILE* target, const Entry& item)
+    bool entry(const ReadExact& readExact, FILE* target, const Entry& item)
     {
         std::uint32_t remaining = item.compressed;
         std::uint32_t written = 0;
@@ -401,12 +459,10 @@ struct Extraction
             return true;
         };
 
-        if (std::fseek(source, item.data, SEEK_SET) != 0)
-            return false;
         if (item.method == 0) {
             while (remaining && !progress.cancelled()) {
                 const auto size = std::min<std::size_t>(input.size(), remaining);
-                if (std::fread(input.data(), 1, size, source) != size || !write(input.data(), size))
+                if (!readExact(input.data(), size) || !write(input.data(), size))
                     return false;
                 remaining -= size;
             }
@@ -418,7 +474,7 @@ struct Extraction
             while (!progress.cancelled()) {
                 if (!stream.avail_in && remaining) {
                     const auto size = std::min<std::size_t>(input.size(), remaining);
-                    if (std::fread(input.data(), 1, size, source) != size)
+                    if (!readExact(input.data(), size))
                         break;
                     stream.next_in = input.data();
                     stream.avail_in = size;
@@ -566,7 +622,7 @@ Result destinationStatus(const std::string& songs, const std::string& name)
     }
 }
 
-Result extract(FILE* source, const Plan& plan, const std::string& songs,
+Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const std::string& songs,
                const std::string& name, Progress& progress, Stage& stage, SongMetadata* metadata)
 {
     if (progress.cancelled())
@@ -601,7 +657,8 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
             close(fd);
             return failure("Cannot open archive output " + item.name + ".");
         }
-        const bool valid = extraction->entry(source, target, item);
+        const bool valid = (!zip || std::fseek(zip, item.data, SEEK_SET) == 0) &&
+            extraction->entry(readExact, target, item);
         const bool closed = std::fclose(target) == 0;
         if (progress.cancelled())
             return cancelled();
@@ -662,6 +719,16 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
     return destination;
 }
 
+Result extractAndClean(FILE* zip, const ReadExact& readExact, const Plan& plan, const std::string& songs,
+                       const std::string& name, Progress& progress, SongMetadata* metadata)
+{
+    Stage stage;
+    auto result = extract(zip, readExact, plan, songs, name, progress, stage, metadata);
+    if (!stage.clean())
+        result.message += " Could not remove the staging folder.";
+    return result;
+}
+
 Result runImport(const std::string& archive, const std::string& songs, const Options& options,
                  Progress& progress, SongMetadata* metadata)
 {
@@ -692,11 +759,37 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
     if (!error.empty())
         return failure(error);
 
-    Stage stage;
-    auto result = extract(file.get(), plan, songs, name, progress, stage, metadata);
-    if (!stage.clean())
-        result.message += " Could not remove the staging folder.";
-    return result;
+    const auto readExact = [&](void* bytes, std::size_t size) {
+        return std::fread(bytes, 1, size, file.get()) == size;
+    };
+    return extractAndClean(file.get(), readExact, plan, songs, name, progress, metadata);
+}
+
+Result runStream(const std::string& archiveName, const std::string& songs, std::uint64_t length,
+                 const ReadExact& readExact, Progress& progress)
+{
+    if (progress.cancelled())
+        return cancelled();
+    if (!endsWith(folded(archiveName), ".osz"))
+        return failure("Select an .osz archive.");
+    const auto name = archiveName.substr(0, archiveName.size() - 4);
+    if (!safeComponent(name) || name.front() == '.' || !detail::validUtf8(name))
+        return failure("The archive name cannot be used as a song folder.");
+    if (!ensureDirectory(songs))
+        return failure("Cannot create or open the Songs directory.");
+    const auto destination = destinationStatus(songs, name);
+    if (progress.cancelled())
+        return cancelled();
+    if (destination.status != Status::Imported)
+        return destination;
+
+    Plan plan;
+    const auto error = inspectStream(length, readExact, progress, plan);
+    if (progress.cancelled())
+        return cancelled();
+    if (!error.empty())
+        return failure(error);
+    return extractAndClean(nullptr, readExact, plan, songs, name, progress, nullptr);
 }
 }
 
@@ -736,6 +829,17 @@ Result importArchive(const std::string& archivePath, const std::string& songsDir
     progress.completed = 0;
     progress.phase = Phase::Inspecting;
     auto result = runImport(archivePath, songsDirectory, options, progress, metadata);
+    progress.phase = Phase::Finished;
+    return result;
+}
+
+Result importStream(const std::string& archiveName, const std::string& songsDirectory,
+                    std::uint64_t length, const std::function<bool(void*, std::size_t)>& readExact,
+                    Progress& progress)
+{
+    progress.completed = 0;
+    progress.phase = Phase::Inspecting;
+    auto result = runStream(archiveName, songsDirectory, length, readExact, progress);
     progress.phase = Phase::Finished;
     return result;
 }
