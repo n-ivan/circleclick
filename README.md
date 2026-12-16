@@ -93,8 +93,10 @@ adjust a value. Press A to toggle, bind a button or start calibration.
   In Tablet or Hybrid, select either hit button, let the Circle Pad center,
   then flick it to bind. For example, keep L and replace D-pad Right.
   Flick past 40% travel in any direction to hit. Hold it out for sliders
-  and spinners. Return within 25% of center to release. Alternating across
-  center hits on each side, even during fast reversals. The stylus still
+  and spinners. Return within 35% of center to release. To hit twice in
+  the same direction, pull back about 20% of full travel and push out
+  again by about 15%. This keeps a hold active until you release.
+  Alternating across center hits on each side, even during fast reversals. The stylus still
   aims. Touch mode and menu navigation are unchanged.
 - **[Audio](docs/sound.md)** adjusts music, hitsounds and menu sounds
   separately. Drag a bar or use 5% steps. Both effect sliders preview

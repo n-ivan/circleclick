@@ -1,5 +1,7 @@
 #include "input/Controls.hpp"
 #include "gameplay/Mods.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -7,7 +9,8 @@ namespace practice {
 
 bool PadHit::update(int x, int y, bool enabled)
 {
-    constexpr int release = 39, press = 62;
+    constexpr int release = 55, press = 62;
+    constexpr int pullback = 31, repush = 24;
     int radiusSquared = x * x + y * y;
     if (radiusSquared <= release * release) {
         state = State::Ready;
@@ -20,7 +23,7 @@ bool PadHit::update(int x, int y, bool enabled)
 
     // A fast reversal can cross the release zone entirely between samples.
     // Check the chord's distance from centre, ignoring turns around the rim.
-    if (state == State::Held && lastX * x + lastY * y < 0) {
+    if (held() && lastX * x + lastY * y < 0) {
         int dx = x - lastX, dy = y - lastY;
         long long cross = lastX * y - lastY * x;
         if (cross * cross <= 1LL * release * release * (dx * dx + dy * dy))
@@ -28,9 +31,26 @@ bool PadHit::update(int x, int y, bool enabled)
     }
     lastX = x;
     lastY = y;
-    if (state != State::Ready || radiusSquared < press * press)
+    // Track peak and trough across frames. A partial pullback rearms the
+    // next flick without breaking a slider or spinner hold.
+    float radius = std::sqrt(float(radiusSquared));
+    if (state == State::Held) {
+        extreme = std::max(extreme, radius);
+        if (extreme - radius >= pullback) {
+            state = State::PulledBack;
+            extreme = radius;
+        }
+        return false;
+    }
+    if (state == State::PulledBack) {
+        extreme = std::min(extreme, radius);
+        if (radius - extreme < repush)
+            return false;
+    }
+    if (radius < press)
         return false;
     state = State::Held;
+    extreme = radius;
     return true;
 }
 

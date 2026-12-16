@@ -12,15 +12,43 @@ TEST_CASE("Circle Pad - centre drift and threshold jitter do not repeat a held h
     CHECK_FALSE(pad.update(30, 25, true));
     CHECK_FALSE(pad.update(0, 58, true));
     CHECK(pad.update(45, 45, true));
-    CHECK_FALSE(pad.update(0, 50, true));
+    CHECK_FALSE(pad.update(0, 58, true));
     CHECK(pad.held());
     CHECK_FALSE(pad.update(0, 130, true));
     CHECK_FALSE(pad.update(130, 0, true));
     CHECK_FALSE(pad.update(0, -130, true));
     CHECK(pad.held());
-    CHECK_FALSE(pad.update(15, 15, true));
+    CHECK_FALSE(pad.update(0, 52, true));
     CHECK_FALSE(pad.held());
     CHECK(pad.update(0, -95, true));
+}
+
+TEST_CASE("Circle Pad - repeated outward flicks hit a stream without releasing the hold")
+{
+    PadHit pad;
+    pad.update(0, 0, true);
+    CHECK(pad.update(80, 0, true));
+    for (int stroke = 0; stroke < 3; ++stroke) {
+        for (int x : {135, 120, 104, 89, 94, 103}) {
+            CHECK_FALSE(pad.update(x, 0, true));
+            CHECK(pad.held());
+        }
+        CHECK(pad.update(119, 0, true));
+        CHECK(pad.held());
+    }
+}
+
+TEST_CASE("Circle Pad - a shallow bounce does not retrigger and a reversal resets the pullback")
+{
+    PadHit pad;
+    pad.update(0, 0, true);
+    REQUIRE(pad.update(90, 90, true));
+    CHECK_FALSE(pad.update(77, 77, true));
+    CHECK_FALSE(pad.update(99, 99, true));
+    CHECK_FALSE(pad.update(60, 60, true));
+    CHECK(pad.update(-85, -85, true));
+    CHECK_FALSE(pad.update(-99, -99, true));
+    CHECK(pad.held());
 }
 
 TEST_CASE("Circle Pad - rapid reversals can hit consecutive notes without a sampled centre")

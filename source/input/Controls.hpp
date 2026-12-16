@@ -9,11 +9,12 @@ enum class Mode { Tablet, Touch, Hybrid };
 class PadHit {
 public:
     bool update(int x, int y, bool enabled);
-    bool held() const { return state == State::Held; }
+    bool held() const { return state == State::Held || state == State::PulledBack; }
 
 private:
-    enum class State { Blocked, Ready, Held };
+    enum class State { Blocked, Ready, Held, PulledBack };
     State state = State::Blocked;
+    float extreme = 0;
     int lastX = 0, lastY = 0;
 };
 
