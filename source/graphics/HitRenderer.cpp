@@ -62,17 +62,19 @@ void Renderer::cursor(bool top)
     skin.draw(hit::Disc, center, 1.6f, white);
 }
 
-void Renderer::judgments(bool top)
+void Renderer::judgments(GameplayView view)
 {
     const char* labels[] = {"", "300", "100", "50", "MISS"};
     const u32 colors[] = {white, mint, cyan, yellow, coral};
     Canvas canvas{buffer, menuFont, art, backgrounds};
-    float middle = top ? 200 : 160;
+    float middle = view.top ? 200 : 160;
     for (const auto& judgment : app.chart.recent) {
         int age = app.chart.time - judgment.time;
         if (judgment.grade == Grade::None || age < 0 || age >= 320)
             continue;
-        Point point = screen(judgment.point, top);
+        Point point = view.target(judgment.point);
+        if (judgment.grade != Grade::Miss)
+            point = view.hit(point, age);
         int grade = static_cast<int>(judgment.grade);
         float remaining = hit::burst(age);
         if (remaining > 0 && judgment.grade != Grade::Miss) {

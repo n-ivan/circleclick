@@ -30,6 +30,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `coordinates.cpp` | All 76,800 touch positions, edge padding, stacked notes and slider bounds on both displays |
 | `hit_art.cpp` | Texture coverage, approach rings, hit feedback, slider geometry and spinner tracking |
 | `frame_stats.cpp` | Live FPS, rolling frame time and recovery after a slow frame |
+| `gameplay_stereo.cpp` | Fixed aim, layer order, ring convergence, background coverage and flat lower screen |
 | `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |
 | `library.cpp` | Search, filters, manual expansion, vertical navigation, double taps and scrolling long lists |

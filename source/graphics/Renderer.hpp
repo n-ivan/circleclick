@@ -5,12 +5,15 @@
 #include "graphics/HomeScene.hpp"
 #include "graphics/HitSkin.hpp"
 #include "graphics/FrameStats.hpp"
+#include "graphics/GameplayView.hpp"
 #include <citro2d.h>
 
 namespace practice {
 
 struct Application;
 struct Slider;
+
+C3D_RenderTarget* gameplayTarget(gfxScreen_t screen, gfx3dSide_t side = GFX_LEFT);
 
 class Renderer {
 public:
@@ -32,16 +35,16 @@ private:
     void label(float center, float row, const char* message, u32 color, float size = .48f);
     HitSkin skin;
     void cursor(bool top);
-    void judgments(bool top);
+    void judgments(GameplayView view);
     void hitCircle(Point center, float size, u32 color, int number, bool next);
     void approachRing(Point center, float size, u32 color);
-    void notes(bool top);
-    void spinner(bool top, int remaining, int duration);
-    void sliderBody(const Slider& path, int index, bool top, u32 color, float size);
-    void backdrop(bool top, int dim);
-    void sideMeters();
+    void notes(GameplayView view);
+    void spinner(GameplayView view, int remaining, int duration);
+    void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size);
+    void backdrop(GameplayView view, int dim);
+    void sideMeters(float shift);
     void dashboard(bool top);
-    void playfield(bool top);
+    void playfield(GameplayView view);
     const char* modeName() const;
     C2D_Font menuFont = nullptr;
     C2D_SpriteSheet art = nullptr;

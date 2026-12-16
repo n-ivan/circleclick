@@ -22,9 +22,9 @@ const auto markers = [] {
 }();
 }
 
-void Renderer::spinner(bool top, int remaining, int duration)
+void Renderer::spinner(GameplayView view, int remaining, int duration)
 {
-    Point center = screen(Spinner::center, top);
+    Point center = view.target(Spinner::center);
     const auto& spin = app.chart.spinner;
     Canvas canvas{buffer, menuFont, art, backgrounds};
     bool active = remaining <= 0;
@@ -60,10 +60,12 @@ void Renderer::spinner(bool top, int remaining, int duration)
             std::snprintf(text, sizeof(text), "%s", clear ? "CLEAR" : "SPIN");
         canvas.text(text, center.horizontal, 132, 17, 58, color, true);
     } else {
-        approachRing(center, 86 + 32.f * remaining / app.chart.rules.preempt, white);
+        float progress = float(remaining) / app.chart.rules.preempt;
+        approachRing(view.approach(center, progress), 86 + 32 * progress, white);
         canvas.text("SPIN", center.horizontal, 120, 24, 60, white, true);
     }
     float fraction = std::clamp(1 + float(remaining) / duration, 0.f, 1.f);
+    center.horizontal += view.hudShift();
     rounded(center.horizontal - 74, 10, 148, 9, 4, navy);
     C2D_DrawRectSolid(center.horizontal - 70, 13, 0, 140 * fraction, 3, color);
     rounded(center.horizontal - 100, 215, 200, 21, 9, navy);

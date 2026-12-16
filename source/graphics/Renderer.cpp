@@ -13,13 +13,20 @@ const u32 coral = C2D_Color32(255, 104, 116, 255);
 const u32 white = C2D_Color32(240, 246, 255, 255);
 }
 
+C3D_RenderTarget* gameplayTarget(gfxScreen_t screen, gfx3dSide_t side)
+{
+    auto target = C3D_RenderTargetCreate(240, screen == GFX_TOP ? 400 : 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (target)
+        C3D_RenderTargetSetOutput(target, screen, side, GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8));
+    return target;
+}
+
 Renderer::Renderer(const Application& application)
     : app(application), buffer(C2D_TextBufNew(2048))
 {
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
-    if (homeScene.ready())
-        rightEye = C2D_CreateScreenTarget(GFX_TOP, GFX_RIGHT);
+    rightEye = gameplayTarget(GFX_TOP, GFX_RIGHT);
 }
 
 Renderer::~Renderer()
@@ -47,27 +54,33 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
                       timing.fps, timing.averageFps, timing.averageMs,
                       static_cast<unsigned long>(linearSpaceFree() / 1024));
     C2D_TextBufClear(buffer);
-    float depth = rightEye && app.menu.page == Page::Home ? osGet3DSliderState() : 0;
+    bool menu = app.menu.page != Page::Hidden;
+    bool playingTop = !menu && app.controls.mode == Mode::Tablet && !app.paused
+                      && !app.music.error() && !app.chart.finished();
+    bool stereo = playingTop || (app.menu.page == Page::Home && homeScene.ready());
+    float depth = rightEye && stereo ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
-    C2D_TargetClear(top, ink);
+
+    auto drawEye = [&](C3D_RenderTarget* target, float eye) {
+        C2D_TargetClear(target, ink);
+        C2D_SceneBegin(target);
+        if (menu)
+            menuScreen(true, eye);
+        else if (playingTop)
+            playfield({true, eye});
+        else
+            topScreen();
+    };
+    drawEye(top, -depth);
+    if (depth > 0)
+        drawEye(rightEye, depth);
     C2D_TargetClear(bottom, ink);
-    if (app.menu.page != Page::Hidden) {
-        C2D_SceneBegin(top);
-        menuScreen(true, -depth);
-        if (depth > 0) {
-            C2D_TargetClear(rightEye, ink);
-            C2D_SceneBegin(rightEye);
-            menuScreen(true, depth);
-        }
-        C2D_SceneBegin(bottom);
-        menuScreen(false);
-        return;
-    }
-    C2D_SceneBegin(top);
-    topScreen();
     C2D_SceneBegin(bottom);
-    tablet();
+    if (menu)
+        menuScreen(false);
+    else
+        tablet();
 }
 
 void Renderer::label(float center, float row, const char* message, u32 color, float size)
@@ -77,17 +90,17 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
     C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
 }
 
-void Renderer::notes(bool top)
+void Renderer::notes(GameplayView view)
 {
     for (int index = std::min(app.chart.next + 15, app.chart.count - 1); index >= app.chart.next; --index) {
         int remaining = app.chart.noteTime(index) - app.chart.time;
         if (remaining > app.chart.rules.preempt)
             continue;
-        Point center = screen(app.chart.target(index), top);
+        Point center = view.target(app.chart.target(index));
         const Note& note = app.selected.notes[index];
         if (note.spinDuration) {
             if (index == app.chart.next)
-                spinner(top, remaining, note.spinDuration);
+                spinner(view, remaining, note.spinDuration);
             continue;
         }
         Color combo = app.selected.color(note.color);
@@ -95,26 +108,26 @@ void Renderer::notes(bool top)
         int number = note.number;
         float size = app.chart.rules.hitRadius * scale;
         if (auto slider = app.chart.slider(index)) {
-            sliderBody(*slider, index, top, color, size);
+            sliderBody(*slider, index, view, color, size);
             if (app.chart.tracking.index == index)
                 continue;
         }
         float progress = float(std::max(0, remaining)) / app.chart.rules.preempt;
         float ring = size + size * 3 * progress;
         if (remaining > 0)
-            approachRing(center, ring, color);
+            approachRing(view.approach(center, progress), ring, color);
         hitCircle(center, size, color, number, index == app.chart.next);
     }
 }
 
-void Renderer::playfield(bool top)
+void Renderer::playfield(GameplayView view)
 {
-    backdrop(top, app.controls.backgroundDim);
-    if (top)
-        sideMeters();
-    judgments(top);
-    notes(top);
-    cursor(top);
+    backdrop(view, app.controls.backgroundDim);
+    if (view.top)
+        sideMeters(view.hudShift());
+    judgments(view);
+    notes(view);
+    cursor(view.top);
 }
 
 const char* Renderer::modeName() const
@@ -158,7 +171,6 @@ void Renderer::topScreen()
         label(200, 183, offset, mint);
         return;
     }
-    playfield(true);
 }
 
 void Renderer::tablet()

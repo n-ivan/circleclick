@@ -27,21 +27,25 @@ u32 healthColor(const Chart& chart)
 
 }
 
-void Renderer::backdrop(bool top, int dim)
+void Renderer::backdrop(GameplayView view, int dim)
 {
-    const int width = top ? 400 : 320;
+    const int width = view.top ? 400 : 320;
     auto image = backgrounds.get(app.selected.background);
     if (!image.tex && art)
         image = C2D_SpriteSheetGetImage(art, 1);
-    if (image.tex && dim < 100)
-        C2D_DrawImageAt(image, (width - 400) / 2, 0, 0);
+    if (image.tex && dim < 100) {
+        float extra = view.overscan();
+        float zoom = 1 + extra / 200;
+        C2D_DrawImageAt(image, (width - 400) / 2 - extra + view.backgroundShift(),
+                        -120 * (zoom - 1), 0, nullptr, zoom, zoom);
+    }
     C2D_DrawRectSolid(0, 0, 0, width, 240, C2D_Color32(7, 9, 29, dim * 255 / 100));
 }
 
-void Renderer::sideMeters()
+void Renderer::sideMeters(float shift)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
-    auto meter = [&](int x, const char* title, float fraction, u32 color) {
+    auto meter = [&](float x, const char* title, float fraction, u32 color) {
         int fill = int(162 * fraction);
         rounded(x - 14, 14, 28, 212, 12, navy);
         canvas.text(title, x, 29, 13, 23, color, true);
@@ -50,8 +54,8 @@ void Renderer::sideMeters()
         C2D_DrawCircleSolid(x, 207, 0, 3, color);
         C2D_DrawCircleSolid(x, 207 - fill, 0, 4, white);
     };
-    meter(18, "HP", app.chart.health / 100.f, healthColor(app.chart));
-    meter(382, "TIME", progress(app.chart), cyan);
+    meter(18 + shift, "HP", app.chart.health / 100.f, healthColor(app.chart));
+    meter(382 + shift, "TIME", progress(app.chart), cyan);
 }
 
 void Renderer::dashboard(bool top)

@@ -20,13 +20,14 @@ void chevron(Point tip, Point axis, float offset, float radius)
 }
 }
 
-void Renderer::sliderBody(const Slider& path, int index, bool top, u32 color, float size)
+void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size)
 {
     Point origin = app.chart.target(index);
-    auto position = [&](float fraction) { return screen(path.at(origin, fraction), top); };
+    Point trackOrigin{origin.horizontal + view.trackShift() / scale, origin.vertical};
+    auto position = [&](float fraction) { return view.target(path.at(trackOrigin, fraction)); };
     int elapsed = app.chart.time - app.chart.noteTime(index);
     int span = std::clamp(int(std::max(0, elapsed) / path.spanTime), 0, path.spans - 1);
-    hit::Stroke stroke(path, origin, top);
+    hit::Stroke stroke(path, trackOrigin, view.top);
     auto layer = [&](float radius, u32 shade) {
         for (int i = 1; i < stroke.count; ++i) {
             Point a = stroke.points[i - 1], b = stroke.points[i];
@@ -79,7 +80,7 @@ void Renderer::sliderBody(const Slider& path, int index, bool top, u32 color, fl
     }
     if (app.chart.tracking.index != index && elapsed < 0)
         return;
-    Point ball = position(path.progress(elapsed));
+    Point ball = view.target(path.at(origin, path.progress(elapsed)));
     bool following = app.chart.tracking.index == index && app.chart.tracking.following;
     u32 feedback = following ? mint : coral;
     float reach = size * 2.4f;
