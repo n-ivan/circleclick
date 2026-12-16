@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "audio/MenuMusic.hpp"
 #include "core/Menu.hpp"
+#include "core/Profile.hpp"
 
 using namespace practice;
 
@@ -84,6 +85,26 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - rapid Home and Play navigation kee
     }
     CHECK(stream.starts == 1);
     CHECK(stream.polls == 0);
+}
+
+TEST_CASE_FIXTURE(MusicFixture, "Menu music - sorting preserves playback and empty results release it")
+{
+    Profile profile;
+    tick();
+    menu.press(Button::Confirm);
+    maps[0].artist = maps[1].artist = "Z";
+    menu.order = Order::Artist;
+    menu.refresh(maps, profile);
+    tick();
+    CHECK(menu.song == 2);
+    CHECK(stream.polls == 0);
+    menu.query = "unmatched";
+    menu.refresh(maps, profile);
+    tick();
+    CHECK_FALSE(stream.current);
+    menu.press(Button::Back);
+    tick();
+    CHECK(stream.current == &maps[0]);
 }
 
 TEST_CASE_FIXTURE(MusicFixture, "Menu music - slow shutdown discards stale selections")

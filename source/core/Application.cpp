@@ -19,6 +19,8 @@ void Application::browse(Page page)
     paused = false;
     binding = -1;
     menu.show(page);
+    if (page == Page::Library)
+        menu.refresh(songs, profile);
     waitForLift = hidKeysHeld() & KEY_TOUCH;
     loadFailed = false;
 }
@@ -49,6 +51,8 @@ bool Application::choose(u32 down)
     else if (down & KEY_X) button = Button::Toggle;
     else if (down & KEY_L) button = Button::Previous;
     else if (down & KEY_R) button = Button::Next;
+    else if (down & KEY_Y) button = Button::Favourite;
+    else if (down & KEY_SELECT) button = Button::Filter;
     else if (down & KEY_DUP) button = Button::Up;
     else if (down & KEY_DDOWN) button = Button::Down;
     else if (down & KEY_DLEFT) button = Button::Left;
@@ -69,6 +73,41 @@ bool Application::choose(u32 down)
             menu.show(Page::Hidden);
             restart();
         }
+        break;
+    case Action::Search: {
+        SwkbdState keyboard;
+        swkbdInit(&keyboard, SWKBD_TYPE_NORMAL, 2, 48);
+        swkbdSetValidation(&keyboard, SWKBD_ANYTHING, 0, 0);
+        swkbdSetHintText(&keyboard, "Title, artist, mapper or difficulty");
+        swkbdSetInitialText(&keyboard, menu.query.c_str());
+        char query[193]{};
+        music.pause(true);
+        auto answer = swkbdInputText(&keyboard, query, sizeof(query));
+        music.pause(controls.menuMusicPaused);
+        waitForLift = true;
+        if (answer == SWKBD_BUTTON_CONFIRM) {
+            menu.query = query;
+            menu.refresh(songs, profile);
+        }
+        break;
+    }
+    case Action::Sort:
+        menu.order = static_cast<Order>((int(menu.order) + 1) % 4);
+        menu.refresh(songs, profile);
+        break;
+    case Action::Filter:
+        menu.filter = static_cast<Filter>((int(menu.filter) + 1) % 4);
+        menu.refresh(songs, profile);
+        break;
+    case Action::Favourite:
+        profile.toggleFavourite(songs[menu.selected()].audio);
+        saveProfile();
+        menu.refresh(songs, profile);
+        break;
+    case Action::Reset:
+        menu.query.clear();
+        menu.filter = Filter::All;
+        menu.refresh(songs, profile);
         break;
     case Action::Mode:
         controls.cycle(menu.direction > 0);
@@ -244,11 +283,9 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     if (!renderer.ready())
         return;
     while (aptMainLoop()) {
-        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-        if (!input()) {
-            C3D_FrameEnd(0);
+        if (!input())
             break;
-        }
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         renderer.draw(top, bottom);
         C3D_FrameEnd(0);
     }

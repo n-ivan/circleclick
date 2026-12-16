@@ -153,6 +153,19 @@ void songInfo(const Canvas& canvas, const Application& app)
     canvas.text(line, 16, 111, 17, 225);
     rounded(15, 132, 116, 25, 12, pink);
     canvas.text(map.version.c_str(), 73, 143, 19, 99, white, true);
+    const auto& entry = app.profile.record(map.path);
+    rounded(242, 68, 149, 113, 9, navy);
+    canvas.text("PERSONAL BEST", 316, 84, 14, 133, lilac, true);
+    if (entry.best.rank != Rank::Failed) {
+        std::snprintf(line, sizeof(line), "%s   %d", rankName(entry.best.rank), entry.best.score);
+        canvas.text(line, 316, 109, 24, 136, cyan, true);
+        std::snprintf(line, sizeof(line), "%.2f%%   /   %dx", entry.best.accuracy / 100., entry.best.combo);
+        canvas.text(line, 316, 133, 16, 132, white, true);
+    } else {
+        canvas.text(entry.plays ? "No clear" : "Unplayed", 316, 118, 21, 132, white, true);
+    }
+    std::snprintf(line, sizeof(line), "%u plays%s", entry.plays, entry.best.noFail ? "   /   NF" : "");
+    canvas.text(line, 316, 160, 15, 132, lilac, true);
     std::snprintf(line, sizeof(line), "CS %g     AR %g     OD %g     HP %g", map.size, map.approach, map.difficulty, map.drain);
     canvas.text(line, 16, 178, 18, 230);
     rounded(12, 197, 261, 31, 7, navy);
@@ -165,36 +178,53 @@ void songInfo(const Canvas& canvas, const Application& app)
 void songList(const Canvas& canvas, const Application& app)
 {
     const Menu& menu = app.menu;
-    if (menu.groups.empty()) {
+    if (app.songs.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
         canvas.text("Copy beatmaps to /3ds/circleclick/Songs/", 160, 112, 15, 304, lilac, true);
         canvas.text("Restart after adding songs", 160, 138, 15, 304, lilac, true);
         button(35, 195, 250, 37, slate);
         canvas.text("<  Back", 160, 212, 21, 220, white, true);
         return;
+    }
+    const char* sorts[] = {"Title", "Artist", "OD", "Recent"};
+    const char* filters[] = {"All", "Faves", "Played", "Unplayed"};
+    bool favourite = !menu.groups.empty() && app.profile.favourite(app.songs[menu.selected()].audio);
+    const char* tools[] = {menu.query.empty() ? "Search" : menu.query.c_str(), sorts[int(menu.order)],
+                           filters[int(menu.filter)], menu.groups.empty() ? "Reset" : favourite ? "Saved" : "+ Fav"};
+    for (int index = 0; index < 4; ++index) {
+        bool active = (index == 0 && !menu.query.empty()) || (index == 2 && menu.filter != Filter::All) ||
+                      (index == 3 && favourite);
+        button(index * 80 + 4, 3, 72, 25, active ? cyan : slate);
+        canvas.text(tools[index], 40 + index * 80, 14, 15, 64, active ? navy : white, true);
+    }
+    if (menu.groups.empty()) {
+        canvas.text("No matching songs", 160, 76, 24, 292, white, true);
+        button(58, 105, 204, 43, pink);
+        canvas.text("Clear filters", 160, 125, 22, 182, white, true);
+        button(7, 195, 116, 37, slate);
+        canvas.text("<  Back", 65, 212, 21, 104, white, true);
+        return;
     } else {
-        if (menu.groups.size() == 1) {
-            canvas.text("SONG LIBRARY    /    01", 160, 22, 15, 295, lilac, true);
-            canvas.text("Choose a difficulty", 160, 122, 18, 280, white, true);
-        }
         for (int row = 0; row < 3 && menu.firstRow() + row < int(menu.groups.size()); ++row) {
             int index = menu.firstRow() + row;
             const auto& entry = menu.groups[index];
             const auto& map = app.songs[entry.first + entry.difficulty];
             bool active = index == menu.song;
             float left = active ? 4 + menu.pulse * .4f : 9;
-            float top = 4 + row * 48 + (menu.groups.size() == 1 ? 48 : 0);
-            button(left, top, 320 - 2 * left, 41, active ? pink : slate, active);
+            float top = 34 + row * 37;
+            button(left, top, 320 - 2 * left, 33, active ? pink : slate, active);
             auto thumbnail = canvas.backgrounds.get(map.background);
             if (!thumbnail.tex && canvas.art)
                 thumbnail = C2D_SpriteSheetGetImage(canvas.art, 1);
             if (thumbnail.tex)
-                C2D_DrawImageAt(thumbnail, left + 4, top + 3, 0, nullptr, .19f, .146f);
-            canvas.text(map.title.c_str(), left + 88, top + 12, 20, 167);
-            canvas.text(map.artist.c_str(), left + 88, top + 29, 15, 167, active ? white : lilac);
+                C2D_DrawImageAt(thumbnail, left + 4, top + 3, 0, nullptr, .14f, .1125f);
+            canvas.text(map.title.c_str(), left + 67, top + 9, 17, 185);
+            canvas.text(map.artist.c_str(), left + 67, top + 24, 13, 185, active ? white : lilac);
             if (active && app.menuPlaying())
-                bars(280, top + 30, white, menu.age);
+                bars(280, top + 24, white, menu.age);
         }
+        if (menu.groups.size() == 1)
+            canvas.text("Choose a difficulty", 160, 108, 19, 286, lilac, true);
         const auto& group = menu.groups[menu.song];
         for (int tab = 0; tab < 3 && menu.firstTab() + tab < group.count; ++tab) {
             int index = menu.firstTab() + tab;
@@ -210,9 +240,10 @@ void songList(const Canvas& canvas, const Application& app)
     button(132, 194, 181, 39, pink);
     playIcon(154, 214, 9);
     canvas.text("Play", 234, 211, 28, 118, white, true);
-    if (app.loadFailed || app.saveFailed) {
+    if (app.loadFailed || app.saveFailed || (app.profileSaveFailed && menu.pulse)) {
         rounded(24, 63, 272, 44, 8, dark);
-        canvas.text(app.loadFailed ? "Cannot read chart" : "Settings not saved", 160, 84, 21, 255, white, true);
+        canvas.text(app.loadFailed ? "Cannot read chart" : app.saveFailed ? "Settings not saved" : "Profile not saved",
+                    160, 84, 21, 255, white, true);
     }
 }
 
@@ -232,7 +263,11 @@ void Renderer::results(bool top)
             canvas.scene(1);
         C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(6, 9, 33, 168));
         canvas.text(app.selected.title.c_str(), 16, 25, 31, 260);
-        canvas.text(app.selected.version.c_str(), 17, 53, 18, 238, lilac);
+        canvas.text(app.selected.version.c_str(), 17, 53, 18, chart.bonus ? 145 : 238, lilac);
+        if (chart.bonus) {
+            std::snprintf(line, sizeof(line), "+%d spin", chart.bonus);
+            canvas.text(line, 215, 53, 16, 90, cyan, true);
+        }
         C2D_DrawCircleSolid(333, 72, 0, 52, chart.failed ? pink : cyan);
         C2D_DrawCircleSolid(333, 72, 0, 49, navy);
         canvas.text(rankName(result.rank), 333, 69, 77, 85, chart.failed ? pink : white, true);

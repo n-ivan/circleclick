@@ -1,4 +1,7 @@
 #include "core/Menu.hpp"
+#include "core/Profile.hpp"
+#include <cctype>
+#include <strings.h>
 #include <cstdlib>
 
 namespace practice {
@@ -15,14 +18,71 @@ void Menu::group(const std::vector<Beatmap>& maps)
         spinners += map.spinners;
         if (!index || map.title != maps[index - 1].title || map.artist != maps[index - 1].artist ||
             map.audio != maps[index - 1].audio)
-            groups.push_back({index, 1});
+            groups.push_back({index, 1, 0, int(groups.size())});
         else
             ++groups.back().count;
     }
+    catalog = groups;
+    remembered = 0;
+}
+
+void Menu::rememberSelection()
+{
+    if (!groups.empty())
+        remembered = groups[song].catalogIndex;
+    for (const auto& group : groups)
+        catalog[group.catalogIndex].difficulty = group.difficulty;
+}
+
+void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
+{
+    rememberSelection();
+    groups.clear();
+    song = 0;
+    auto matches = [&](const std::string& value) {
+        return std::search(value.begin(), value.end(), query.begin(), query.end(),
+            [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); }) != value.end();
+    };
+    for (auto entry : catalog) {
+        const auto& map = maps[entry.first];
+        if (filter == Filter::Favourites && !profile.favourite(map.audio))
+            continue;
+        bool match = query.empty() || matches(map.title) || matches(map.artist);
+        for (int tab = 0; tab < entry.count; ++tab) {
+            const auto& chart = maps[entry.first + tab];
+            entry.lastPlay = std::max(entry.lastPlay, profile.record(chart.path).lastPlay);
+            match = match || matches(chart.creator) || matches(chart.version);
+        }
+        if (!match || (filter == Filter::Played && !entry.lastPlay) || (filter == Filter::Unplayed && entry.lastPlay))
+            continue;
+        groups.push_back(entry);
+    }
+    auto precedes = [&](const SongGroup& left, const SongGroup& right) {
+        const auto& first = maps[left.first];
+        const auto& second = maps[right.first];
+        if (order == Order::Recent) return left.lastPlay > right.lastPlay;
+        if (order == Order::Difficulty) return first.difficulty < second.difficulty;
+        if (order == Order::Artist) return strcasecmp(first.artist.c_str(), second.artist.c_str()) < 0;
+        return left.catalogIndex < right.catalogIndex;
+    };
+    if (order != Order::Title)
+        std::stable_sort(groups.begin(), groups.end(), precedes);
+    for (size_t index = 0; index < groups.size(); ++index)
+        if (groups[index].catalogIndex == remembered)
+            song = index;
+    pulse = 10;
 }
 
 void Menu::show(Page destination)
 {
+    if (destination == Page::Home && (filter != Filter::All || order != Order::Title || !query.empty())) {
+        rememberSelection();
+        groups = catalog;
+        song = remembered;
+        query.clear();
+        filter = Filter::All;
+        order = Order::Title;
+    }
     if (destination == Page::Home)
         focus = page == Page::Settings ? 1 : page == Page::Stats ? 2 : 0;
     else
@@ -91,6 +151,10 @@ Action Menu::press(Button button)
             show(focus == 0 ? Page::Library : focus == 1 ? Page::Settings : Page::Stats);
         }
     } else if (page == Page::Library) {
+        if (button == Button::Previous) return Action::Search;
+        if (button == Button::Next) return Action::Sort;
+        if (button == Button::Filter) return Action::Filter;
+        if (button == Button::Favourite && !groups.empty()) return Action::Favourite;
         if (button == Button::Toggle)
             return Action::NoFail;
         if (vertical)
@@ -141,6 +205,14 @@ Action Menu::tap(int column, int row)
         return press(Button::Confirm);
     }
     if (page == Page::Library) {
+        if (row < 33 && !catalog.empty()) {
+            if (column < 80) return Action::Search;
+            if (column < 160) return Action::Sort;
+            if (column < 240) return Action::Filter;
+            return groups.empty() ? Action::Reset : Action::Favourite;
+        }
+        if (groups.empty() && !catalog.empty() && row >= 100 && row < 160)
+            return Action::Reset;
         if (row >= 194 && groups.empty())
             return press(Button::Back);
         if (row >= 194)
@@ -148,7 +220,7 @@ Action Menu::tap(int column, int row)
         if (groups.empty())
             return Action::None;
         if (row < 144) {
-            int index = firstRow() + row / 48;
+            int index = firstRow() + (row - 33) / 37;
             if (index < int(groups.size()))
                 song = index;
         } else if (row < 185) {
@@ -172,7 +244,7 @@ Action Menu::touch(bool contact, int column, int row)
         startColumn = column;
         startRow = row;
         dragged = false;
-    } else if (contact && page == Page::Library && startRow < 144 && std::abs(row - startRow) >= 32) {
+    } else if (contact && page == Page::Library && startRow >= 33 && startRow < 144 && std::abs(row - startRow) >= 32) {
         move(row < startRow ? 1 : -1);
         startRow = row;
         dragged = true;

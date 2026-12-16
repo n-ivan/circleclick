@@ -79,6 +79,21 @@ positive is late). This is separate from the saved audio offset.
 Use Up/Down or swipe vertically to browse songs. Use Left/Right or tap
 a difficulty tab, then A or Play to start. B returns home. Tap the
 touchscreen while paused to reopen the browser.
+
+The four library toolbar buttons also have hardware shortcuts.
+
+| Button | Action |
+| --- | --- |
+| L | Search titles, artists, mappers and difficulty names with the system keyboard. Submit a blank search to clear it. |
+| R | Cycle title, artist, easiest Overall Difficulty (OD) and most recently played |
+| SELECT | Cycle all, favourites, played and unplayed songs |
+| Y | Add or remove the selected song from favourites |
+
+Search ignores ASCII case. Played means any difficulty has reached Results.
+Favourites follow the audio file, while personal bests and play counts
+follow the selected chart. Returning Home restores the full library.
+Tap Clear filters if no songs match.
+
 Results shows your grade, score, combo, accuracy and judgment totals.
 The timing graph groups circle hits and slider heads in 20 ms bins.
 Cyan is early, white is centered and pink is late. The mean uses the

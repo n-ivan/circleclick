@@ -5,17 +5,22 @@ namespace practice {
 
 void MenuMusic::update(Menu& menu, const std::vector<Beatmap>& songs, bool paused, MenuStream& stream)
 {
-    if (menu.groups.empty())
+    if (menu.groups.empty()) {
+        if (active || draining)
+            draining = !stream.tryStop();
+        active = false;
+        song = -1;
         return;
+    }
     bool library = menu.page == Page::Library;
-    bool changed = song != menu.song || (preview && !library);
+    bool changed = song != menu.track() || (preview && !library);
     bool ended = active && !changed && !paused && stream.finishedPlaying();
     if (changed || ended) {
         if (ended && !library)
             menu.move(1);
         draining = draining || active;
         active = false;
-        song = menu.song;
+        song = menu.track();
         preview = library;
         delay = ended ? 30 : (library ? 20 : 0);
     }

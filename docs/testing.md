@@ -30,6 +30,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `coordinates.cpp` | All 76,800 touch positions on both displays |
 | `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |
+| `library.cpp` | Metadata search, sorting, favourite and play filters, toolbar and empty results |
 | `menu_music.cpp` | Playback requests, 1,000 Home/Play round trips, slow shutdown, pause and looping |
 | `playback.cpp` | Preview timing, fades, underruns, offsets and track end |
 | `profile.cpp` | Grades, records, lifetime totals, save integrity and recovery |
