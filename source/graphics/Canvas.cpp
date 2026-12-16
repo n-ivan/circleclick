@@ -31,6 +31,20 @@ void Canvas::text(const char* message, float column, float center, float height,
                  center - rows * factor / 2, 0, factor, factor, color);
 }
 
+void Canvas::songBackground(const std::string& path, StereoView view) const
+{
+    const int width = view.top ? 400 : 320;
+    auto image = backgrounds.get(path);
+    if (!image.tex && art)
+        image = C2D_SpriteSheetGetImage(art, 1);
+    if (image.tex) {
+        float extra = view.overscan();
+        float zoom = 1 + extra / 200;
+        C2D_DrawImageAt(image, (width - 400) / 2 - extra + view.backgroundShift(),
+                        -120 * (zoom - 1), 0, nullptr, zoom, zoom);
+    }
+}
+
 void Canvas::scene(int index) const
 {
     if (art)

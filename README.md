@@ -9,7 +9,11 @@ after confirming a menu choice. Settings toggles change once per tilt.
 Raise the 3D slider on Home to bring the white lettering forward from
 the record. The railway and water recede toward the horizon while the
 song bar stays at screen depth. Lower the slider fully to see the same
-scene in 2D.
+scene in 2D. Settings and Stats keep the same scene and depth as Home.
+
+Song select and results place the beatmap artwork behind the screen.
+Song details and the final score sit slightly forward, with the grade
+letter raised above its badge. This works with all three control modes.
 
 During Tablet play, the 3D slider pushes the song art and slider tracks
 back. Approach rings settle onto the screen as the beat arrives. Successful
@@ -189,8 +193,10 @@ filters, optional local charts, image library flags and how to add cases.
 On Home, move the 3D slider from off to full. Check the wires above the
 train for doubling, the lettering for a raised edge and the song bar
 for a steady position. The mountains should stay visible when crossing
-zero. Enter and leave Play with the slider up to check the transition
-between stereo and flat rendering.
+zero. Visit Settings and Stats with the slider up. Only the bottom bar
+title and touch controls should change. In Play, switch songs and check
+the artwork edges. On results, lower the slider and check that the grade
+settles into the badge and the score returns to its flat position.
 
 In Tablet mode, sweep the slider during a busy section with repeating
 sliders. Check that the ball, cursor and heads stay aligned, the background

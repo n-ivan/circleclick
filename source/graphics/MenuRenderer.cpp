@@ -93,19 +93,16 @@ void home(const Canvas& canvas, const Application& app)
     canvas.text("Exit", 43, 216, 22, 48);
 }
 
-void songInfo(const Canvas& canvas, const Application& app)
+void songInfo(const Canvas& canvas, const Application& app, StereoView view)
 {
     const auto& menu = app.menu;
     const auto& map = app.songs[menu.selected()];
-    auto image = canvas.backgrounds.get(map.background);
-    if (image.tex)
-        C2D_DrawImageAt(image, 0, 0, 0);
-    else
-        canvas.scene(1);
+    canvas.songBackground(map.background, view);
     u32 shade = C2D_Color32(6, 12, 43, 220);
     u32 edge = C2D_Color32(6, 12, 43, 40);
     C2D_DrawRectangle(0, 0, 0, 400, 240, shade, edge, shade, edge);
     char line[128];
+    C2D_ViewTranslate(view.hudShift(), 0);
     canvas.text(map.title.c_str(), 15, 47, 52, 255);
     canvas.text(map.artist.c_str(), 16, 85, 30, 231, cyan);
     std::snprintf(line, sizeof(line), "Mapped by %.86s", map.creator.empty() ? "Unknown" : map.creator.c_str());
@@ -132,6 +129,7 @@ void songInfo(const Canvas& canvas, const Application& app)
     canvas.text(line, 22, 211, 16, 241);
     rounded(291, 197, 101, 31, 7, navy);
     canvas.text(app.controls.noFail ? "X  No Fail ON" : "X  No Fail OFF", 341, 211, 15, 92, cyan, true);
+    C2D_ViewReset();
 }
 
 u32 difficultyColor(float difficulty)
@@ -284,18 +282,14 @@ void songList(const Canvas& canvas, const Application& app)
 
 }
 
-void Renderer::results(bool top)
+void Renderer::results(StereoView view)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const auto& chart = app.chart;
     const auto result = Result::from(chart);
     char line[128];
-    if (top) {
-        auto image = backgrounds.get(app.selected.background);
-        if (image.tex)
-            C2D_DrawImageAt(image, 0, 0, 0);
-        else
-            canvas.scene(1);
+    if (view.top) {
+        canvas.songBackground(app.selected.background, view);
         C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(6, 9, 33, 168));
         canvas.text(app.selected.title.c_str(), 16, 25, 31, 260);
         canvas.text(app.selected.version.c_str(), 17, 53, 18, chart.bonus ? 145 : 238, lilac);
@@ -303,11 +297,12 @@ void Renderer::results(bool top)
             std::snprintf(line, sizeof(line), "+%d spin", chart.bonus);
             canvas.text(line, 215, 53, 16, 90, cyan, true);
         }
-        C2D_DrawCircleSolid(333, 72, 0, 52, chart.failed ? pink : cyan);
-        C2D_DrawCircleSolid(333, 72, 0, 49, navy);
-        canvas.text(rankName(result.rank), 333, 69, 77, 85, chart.failed ? pink : white, true);
+        float badge = 333 + view.badgeShift();
+        C2D_DrawCircleSolid(badge, 72, 0, 52, chart.failed ? pink : cyan);
+        C2D_DrawCircleSolid(badge, 72, 0, 49, navy);
+        canvas.text(rankName(result.rank), 333 + view.letterShift(), 69, 77, 85, chart.failed ? pink : white, true);
         std::snprintf(line, sizeof(line), "%08d", result.score);
-        canvas.text(line, 14, 93, 55, 245);
+        canvas.text(line, 14 + view.hudShift(), 93, 55, 245);
         std::snprintf(line, sizeof(line), "%.2f%%    /    %dx combo", result.accuracy / 100., result.combo);
         canvas.text(line, 16, 137, 23, 260, cyan);
         if (chart.noFail || chart.failed)
@@ -364,9 +359,9 @@ void Renderer::menuScreen(bool top, float eye)
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const Menu& menu = app.menu;
     if (top && menu.page == Page::Library && !menu.groups.empty()) {
-        songInfo(canvas, app);
+        songInfo(canvas, app, {true, eye});
     } else if (top) {
-        if (menu.page == Page::Home && homeScene.ready())
+        if (homeScene.ready())
             homeScene.draw(eye);
         else
             canvas.scene(0);

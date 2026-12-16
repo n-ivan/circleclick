@@ -30,15 +30,8 @@ u32 healthColor(const Chart& chart)
 void Renderer::backdrop(GameplayView view, int dim)
 {
     const int width = view.top ? 400 : 320;
-    auto image = backgrounds.get(app.selected.background);
-    if (!image.tex && art)
-        image = C2D_SpriteSheetGetImage(art, 1);
-    if (image.tex && dim < 100) {
-        float extra = view.overscan();
-        float zoom = 1 + extra / 200;
-        C2D_DrawImageAt(image, (width - 400) / 2 - extra + view.backgroundShift(),
-                        -120 * (zoom - 1), 0, nullptr, zoom, zoom);
-    }
+    if (dim < 100)
+        Canvas{buffer, menuFont, art, backgrounds}.songBackground(app.selected.background, view);
     C2D_DrawRectSolid(0, 0, 0, width, 240, C2D_Color32(7, 9, 29, dim * 255 / 100));
 }
 

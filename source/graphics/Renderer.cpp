@@ -57,7 +57,9 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     bool menu = app.menu.page != Page::Hidden;
     bool playingTop = !menu && app.controls.mode == Mode::Tablet && !app.paused
                       && !app.music.error() && !app.chart.finished();
-    bool stereo = playingTop || (app.menu.page == Page::Home && homeScene.ready());
+    bool showingResults = !menu && !app.music.error() && app.chart.finished();
+    bool songInfo = app.menu.page == Page::Library && !app.menu.groups.empty();
+    bool stereo = playingTop || showingResults || (menu && (songInfo || homeScene.ready()));
     float depth = rightEye && stereo ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
@@ -69,6 +71,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             menuScreen(true, eye);
         else if (playingTop)
             playfield({true, eye});
+        else if (showingResults)
+            results({true, eye});
         else
             topScreen();
     };
@@ -144,10 +148,6 @@ void Renderer::topScreen()
         label(200, 48, "Playback unavailable", mint, .65f);
         label(200, 96, app.audio.available() ? "Check the beatmap audio file" : "DSP unavailable", white);
         label(200, 156, "A   Retry     B   Songs", mint);
-        return;
-    }
-    if (app.chart.finished()) {
-        results(true);
         return;
     }
     if (!app.paused && app.controls.mode != Mode::Tablet) {
