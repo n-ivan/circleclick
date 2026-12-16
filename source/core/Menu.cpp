@@ -74,6 +74,34 @@ void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
     pulse = 10;
 }
 
+Action Menu::setting(int row) const
+{
+    static constexpr Action items[tabs][4] = {
+        {Action::Mode, Action::BindFirst, Action::BindSecond},
+        {Action::MusicVolume, Action::HitVolume, Action::Offset, Action::Calibrate},
+        {Action::NoFail},
+        {Action::Dim, Action::Performance}
+    };
+    return items[tab][row];
+}
+
+int Menu::settingCount() const
+{
+    int count = 0;
+    while (count < 4 && setting(count) != Action::None)
+        ++count;
+    return count;
+}
+
+bool Menu::adjustable() const
+{
+    if (page != Page::Settings || focus >= settingCount())
+        return false;
+    auto action = setting(focus);
+    return action == Action::Dim || action == Action::Offset ||
+           action == Action::MusicVolume || action == Action::HitVolume;
+}
+
 bool Menu::paused() const
 {
     return page == Page::Pause || page == Page::Countdown ||
@@ -103,8 +131,10 @@ bool Menu::updateResume(std::uint64_t nowMs)
 
 void Menu::show(Page destination)
 {
-    if (destination == Page::Settings)
+    if (destination == Page::Settings) {
+        tab = 0;
         settingsOrigin = page == Page::Pause ? Page::Pause : Page::Home;
+    }
     if (destination == Page::Home && (filter != Filter::All || !query.empty())) {
         rememberSelection();
         groups = catalog;
@@ -308,16 +338,21 @@ Action Menu::press(Button button)
             toggleSong(song);
         }
     } else if (page == Page::Settings) {
+        if (button == Button::Previous || button == Button::Next) {
+            tab = (tab + (button == Button::Next ? 1 : -1) + tabs) % tabs;
+            focus = 0;
+        }
         if (vertical)
-            focus = (focus + step + settingsCount) % settingsCount;
+            focus = (focus + step + settingCount() + 1) % (settingCount() + 1);
         if (horizontal || button == Button::Confirm) {
             direction = step;
-            if (focus == 0) return Action::Mode;
-            if (focus == 1) return Action::Offset;
-            if (focus == 2) return Action::NoFail;
-            if (focus == 3) return Action::Performance;
-            if (focus == 4) return Action::Dim;
-            if (button == Button::Confirm) show(settingsOrigin);
+            sliderValue = -1;
+            if (focus == settingCount()) {
+                if (button == Button::Confirm)
+                    show(settingsOrigin);
+            } else if (button == Button::Confirm || adjustable() || setting(focus) == Action::Mode) {
+                return setting(focus);
+            }
         }
     } else if (page == Page::Stats && button == Button::Confirm) {
         show(Page::Home);
@@ -382,9 +417,18 @@ Action Menu::tap(int column, int row)
             }
             break;
         }
-    } else if (page == Page::Settings && row >= settingsTop && row < settingsTop + settingsStep * settingsCount) {
-        focus = (row - settingsTop) / settingsStep;
-        return press(focus == settingsCount - 1 ? Button::Back : column < 160 ? Button::Left : Button::Right);
+    } else if (page == Page::Settings) {
+        if (row >= 5 && row < 37) {
+            tab = std::clamp(column / 80, 0, tabs - 1);
+            focus = 0;
+        } else if (row >= settingsBack && row < settingsBack + 33) {
+            return press(Button::Back);
+        } else if (row >= settingsTop && row < settingsTop + settingsStep * settingCount()) {
+            focus = (row - settingsTop) / settingsStep;
+            if (setting(focus) == Action::Mode || setting(focus) == Action::Offset)
+                return press(column < 160 ? Button::Left : Button::Right);
+            return press(Button::Confirm);
+        }
     } else if (page == Page::Stats && row >= 180) {
         return press(Button::Back);
     }
@@ -409,6 +453,20 @@ Action Menu::touch(bool contact, int column, int row)
             return tap(startColumn, startRow);
     }
     touching = contact;
+    if (contact && page == Page::Settings && startRow >= settingsTop &&
+        startRow < settingsTop + settingsStep * settingCount()) {
+        focus = (startRow - settingsTop) / settingsStep;
+        if (adjustable() && setting(focus) != Action::Offset) {
+            int steps = setting(focus) == Action::Dim ? 10 : 20;
+            int x = std::clamp(column - sliderLeft, 0, sliderWidth);
+            int value = (x * steps + sliderWidth / 2) / sliderWidth * (100 / steps);
+            if (dragged && sliderValue == value)
+                return Action::None;
+            dragged = true;
+            sliderValue = value;
+            return setting(focus);
+        }
+    }
     return Action::None;
 }
 

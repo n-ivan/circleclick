@@ -28,7 +28,7 @@ Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.
 X in the song browser still toggles No Fail.
 
-**Settings → Background dim** adjusts the playfield in 10% steps.
+**Settings → Visuals → BG dim** adjusts the playfield in 10% steps.
 The default is 70%. Use 0% for full artwork or 100% for a solid dark
 playfield. Play waits for artwork to load before starting the song.
 Press B or tap Back to cancel while loading. Missing or unreadable
@@ -39,7 +39,7 @@ of the top screen. The lower screen shows score, combo and accuracy
 while keeping the entire tablet active. Touch and Hybrid put all five
 indicators on the upper screen so the lower playfield stays clear.
 
-Enable **Settings → Performance stats** for live FPS from the last frame,
+Enable **Settings → Visuals → Performance stats** for live FPS from the last frame,
 average FPS and frame time over the last 30 frames, and free linear
 memory. The display updates every frame. During play the readout
 uses the screen opposite the playfield. SELECT still toggles hit timing.
@@ -56,7 +56,27 @@ START or B during the countdown returns to Pause.
 | Touch | Bottom | Tap the target; lift between hits |
 | Hybrid | Bottom | Aim on the target and press a hit button |
 
-Mode and button changes save to `sdmc:/3ds/circleclick/controls.cfg`.
+### Settings
+
+Tap a tab or use L/R. Use Up/Down to choose a row and Left/Right to
+adjust a value. Press A to toggle, bind a button or start calibration.
+
+- **Controls** selects the mode and two distinct hit buttons. START cancels binding.
+- **Audio** adjusts music and hitsounds separately. Drag either bar or use
+  5% steps. Changing hitsounds previews the level. A setting of 100% keeps
+  the previous volume. Music covers menu playback, previews and gameplay.
+- **Gameplay** toggles No Fail for new runs.
+- **Visuals** adjusts background dimming and performance stats. The physical
+  slider alone controls 3D depth.
+
+For **Audio → Calibrate timing**, listen to two clicks, then tap or press
+A, L or R in time with eight beats. Use audible hitsounds for audio timing.
+The suggested offset is the median signed error in milliseconds. A or a tap
+applies it, replacing the old offset. B or Cancel discards it. A positive
+value delays notes. Music stays paused during calibration.
+
+Settings save to `sdmc:/3ds/circleclick/controls.cfg`. Older files load with
+both volume levels at 100%.
 
 ## SD beatmaps
 

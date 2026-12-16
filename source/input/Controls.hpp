@@ -13,6 +13,8 @@ struct Controls {
     static constexpr int defaultDim = 70;
     int backgroundDim = defaultDim;
     bool performance = false;
+    int musicVolume = 100;
+    int hitVolume = 100;
     unsigned buttons[2] = {0, 1};
 
     void cycle(bool forward);

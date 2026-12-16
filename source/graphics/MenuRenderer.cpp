@@ -319,12 +319,6 @@ void pauseButtons(const Canvas& canvas, const Application& app)
         canvas.text(labels[i], 160, row + 19, 23, 244, white, true);
     }
     char line[80];
-    if (app.binding >= 0) {
-        rounded(10, 62, 300, 108, 12, navy);
-        std::snprintf(line, sizeof(line), "Press a button for hit %d", app.binding + 1);
-        canvas.text(line, 160, 96, 22, 278, white, true);
-        canvas.text("L / R / D-pad / A / B / X / Y", 160, 133, 17, 280, cyan, true);
-    }
     canvas.text("START or B to resume", 160, 207, 16, 300, white, true);
     std::snprintf(line, sizeof(line), "L / R  %+d ms", app.controls.offset);
     if (app.controls.mode != Mode::Touch)
@@ -455,22 +449,7 @@ void Renderer::menuScreen(bool top, float eye)
         } else if (menu.page == Page::Library) {
             songList(canvas, app);
         } else if (menu.page == Page::Settings) {
-            char mode[64], offset[64], dim[64];
-            std::snprintf(mode, sizeof(mode), "<     Controls: %s     >", modeName());
-            std::snprintf(offset, sizeof(offset), "<     Offset: %+d ms     >", app.controls.offset);
-            std::snprintf(dim, sizeof(dim), "<     Background dim: %d%%     >", app.controls.backgroundDim);
-            const char* labels[] = {mode, offset, menu.paused() ? (app.controls.noFail ? "No Fail on restart: ON" : "No Fail on restart: OFF") :
-                                    (app.controls.noFail ? "No Fail: ON" : "No Fail: OFF"),
-                                    app.controls.performance ? "Performance stats: ON" : "Performance stats: OFF",
-                                    dim, "<  Back"};
-            for (int index = 0; index < Menu::settingsCount; ++index) {
-                bool active = menu.focus == index;
-                int row = Menu::settingsTop + Menu::settingsStep * index;
-                button(16, row, 288, 30, active ? pink : slate, active);
-                canvas.text(labels[index], 160, row + 14, 18, 262, white, true);
-            }
-            if (app.saveFailed)
-                canvas.text("Settings not saved", 160, 231, 14, 256, cyan, true);
+            settings();
         } else {
             char counts[96];
             const auto& totals = app.profile.totals;
@@ -491,6 +470,15 @@ void Renderer::menuScreen(bool top, float eye)
             button(35, 185, 250, 40, pink);
             canvas.text("<  Back", 160, 203, 22, 200, white, true);
         }
+    }
+    if (!top && app.binding >= 0) {
+        char line[64];
+        C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(6, 9, 33, 190));
+        rounded(10, 56, 300, 128, 12, navy);
+        std::snprintf(line, sizeof(line), "Press a button for hit %d", app.binding + 1);
+        canvas.text(line, 160, 84, 22, 278, white, true);
+        canvas.text("L / R / D-pad / A / B / X / Y", 160, 119, 17, 280, cyan, true);
+        canvas.text("Choose an unused key or START to cancel", 160, 155, 15, 276, lilac, true);
     }
     if (top && app.controls.performance && stats[0]) {
         rounded(135, 3, 261, 17, 5, dark);

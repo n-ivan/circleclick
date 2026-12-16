@@ -29,6 +29,7 @@ class Music : public MenuStream {
     int channels = 0;
     int head = 0;
     int queued = 0;
+    float gain = .8f;
 
     void decode();
     bool stop(u64 timeout);
@@ -44,6 +45,7 @@ public:
     bool finishedPlaying() const override { return finished; }
     ~Music();
     void start(bool enabled, const std::string& filename, bool previewOnly = false, int timestamp = -1);
+    void volume(int percent);
     void pause(bool paused);
     bool error() const { return failed; }
 

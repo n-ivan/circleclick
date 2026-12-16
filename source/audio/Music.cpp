@@ -217,6 +217,15 @@ void Music::start(bool enabled, const std::string& filename, bool previewOnly, i
         failed = true;
 }
 
+void Music::volume(int percent)
+{
+    gain = .8f * percent / 100;
+    if (worker) {
+        float mix[12] = {gain, gain};
+        ndspChnSetMix(channel, mix);
+    }
+}
+
 void Music::pause(bool paused)
 {
     if (worker)
@@ -238,7 +247,7 @@ void Music::update()
         clock.rate = rate;
         ndspChnSetRate(channel, rate);
         ndspChnSetFormat(channel, channels == 1 ? NDSP_FORMAT_MONO_PCM16 : NDSP_FORMAT_STEREO_PCM16);
-        float mix[12] = {0.8f, 0.8f};
+        float mix[12] = {gain, gain};
         ndspChnSetMix(channel, mix);
     }
     while (queued && blocks[head].wave.status == NDSP_WBUF_DONE) {

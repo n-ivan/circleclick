@@ -28,7 +28,15 @@ Audio::Audio()
     ndspChnReset(hitChannel);
     ndspChnSetRate(hitChannel, rate);
     ndspChnSetFormat(hitChannel, NDSP_FORMAT_MONO_PCM16);
-    float mix[12] = {0.8f, 0.8f};
+    volume(100);
+}
+
+void Audio::volume(int percent)
+{
+    if (!sound.data_pcm16)
+        return;
+    float gain = .8f * percent / 100;
+    float mix[12] = {gain, gain};
     ndspChnSetMix(hitChannel, mix);
 }
 

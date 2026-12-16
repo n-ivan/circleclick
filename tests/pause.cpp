@@ -43,7 +43,7 @@ TEST_CASE("Pause - touch excludes gaps and settings Back restores pause")
     CHECK(tap(165) == Action::Songs);
     tap(120);
     REQUIRE(menu.page == Page::Settings);
-    tap(Menu::settingsTop + Menu::settingsStep * (Menu::settingsCount - 1));
+    tap(Menu::settingsBack + 10);
     CHECK(menu.page == Page::Pause);
 }
 

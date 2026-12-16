@@ -39,6 +39,8 @@ TEST_CASE("Controls - settings round trip, legacy files and conflicting bindings
     controls.menuMusicPaused = true;
     controls.performance = true;
     controls.backgroundDim = 40;
+    controls.musicVolume = 35;
+    controls.hitVolume = 0;
     controls.buttons[1] = 8;
     const char* path = "build/test-controls.cfg";
     REQUIRE(controls.save(path));
@@ -47,11 +49,15 @@ TEST_CASE("Controls - settings round trip, legacy files and conflicting bindings
     REQUIRE((restored.offset == -85 && restored.noFail && restored.menuMusicPaused));
     CHECK(restored.performance);
     CHECK(restored.backgroundDim == 40);
+    CHECK(restored.musicVolume == 35);
+    CHECK(restored.hitVolume == 0);
     auto previous = std::fopen(path, "w");
     REQUIRE(previous);
     std::fputs("v1 2 4 8 -85 1\n", previous);
     std::fclose(previous);
     REQUIRE((restored.load(path) && !restored.menuMusicPaused && restored.noFail));
+    CHECK(restored.musicVolume == 100);
+    CHECK(restored.hitVolume == 100);
     CHECK_FALSE(restored.performance);
     CHECK(restored.backgroundDim == Controls::defaultDim);
     REQUIRE((restored.mode == Mode::Hybrid && restored.buttons[0] == 4 && restored.buttons[1] == 8));

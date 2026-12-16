@@ -12,6 +12,7 @@ public:
     Audio& operator=(const Audio&) = delete;
 
     bool available() const { return initialized; }
+    void volume(int percent);
     void hit();
     void clear();
 

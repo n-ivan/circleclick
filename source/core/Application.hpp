@@ -6,6 +6,7 @@
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "input/Controls.hpp"
+#include "input/Calibration.hpp"
 #include "input/MenuPad.hpp"
 #include <citro3d.h>
 
@@ -31,6 +32,7 @@ struct Application {
     bool loadFailed = false;
     bool saveFailed = false;
     int binding = -1;
+    Calibration calibration;
     bool debug = false;
     Point trail[8]{};
     int length = 0;
@@ -38,10 +40,13 @@ struct Application {
     Grade feedback = Grade::None;
 
     void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
-    bool menuPlaying() const { return !controls.menuMusicPaused && music.clock.running && !music.error(); }
+    bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
     MenuPad menuPad;
+    bool sliderDirty = false;
+    void calibrate(u32 down);
+    void bindKey(u32 down);
     void browse(Page page = Page::Library);
     bool choose(u32 down);
     bool pauseShortcut(u32 down);

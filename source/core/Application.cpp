@@ -40,20 +40,51 @@ void Application::updateMenuMusic()
         music.update();
 }
 
+void Application::bindKey(u32 down)
+{
+    if (down & KEY_START) {
+        binding = -1;
+        return;
+    }
+    for (unsigned index = 0; index < Controls::keyCount; ++index) {
+        if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
+            controls.buttons[binding] = index;
+            binding = -1;
+            saveControls();
+            break;
+        }
+    }
+}
+
+void Application::calibrate(u32 down)
+{
+    bool cancel = down & (KEY_B | KEY_START);
+    bool accept = down & KEY_A;
+    if (down & KEY_TOUCH) {
+        touchPosition touch{};
+        hidTouchRead(&touch);
+        cancel = touch.py >= Menu::settingsBack;
+        accept = !cancel;
+    }
+    if (cancel || (accept && calibration.ready())) {
+        if (!cancel) {
+            controls.offset = calibration.offset;
+            saveControls();
+        }
+        calibration.active = false;
+        music.pause(menu.paused() || controls.menuMusicPaused);
+        waitForLift = hidKeysHeld() & KEY_TOUCH;
+        return;
+    }
+    if (calibration.update(monotonicMs(), accept || (down & (KEY_L | KEY_R))))
+        audio.hit();
+}
+
 bool Application::pauseShortcut(u32 down)
 {
     if (down & KEY_START) {
         binding = -1;
         menu.startResume(monotonicMs());
-    } else if (binding >= 0) {
-        for (unsigned index = 0; index < Controls::keyCount; ++index) {
-            if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
-                controls.buttons[binding] = index;
-                binding = -1;
-                saveControls();
-                break;
-            }
-        }
     } else if (down & (KEY_L | KEY_R)) {
         controls.offset = std::clamp(controls.offset + (down & KEY_R ? 5 : -5), -250, 250);
         saveControls();
@@ -92,6 +123,14 @@ bool Application::choose(u32 down)
     if (menu.selected() != previous || menu.page != Page::Library)
         loadFailed = false;
     switch (action) {
+    case Action::BindFirst:
+    case Action::BindSecond:
+        binding = action == Action::BindFirst ? 0 : 1;
+        break;
+    case Action::Calibrate:
+        music.pause(true);
+        calibration.start(monotonicMs());
+        return true;
     case Action::Resume:
         menu.startResume(monotonicMs());
         break;
@@ -160,10 +199,22 @@ bool Application::choose(u32 down)
         controls.performance = !controls.performance;
         saveControls();
         break;
-    case Action::Dim:
-        controls.backgroundDim = std::clamp(controls.backgroundDim + menu.direction * 10, 0, 100);
-        saveControls();
+    case Action::MusicVolume:
+    case Action::HitVolume:
+    case Action::Dim: {
+        int& value = action == Action::Dim ? controls.backgroundDim :
+                     action == Action::MusicVolume ? controls.musicVolume : controls.hitVolume;
+        int step = action == Action::Dim ? 10 : 5;
+        value = menu.sliderValue >= 0 ? menu.sliderValue : std::clamp(value + menu.direction * step, 0, 100);
+        if (action == Action::MusicVolume)
+            music.volume(value);
+        if (action == Action::HitVolume) {
+            audio.volume(value);
+            audio.hit();
+        }
+        sliderDirty = true;
         break;
+    }
     case Action::ToggleMusic:
         controls.menuMusicPaused = !controls.menuMusicPaused;
         music.pause(controls.menuMusicPaused);
@@ -171,6 +222,10 @@ bool Application::choose(u32 down)
         break;
     case Action::None:
         break;
+    }
+    if (sliderDirty && !touching) {
+        saveControls();
+        sliderDirty = false;
     }
     if (menu.page != Page::Hidden && !menu.paused())
         updateMenuMusic();
@@ -220,6 +275,14 @@ bool Application::input()
     u32 down = hidKeysDown();
     circlePosition pad{};
     hidCircleRead(&pad);
+    if (calibration.active) {
+        calibrate(down);
+        return true;
+    }
+    if (binding >= 0) {
+        bindKey(down);
+        return true;
+    }
     if (menu.page == Page::Countdown) {
         if (down & (KEY_START | KEY_B)) {
             menu.show(Page::Pause);
@@ -229,8 +292,8 @@ bool Application::input()
         }
         return true;
     }
-    bool navigating = menu.page != Page::Hidden && binding < 0;
-    bool repeat = menu.page == Page::Library || (menu.page == Page::Settings && menu.focus == 1);
+    bool navigating = menu.page != Page::Hidden;
+    bool repeat = menu.page == Page::Library || menu.adjustable();
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN;
     bool otherInput = (down & ~padKeys) || (hidKeysHeld() & KEY_TOUCH);
     switch (menuPad.update(pad.dx, pad.dy, navigating && !otherInput, repeat)) {
@@ -319,6 +382,8 @@ bool Application::input()
 void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     controls.load(configPath);
+    audio.volume(controls.hitVolume);
+    music.volume(controls.musicVolume);
     profileInvalid = !profile.load(profilePath);
     songs = scanSongs("sdmc:/3ds/circleclick/Songs");
     menu.group(songs);

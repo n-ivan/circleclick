@@ -8,7 +8,8 @@ namespace practice {
 
 enum class Page { Home, Library, Settings, Stats, Pause, Countdown, Hidden };
 class Profile;
-enum class Action { None, Play, Mode, Offset, NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit };
+enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume,
+                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 
@@ -40,7 +41,14 @@ struct Menu {
     static constexpr int musicColumn = 242;
     static constexpr int musicRow = 216;
     static constexpr int musicSpacing = 48;
-    static constexpr int settingsTop = 5, settingsStep = 37, settingsCount = 6;
+    static constexpr int settingsTop = 44, settingsStep = 37, settingsBack = 198;
+    static constexpr int sliderLeft = 121, sliderWidth = 126;
+    static constexpr int tabs = 4;
+    int tab = 0;
+    int sliderValue = -1;
+    int settingCount() const;
+    Action setting(int row) const;
+    bool adjustable() const;
     static constexpr int pauseTop = 8, pauseStep = 48, pauseHeight = 41, pauseCount = 4;
     Page page = Page::Home;
     std::vector<SongGroup> groups;
