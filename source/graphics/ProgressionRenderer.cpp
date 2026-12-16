@@ -199,11 +199,14 @@ void overviewRows(const Canvas& canvas, const Application& app)
     const auto& menu = app.menu;
     const auto& totals = app.profile.totals;
     char lines[5][96];
-    std::snprintf(lines[0], sizeof(lines[0]), "%u distinct chart clears", totals.chartsCleared);
-    std::snprintf(lines[1], sizeof(lines[1]), "%u SS clears   /   %u modded clears", totals.perfectClears, totals.moddedClears);
+    std::snprintf(lines[0], sizeof(lines[0]), "Distinct charts cleared   %u", totals.chartsCleared);
+    std::snprintf(lines[1], sizeof(lines[1]), "SS clears   %u     /     Modded clears   %u", totals.perfectClears, totals.moddedClears);
     std::snprintf(lines[2], sizeof(lines[2]), "%dx longest combo", totals.combo);
-    std::snprintf(lines[3], sizeof(lines[3]), "%u songs   /   %u difficulties", unsigned(menu.groups.size()), unsigned(app.songs.size()));
-    std::snprintf(lines[4], sizeof(lines[4]), "%d circles   /   %d sliders   /   %d spinners", menu.circles, menu.sliders, menu.spinners);
+    std::snprintf(lines[3], sizeof(lines[3]), "Songs   %u     /     Difficulties   %u", unsigned(menu.groups.size()), unsigned(app.songs.size()));
+    std::snprintf(lines[4], sizeof(lines[4]), "%d circle%s   /   %d slider%s   /   %d spinner%s",
+                  menu.circles, menu.circles == 1 ? "" : "s",
+                  menu.sliders, menu.sliders == 1 ? "" : "s",
+                  menu.spinners, menu.spinners == 1 ? "" : "s");
     for (int index = 0; index < 5; ++index)
         listRow(canvas, Menu::progressionTop + index * Menu::progressionStep, false, lines[index], nullptr, nullptr);
 }

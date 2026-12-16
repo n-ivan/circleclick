@@ -3,7 +3,7 @@
 See the [roadmap](ROADMAP.md) for milestone scope and hardware checks.
 
 Tap **Play** to browse songs, **Settings** to adjust the input mode,
-offset and No Fail, or **Stats** to see library totals. Navigate with
+offset and No Fail, or **Stats** to see lifetime totals, history and achievements. Navigate with
 the Circle Pad or D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
 Hold the Circle Pad to accelerate through a list. Return it to center
 after confirming a menu choice. Settings toggles change once per tilt.
@@ -11,7 +11,7 @@ after confirming a menu choice. Settings toggles change once per tilt.
 Raise the 3D slider on Home to look past the cherry blossoms and train
 toward Orbital City and its ringed planet. The stylus handle projects
 toward you while the tip rests on the tilted record. The song bar stays
-at screen depth. Home, Settings and Stats share the same scene in 2D and 3D.
+at screen depth. Stats, Records and Mods use a dimmed view of the same city in 2D and 3D.
 
 Song select and results place the beatmap artwork behind the screen.
 Song details and the final score sit slightly forward, with the grade
@@ -47,7 +47,7 @@ defaults to 64 MiB, leaves 16 MiB free and evicts the least recently
 used textures. Home stops idle preloading when the cache fills.
 Choose RAM only to remove generated textures and disable disk writes.
 
-X in the song browser still toggles No Fail. MP3 previews can start near
+X in the song browser opens [Mods](docs/mods.md). MP3 previews can start near
 the requested timestamp to avoid scanning the entire track. Gameplay
 always starts at the beginning with normal decoding.
 
@@ -105,6 +105,10 @@ applies it, replacing the old offset. B or Cancel discards it. A positive
 value delays notes. Music stays paused during calibration.
 
 Settings save to `sdmc:/3ds/circleclick/controls.cfg`. Missing volume fields default to 100%.
+
+See [console controls and sleep](docs/console.md) for C-stick navigation,
+battery warnings and resuming a chart. For a HOME Menu install, see the
+[optional CIA build](docs/packaging.md).
 
 ## Wireless beatmap management
 
@@ -175,7 +179,7 @@ Bonus points do not affect accuracy.
 
 300s and 100s restore health, 50s cost a little, and misses cost more
 at higher HP Drain settings. There is no drain between judgments. At zero
-health, press A to retry or B for songs. Toggle **No Fail** with X in
+health, press A to retry or B for songs. Choose **X → No Fail** in
 the song browser to keep playing at zero. This preference is saved.
 
 Aim for the white-outlined circle first. Hits are processed in time order.
@@ -196,7 +200,10 @@ paused to reopen the browser.
 | B | Return home, or cancel loading. You can also tap the top-left arrow. |
 | L | Search titles, artists, mappers and difficulty names with the system keyboard. Submit a blank search to clear it. |
 | SELECT | Cycle all, favourites, played and unplayed songs |
-| Y | Add or remove the selected song from favourites |
+| X | Open [Mods](docs/mod-controls.md) and choose gameplay effects |
+| Y | Open [Records](docs/progression.md) for scores by difficulty, mod combinations and collections |
+
+To favourite a song, open **Records → Collections → Favourites → Add selected song**.
 
 Search ignores ASCII case. Played means any difficulty has reached Results.
 Favourites follow the audio file, while personal bests and play counts
@@ -220,7 +227,12 @@ Stats counts clears and failures that reach Results, including their
 active playtime and accuracy weighted by judged objects. Quitting or
 retrying partway through does not count. Only clears set personal bests.
 Higher scores win, with accuracy breaking ties. No Fail clears qualify
-and are marked. Records follow each chart's SD path.
+and are marked. Autoplay stays out of local records and totals. Records follow each chart's SD path.
+
+Back up both profile files before trying this version. It reads existing
+CC1 saves and writes CC2 on the next save. Restore both backups together
+if you go back to a CC1 build. See [progression](docs/progression.md)
+for migration details.
 
 CircleClick alternates between checksummed `profile.a` and `profile.b`
 in `sdmc:/3ds/circleclick/`. Back up both together. If neither existing
@@ -264,8 +276,8 @@ filters, optional local charts, image library flags and how to add cases.
 On Home, move the 3D slider slowly from off to full. Check that the
 stylus touches the same spot, the train clears the skyline, the planet
 stays behind the city and the song bar stays still. Watch the blossoms
-and the right edge of the bridge for gaps when crossing zero. Visit Settings and Stats with the slider up. Only the bottom bar
-title and touch controls should change. In Play, switch songs and check
+and the right edge of the bridge for gaps when crossing zero. Visit Settings and Stats with the slider up. Check that
+the city retains its depth and the stats remain readable. In Play, switch songs and check
 the artwork edges. On results, lower the slider and check that the grade
 settles into the badge and the score returns to its flat position.
 

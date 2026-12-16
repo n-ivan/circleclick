@@ -124,12 +124,15 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
         canvas.text(entry.plays ? "No clear" : "Unplayed", 316, 118, 21, 132, white, true);
     }
     auto bestMods = modLabel(entry.best.mods);
-    std::snprintf(line, sizeof(line), "%u plays%s%s", entry.plays, bestMods.empty() ? "" : "   /   ", bestMods.c_str());
+    std::snprintf(line, sizeof(line), "%u play%s%s%s", entry.plays, entry.plays == 1 ? "" : "s", bestMods.empty() ? "" : "   /   ", bestMods.c_str());
     canvas.text(line, 316, 160, 15, 132, lilac, true);
     std::snprintf(line, sizeof(line), "CS %g     AR %g     OD %g     HP %g", map.size, map.approach, map.difficulty, map.drain);
     canvas.text(line, 16, 178, 18, 230);
     rounded(12, 197, 261, 31, 7, navy);
-    std::snprintf(line, sizeof(line), "%d circles     %d sliders     %d spinners", map.circles, map.sliders, map.spinners);
+    std::snprintf(line, sizeof(line), "%d circle%s     %d slider%s     %d spinner%s",
+                  map.circles, map.circles == 1 ? "" : "s",
+                  map.sliders, map.sliders == 1 ? "" : "s",
+                  map.spinners, map.spinners == 1 ? "" : "s");
     canvas.text(line, 22, 211, 16, 241);
     rounded(291, 197, 101, 31, 7, navy);
     auto mods = modLabel(app.controls.activeMods());

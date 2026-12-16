@@ -66,6 +66,9 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `menu_pad.cpp` | Circle Pad drift, diagonal input, held repeats and navigation lockout |
 | `menu_music.cpp` | Playback requests, 1,000 Home/Play round trips, slow shutdown, pause and looping |
 | `playback.cpp` | Preview timing, fades, underruns, offsets and track end |
+| `mods.cpp`, `mod_controls.cpp` | Mod conflicts, scoring, gameplay and saved choices |
+| `progression.cpp` | Local scores, collections, history and save migration |
+| `console.cpp` | Sleep, wake, battery state and input handling |
 | `profile.cpp` | Grades, records, lifetime totals, save integrity and recovery |
 | `timing.cpp` | Results histogram, mean timing inputs and excluded judgments |
 | `local_charts.cpp` | Optional song selection and simulated perfect plays |

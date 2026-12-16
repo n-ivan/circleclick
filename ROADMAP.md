@@ -2,7 +2,7 @@
 
 Target the original 3DS at 60 FPS. Keep the physical 3D slider in charge
 of depth and preserve offline play, user beatmaps and existing saves.
-This cycle covers 9.7, 10, 11, 14 and 19. Hardware verification
+The review branch adds 12, 13 and 17. Hardware verification
 is tracked separately from implementation.
 
 ## Implemented · hardware checks pending
@@ -37,18 +37,24 @@ is tracked separately from implementation.
   bulk deletions, clear cached art and remove archived imports. See the
   [wireless guide](docs/wireless.md).
 
-## Deferred
-
 - **12 Mods**. No Fail integration, Easy, Hard Rock, Hidden, Double Time,
   Half Time, Flashlight, Autoplay, conflicts, multipliers and saved choices.
 - **13 Progression**. Per-chart leaderboards, mod records, result and best
   comparisons, history, collections, lifetime statistics and achievements.
+- **17 Console integration**. Sleep, automatic pause, battery alerts, New
+  3DS and C-stick support, stereo polish, banner, icon and CIA packaging.
+
+See [mods](docs/mods.md), [progression](docs/progression.md),
+[console behaviour](docs/console.md) and [packaging](docs/packaging.md).
+Check real sleep and wake, battery alerts, C-stick input, stereo comfort,
+frame pacing and the animated HOME Menu banner on hardware.
+
+## Deferred
+
 - **15 Skins**. Custom circles, cursor and trails, slider art, themes,
   preview, compatible user assets and texture conversion.
 - **16 Replays**. Record input, replay, seek, change speed, inspect timing
   and race a personal best ghost.
-- **17 Console integration**. Sleep, automatic pause, battery alerts, New
-  3DS and C-stick support, stereo polish, banner, icon and CIA packaging.
 - **18 Release**. Profile hardware, stress large libraries and saves, check
   memory and recovery, add onboarding, help, error screens, CI and releases.
 
