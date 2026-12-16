@@ -93,6 +93,7 @@ def verify(cia, icon, banner, romfs, animated):
     priority = content[0x400 + 0xF]
     require(32 <= priority < 64, f"invalid application thread priority {priority}")
     block_size = 0x200 << content[0x18E]
+    require(struct.unpack_from("<I", content, 0x19C)[0] == 0, "unexpected system launch logo")
     exefs_start, exefs_count = struct.unpack_from("<II", content, 0x1A0)
     romfs_start, romfs_count = struct.unpack_from("<II", content, 0x1B0)
     exefs = content[exefs_start * block_size : (exefs_start + exefs_count) * block_size]

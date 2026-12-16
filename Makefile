@@ -114,7 +114,14 @@ $(CIA_DIR)/banner.cgfx: $(CIA_DIR)/banner-flat.bnr $(CIA_TOOLS)/animate_banner.p
 	"$(PYTHON)" $(CIA_TOOLS)/animate_banner.py $< $@.tmp
 	mv $@.tmp $@
 
-$(CIA_DIR)/banner-flat.bnr: $(CIA_TOOLS)/banner.png $(CIA_DIR)/banner.wav
+$(CIA_DIR)/banner.png: assets/stereo/vinyl.png assets/stereo/wordmark.png Makefile
+	mkdir -p $(@D)
+	magick -size 256x128 xc:none -fill black -draw 'roundrectangle 2,18 253,109 20,20' \
+		\( assets/stereo/vinyl.png -resize 62x \) -geometry +13+39 -composite \
+		\( assets/stereo/wordmark.png -resize 162x \) -geometry +81+49 -composite \
+		-strip PNG32:$@
+
+$(CIA_DIR)/banner-flat.bnr: $(CIA_DIR)/banner.png $(CIA_DIR)/banner.wav
 	"$(BANNERTOOL)" makebanner -i $< -a $(CIA_DIR)/banner.wav -o $@.tmp
 	mv $@.tmp $@
 

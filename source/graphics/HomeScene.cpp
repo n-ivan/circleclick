@@ -99,6 +99,12 @@ HomeScene::~HomeScene()
         C2D_SpriteSheetFree(art);
 }
 
+void HomeScene::drawLogo() const
+{
+    C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, 5), 41, 85, 0);
+    C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, home::Wordmark), 135, 100, 0);
+}
+
 void HomeScene::draw(float eye, bool showLogo)
 {
     C2D_Flush();

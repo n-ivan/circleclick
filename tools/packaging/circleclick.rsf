@@ -3,7 +3,6 @@ BasicInfo:
   CompanyCode: "00"
   ProductCode: CTR-H-CCLK
   ContentType: Application
-  Logo: Homebrew
 
 TitleInfo:
   UniqueId: 0xF8C17

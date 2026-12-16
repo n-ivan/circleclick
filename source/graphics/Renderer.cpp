@@ -29,7 +29,6 @@ Renderer::Renderer(const Application& application)
 {
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
-    manageCache(app.controls.cacheMiB, false);
 }
 
 Renderer::~Renderer()
@@ -52,6 +51,20 @@ bool Renderer::artworkSettled() const
 bool Renderer::manageCache(int limitMiB, bool clear)
 {
     return backgrounds.manageCache(app.songs, limitMiB, clear);
+}
+
+bool Renderer::splash(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
+{
+    if (!homeScene.ready() || !C3D_FrameBegin(C3D_FRAME_SYNCDRAW))
+        return false;
+    const u32 black = C2D_Color32(0, 0, 0, 255);
+    C2D_TargetClear(bottom, black);
+    C2D_SceneBegin(bottom);
+    C2D_TargetClear(top, black);
+    C2D_SceneBegin(top);
+    homeScene.drawLogo();
+    C3D_FrameEnd(0);
+    return true;
 }
 
 void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)

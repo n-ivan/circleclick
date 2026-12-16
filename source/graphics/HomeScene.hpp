@@ -12,6 +12,7 @@ public:
     HomeScene(const HomeScene&) = delete;
     HomeScene& operator=(const HomeScene&) = delete;
     bool ready() const { return mesh != nullptr; }
+    void drawLogo() const;
     void draw(float eye, bool showLogo = true);
 
 private:

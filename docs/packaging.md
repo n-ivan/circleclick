@@ -10,7 +10,8 @@ To close the installed game, press HOME and choose **Close**.
 
 Use the [normal CircleClick build dependencies](dependencies.md), Python 3,
 [Project_CTR makerom](https://github.com/3DSGuy/Project_CTR) and
-[bannertool 1.2.3](https://github.com/carstene1ns/3ds-bannertool). Use native executables
+[bannertool 1.2.3](https://github.com/carstene1ns/3ds-bannertool), plus ImageMagick 7
+(`magick`) for the default banner. Use native executables
 for your build host. Place the two executables in the ignored `build/toolchain/`
 directory or add them to PATH. Explicit paths passed to Make take priority.
 
@@ -25,9 +26,15 @@ presence of each source RomFS payload. The recipe uses makerom's test target and
 It needs no external keys or Nintendo SDK. A retail signature validator
 will reject the homebrew ticket, title metadata, and access descriptor.
 
-## Banner
+## Startup and banner
 
-The included banner uses original record artwork, the game's wordmark and a
+The CIA omits makerom's Homebrew launch logo. CircleClick draws the pink
+vinyl and white wordmark on black on the top screen while loading the song
+library. The logo stays up for at least 650 ms, including library load time.
+The 3DSX skips this screen.
+
+Make builds `build/packaging/banner.png` from the same `assets/stereo/vinyl.png`
+and `assets/stereo/wordmark.png` used by the game. The banner includes a
 short synthesized note cue. The build adds a looping 120-frame material
 animation to bannertool's picture model. The V texture coordinate is
 keyframed so the artwork drifts up and down. A build also leaves a flat
@@ -44,15 +51,7 @@ make test-cia CIA_BANNER=build/packaging/animated.bnr
 ```
 
 The model must already contain the animation. Verify its loop and timing on
-hardware before distributing it. To regenerate the bundled picture from its
-SVG source and the game's existing wordmark with ImageMagick, run this from
-the repository root.
-
-```sh
-magick -background none -density 384 tools/packaging/banner.svg -resize 256x128 \
-  \( assets/stereo/wordmark.png -resize 140x \) -geometry +98+49 \
-  -composite -strip PNG32:tools/packaging/banner.png
-```
+hardware before distributing it.
 
 ## Install and verify
 

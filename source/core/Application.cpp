@@ -730,10 +730,13 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         remembered.name = "Guest";
     }
     loadPlayer(remembered);
-    refreshLibrary();
     Renderer renderer(*this);
     if (!renderer.ready())
         return;
+    const bool splash = !menu.fromLauncher && renderer.splash(top, bottom);
+    const auto splashEnd = monotonicMs() + 650;
+    refreshLibrary();
+    renderer.manageCache(controls.cacheMiB, false);
     const bool batteryService = R_SUCCEEDED(ptmuInit());
     aptHookCookie lifecycleHook{};
     // APT runs these hooks on the app thread before handing off DSP and GPU rights.
@@ -746,6 +749,10 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         bool returning = restoreConsole();
         if (returning)
             renderer.resetTiming();
+        if (splash && !returning && monotonicMs() < splashEnd) {
+            gspWaitForVBlank();
+            continue;
+        }
         if (batteryService)
             pollBattery(monotonicMs(), returning);
         serviceStorage(renderer);
