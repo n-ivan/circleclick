@@ -2,12 +2,13 @@
 
 #include "beatmap/Beatmap.hpp"
 #include <array>
+#include <cstdint>
 
 namespace practice {
 
-enum class Page { Home, Library, Settings, Stats, Hidden };
+enum class Page { Home, Library, Settings, Stats, Pause, Countdown, Hidden };
 class Profile;
-enum class Action { None, Play, Mode, Offset, NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Exit };
+enum class Action { None, Play, Mode, Offset, NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 
@@ -40,6 +41,7 @@ struct Menu {
     static constexpr int musicRow = 216;
     static constexpr int musicSpacing = 48;
     static constexpr int settingsTop = 5, settingsStep = 37, settingsCount = 6;
+    static constexpr int pauseTop = 8, pauseStep = 48, pauseHeight = 41, pauseCount = 4;
     Page page = Page::Home;
     std::vector<SongGroup> groups;
     Filter filter = Filter::All;
@@ -58,6 +60,10 @@ struct Menu {
     void refresh(const std::vector<Beatmap>& maps, const Profile& profile);
     int track() const { return groups.empty() ? -1 : groups[song].first; }
     void show(Page destination);
+    bool paused() const;
+    void startResume(std::uint64_t nowMs);
+    bool updateResume(std::uint64_t nowMs);
+    int countdown() const { return seconds; }
     int selected() const;
     LibraryCards cards() const;
     int scrollLimit() const;
@@ -68,6 +74,9 @@ struct Menu {
     Action touch(bool contact, int column, int row);
 
 private:
+    Page settingsOrigin = Page::Home;
+    std::uint64_t resumeStart = 0;
+    int seconds = 0;
     int scroll = 0, targetScroll = 0;
     int opening = 0;
     int dragOrigin = 0;

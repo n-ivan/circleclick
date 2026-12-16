@@ -2,11 +2,18 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "graphics/Renderer.hpp"
 #include "input/Keys.hpp"
+#include <chrono>
 #include <sys/stat.h>
 
 namespace practice {
 
 namespace {
+std::uint64_t monotonicMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
 constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 constexpr char profilePath[] = "sdmc:/3ds/circleclick/profile";
 }
@@ -16,7 +23,6 @@ void Application::browse(Page page)
     music.stop();
     menuMusic = {};
     audio.clear();
-    paused = false;
     binding = -1;
     menu.show(page);
     if (page == Page::Library)
@@ -32,6 +38,31 @@ void Application::updateMenuMusic()
     menuMusic.update(menu, songs, controls.menuMusicPaused, music);
     if (!controls.menuMusicPaused)
         music.update();
+}
+
+bool Application::pauseShortcut(u32 down)
+{
+    if (down & KEY_START) {
+        binding = -1;
+        menu.startResume(monotonicMs());
+    } else if (binding >= 0) {
+        for (unsigned index = 0; index < Controls::keyCount; ++index) {
+            if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
+                controls.buttons[binding] = index;
+                binding = -1;
+                saveControls();
+                break;
+            }
+        }
+    } else if (down & (KEY_L | KEY_R)) {
+        controls.offset = std::clamp(controls.offset + (down & KEY_R ? 5 : -5), -250, 250);
+        saveControls();
+    } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
+        binding = (down & KEY_X) ? 0 : 1;
+    } else {
+        return false;
+    }
+    return true;
 }
 
 bool Application::choose(u32 down)
@@ -61,6 +92,15 @@ bool Application::choose(u32 down)
     if (menu.selected() != previous || menu.page != Page::Library)
         loadFailed = false;
     switch (action) {
+    case Action::Resume:
+        menu.startResume(monotonicMs());
+        break;
+    case Action::Restart:
+        restart();
+        break;
+    case Action::Songs:
+        browse();
+        break;
     case Action::Exit:
         return false;
     case Action::Play:
@@ -105,6 +145,7 @@ bool Application::choose(u32 down)
         break;
     case Action::Mode:
         controls.cycle(menu.direction > 0);
+        flash = 0;
         saveControls();
         break;
     case Action::Offset:
@@ -131,7 +172,7 @@ bool Application::choose(u32 down)
     case Action::None:
         break;
     }
-    if (menu.page != Page::Hidden)
+    if (menu.page != Page::Hidden && !menu.paused())
         updateMenuMusic();
     return true;
 }
@@ -162,7 +203,7 @@ void Application::finishPlay()
 void Application::restart()
 {
     cursor = {256, 192};
-    paused = false;
+    menu.show(Page::Hidden);
     chart = {};
     length = flash = 0;
     audio.clear();
@@ -179,7 +220,16 @@ bool Application::input()
     u32 down = hidKeysDown();
     circlePosition pad{};
     hidCircleRead(&pad);
-    bool navigating = menu.page != Page::Hidden || (paused && binding < 0);
+    if (menu.page == Page::Countdown) {
+        if (down & (KEY_START | KEY_B)) {
+            menu.show(Page::Pause);
+            waitForLift = hidKeysHeld() & KEY_TOUCH;
+        } else if (menu.updateResume(monotonicMs())) {
+            music.pause(false);
+        }
+        return true;
+    }
+    bool navigating = menu.page != Page::Hidden && binding < 0;
     bool repeat = menu.page == Page::Library || (menu.page == Page::Settings && menu.focus == 1);
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN;
     bool otherInput = (down & ~padKeys) || (hidKeysHeld() & KEY_TOUCH);
@@ -198,6 +248,8 @@ bool Application::input()
             loading = false;
         return true;
     }
+    if (menu.page == Page::Pause && pauseShortcut(down))
+        return true;
     if (menu.page != Page::Hidden)
         return choose(down);
     if (music.error() || chart.finished()) {
@@ -217,38 +269,10 @@ bool Application::input()
     }
     if (down & KEY_START) {
         chart.spinner.tracking = false;
-        paused = !paused;
-        music.pause(paused);
-        binding = -1;
+        music.pause(true);
+        menu.show(Page::Pause);
+        waitForLift = hidKeysHeld() & KEY_TOUCH;
         length = 0;
-        return true;
-    }
-    if (paused) {
-        if (binding >= 0) {
-            for (unsigned index = 0; index < Controls::keyCount; ++index) {
-                if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
-                    controls.buttons[binding] = index;
-                    binding = -1;
-                    saveControls();
-                    break;
-                }
-            }
-        } else if (down & KEY_TOUCH) {
-            browse();
-        } else if (down & (KEY_L | KEY_R)) {
-            controls.offset = std::clamp(controls.offset + (down & KEY_R ? 5 : -5), -250, 250);
-            saveControls();
-        } else if (down & (KEY_DLEFT | KEY_DRIGHT)) {
-            controls.cycle(down & KEY_DRIGHT);
-            flash = 0;
-            saveControls();
-        } else if (down & KEY_B) {
-            browse(Page::Home);
-        } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
-            binding = (down & KEY_X) ? 0 : 1;
-        } else if (down & KEY_A) {
-            restart();
-        }
         return true;
     }
     if (down & KEY_SELECT)
@@ -307,7 +331,6 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         renderer.updateBackgrounds();
         if (loading && renderer.artworkSettled()) {
             loading = false;
-            menu.show(Page::Hidden);
             restart();
         }
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);

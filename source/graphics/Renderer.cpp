@@ -1,6 +1,5 @@
 #include "graphics/Renderer.hpp"
 #include "core/Application.hpp"
-#include "input/Keys.hpp"
 #include <cstdio>
 
 namespace practice {
@@ -9,7 +8,6 @@ namespace {
 const u32 ink = C2D_Color32(12, 17, 33, 255);
 const u32 panel = C2D_Color32(21, 30, 51, 255);
 const u32 mint = C2D_Color32(77, 246, 200, 255);
-const u32 coral = C2D_Color32(255, 104, 116, 255);
 const u32 white = C2D_Color32(240, 246, 255, 255);
 }
 
@@ -54,12 +52,13 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
                       timing.fps, timing.averageFps, timing.averageMs,
                       static_cast<unsigned long>(linearSpaceFree() / 1024));
     C2D_TextBufClear(buffer);
-    bool menu = app.menu.page != Page::Hidden;
-    bool playingTop = !menu && app.controls.mode == Mode::Tablet && !app.paused
+    bool counting = app.menu.page == Page::Countdown;
+    bool menu = app.menu.page != Page::Hidden && !counting;
+    bool playingTop = !menu && app.controls.mode == Mode::Tablet
                       && !app.music.error() && !app.chart.finished();
     bool showingResults = !menu && !app.music.error() && app.chart.finished();
     bool songInfo = app.menu.page == Page::Library && !app.menu.groups.empty();
-    bool stereo = playingTop || showingResults || (menu && (songInfo || homeScene.ready()));
+    bool stereo = playingTop || showingResults || (menu && (app.menu.paused() || songInfo || homeScene.ready()));
     float depth = rightEye && stereo ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
@@ -75,6 +74,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             results({true, eye});
         else
             topScreen();
+        if (counting && playingTop)
+            countdown(true);
     };
     drawEye(top, -depth);
     if (depth > 0)
@@ -85,6 +86,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         menuScreen(false);
     else
         tablet();
+    if (counting && !playingTop)
+        countdown(false);
 }
 
 void Renderer::label(float center, float row, const char* message, u32 color, float size)
@@ -150,27 +153,7 @@ void Renderer::topScreen()
         label(200, 156, "A   Retry     B   Songs", mint);
         return;
     }
-    if (!app.paused && app.controls.mode != Mode::Tablet) {
-        dashboard(true);
-        return;
-    }
-    char count[32];
-    label(20, 94, "RUN", mint, .38f);
-    std::snprintf(count, sizeof(count), "%dx", app.chart.combo);
-    label(20, 111, count, white);
-    label(380, 94, "ACC", coral, .38f);
-    std::snprintf(count, sizeof(count), "%.0f%%", app.chart.accuracy());
-    label(380, 111, count, white);
-    if (app.paused) {
-        label(200, 12, "PAUSED", mint, .7f);
-        label(200, 57, "START   Resume     /     A   Restart", white);
-        label(200, 84, "B   Main menu", white);
-        label(200, 133, "Tap touchscreen for songs", mint);
-        char offset[64];
-        std::snprintf(offset, sizeof(offset), "L / R   Timing offset: %+d ms", app.controls.offset);
-        label(200, 183, offset, mint);
-        return;
-    }
+    dashboard(true);
 }
 
 void Renderer::tablet()
@@ -181,30 +164,6 @@ void Renderer::tablet()
     }
     if (app.music.error()) {
         label(160, 104, "A   Retry      B   Songs", mint, .6f);
-        return;
-    }
-    char message[80];
-    std::snprintf(message, sizeof(message), "1   %s       /       2   %s",
-                  keys[app.controls.buttons[0]].name, keys[app.controls.buttons[1]].name);
-    if (app.paused) {
-        if (app.binding < 0)
-            label(160, 184, "Tap screen for songs", mint, .44f);
-        label(160, 12, "Circle Pad or D-pad   Left / Right   Change mode", white, .38f);
-        label(160, 35, modeName(), mint, .72f);
-        if (app.saveFailed)
-            label(160, 205, "Could not save controls to SD", coral, .42f);
-        if (app.controls.mode == Mode::Touch) {
-            label(160, 103, "Tap targets on the lower screen.", white);
-            label(160, 133, "Lift between hits.", white);
-            return;
-        }
-        label(160, 79, message, white, .65f);
-        if (app.binding < 0) {
-            label(160, 128, "X   Change 1       Y   Change 2", white);
-        } else {
-            label(160, 128, app.binding ? "Press an unused button for 2" : "Press an unused button for 1", mint);
-        }
-        label(160, 165, "L / R / D-pad / A / B / X / Y", white, .4f);
         return;
     }
     if (app.controls.mode != Mode::Tablet) {

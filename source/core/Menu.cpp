@@ -74,8 +74,37 @@ void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
     pulse = 10;
 }
 
+bool Menu::paused() const
+{
+    return page == Page::Pause || page == Page::Countdown ||
+           (page == Page::Settings && settingsOrigin == Page::Pause);
+}
+
+void Menu::startResume(std::uint64_t nowMs)
+{
+    show(Page::Countdown);
+    resumeStart = nowMs;
+    seconds = 3;
+}
+
+bool Menu::updateResume(std::uint64_t nowMs)
+{
+    if (page != Page::Countdown)
+        return false;
+    auto elapsed = nowMs - resumeStart;
+    if (elapsed < 3000) {
+        seconds = 3 - int(elapsed / 1000);
+        return false;
+    }
+    seconds = 0;
+    show(Page::Hidden);
+    return true;
+}
+
 void Menu::show(Page destination)
 {
+    if (destination == Page::Settings)
+        settingsOrigin = page == Page::Pause ? Page::Pause : Page::Home;
     if (destination == Page::Home && (filter != Filter::All || !query.empty())) {
         rememberSelection();
         groups = catalog;
@@ -86,7 +115,7 @@ void Menu::show(Page destination)
     if (destination == Page::Home)
         focus = page == Page::Settings ? 1 : page == Page::Stats ? 2 : 0;
     else
-        focus = 0;
+        focus = destination == Page::Pause && page == Page::Settings ? 2 : 0;
     if (destination == Page::Home) {
         expanded = -1;
         onDifficulty = false;
@@ -227,14 +256,25 @@ Action Menu::press(Button button)
     if (button == Button::Back) {
         if (page == Page::Home)
             focus = 3;
+        else if (page == Page::Pause)
+            return Action::Resume;
         else
-            show(Page::Home);
+            show(page == Page::Settings ? settingsOrigin : Page::Home);
         return Action::None;
     }
     int step = button == Button::Left || button == Button::Up ? -1 : 1;
     bool horizontal = button == Button::Left || button == Button::Right;
     bool vertical = button == Button::Up || button == Button::Down;
-    if (page == Page::Home) {
+    if (page == Page::Pause) {
+        if (vertical)
+            focus = (focus + step + pauseCount) % pauseCount;
+        if (button == Button::Confirm) {
+            if (focus == 0) return Action::Resume;
+            if (focus == 1) return Action::Restart;
+            if (focus == 2) show(Page::Settings);
+            else return Action::Songs;
+        }
+    } else if (page == Page::Home) {
         if (button == Button::Previous || button == Button::Next)
             move(button == Button::Next ? 1 : -1);
         if (button == Button::Toggle && !groups.empty())
@@ -277,7 +317,7 @@ Action Menu::press(Button button)
             if (focus == 2) return Action::NoFail;
             if (focus == 3) return Action::Performance;
             if (focus == 4) return Action::Dim;
-            if (button == Button::Confirm) show(Page::Home);
+            if (button == Button::Confirm) show(settingsOrigin);
         }
     } else if (page == Page::Stats && button == Button::Confirm) {
         show(Page::Home);
@@ -288,7 +328,13 @@ Action Menu::press(Button button)
 Action Menu::tap(int column, int row)
 {
     pulse = 10;
-    if (page == Page::Home) {
+    if (page == Page::Pause) {
+        int y = row - pauseTop;
+        if (column >= 16 && column < 304 && y >= 0 && y < pauseStep * pauseCount && y % pauseStep < pauseHeight) {
+            focus = y / pauseStep;
+            return press(Button::Confirm);
+        }
+    } else if (page == Page::Home) {
         if (std::abs(row - musicRow) <= 20) {
             if (std::abs(column - musicColumn) <= 21)
                 return press(Button::Toggle);

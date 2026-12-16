@@ -1,6 +1,7 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
+#include "input/Keys.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -280,6 +281,67 @@ void songList(const Canvas& canvas, const Application& app)
     }
 }
 
+void pauseInfo(const Canvas& canvas, const Application& app, StereoView view)
+{
+    canvas.songBackground(app.selected.background, view);
+    C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(6, 9, 33, 183));
+    canvas.text("PAUSED", 200 + view.letterShift(), 49, 51, 280, white, true);
+    canvas.text(app.selected.title.c_str(), 200, 91, 26, 370, white, true);
+    canvas.text(app.selected.version.c_str(), 200, 116, 19, 352, cyan, true);
+    const auto& chart = app.chart;
+    char line[48];
+    rounded(14, 138, 372, 61, 12, navy);
+    auto metric = [&](float x, const char* label, int width) {
+        canvas.text(label, x, 153, 14, width, lilac, true);
+        canvas.text(line, x, 179, 23, width, white, true);
+    };
+    std::snprintf(line, sizeof(line), "%08d", chart.score());
+    metric(90, "SCORE", 142);
+    std::snprintf(line, sizeof(line), "%dx", chart.combo);
+    metric(213, "COMBO", 88);
+    std::snprintf(line, sizeof(line), "%.2f%%", chart.accuracy());
+    metric(319, "ACCURACY", 116);
+    float progress = std::clamp(float(chart.time) / std::max(1, chart.end), 0.f, 1.f);
+    rounded(17, 215, 308, 8, 4, slate);
+    C2D_DrawRectSolid(21, 217, 0, 300 * progress, 4, cyan);
+    C2D_DrawCircleSolid(21 + 300 * progress, 219, 0, 5, white);
+    std::snprintf(line, sizeof(line), "%.0f%%", progress * 100);
+    canvas.text(line, 360, 218, 17, 55, white, true);
+}
+
+void pauseButtons(const Canvas& canvas, const Application& app)
+{
+    const char* labels[] = {"Resume", "Restart", "Settings", "Song select"};
+    for (int i = 0; i < Menu::pauseCount; ++i) {
+        bool active = app.menu.focus == i;
+        int row = Menu::pauseTop + i * Menu::pauseStep;
+        button(16, row, 288, Menu::pauseHeight, active ? pink : slate, active);
+        canvas.text(labels[i], 160, row + 19, 23, 244, white, true);
+    }
+    char line[80];
+    if (app.binding >= 0) {
+        rounded(10, 62, 300, 108, 12, navy);
+        std::snprintf(line, sizeof(line), "Press a button for hit %d", app.binding + 1);
+        canvas.text(line, 160, 96, 22, 278, white, true);
+        canvas.text("L / R / D-pad / A / B / X / Y", 160, 133, 17, 280, cyan, true);
+    }
+    canvas.text("START or B to resume", 160, 207, 16, 300, white, true);
+    std::snprintf(line, sizeof(line), "L / R  %+d ms", app.controls.offset);
+    if (app.controls.mode != Mode::Touch)
+        std::snprintf(line, sizeof(line), "L / R  %+d ms     X / Y  Bind %s / %s", app.controls.offset,
+                      keys[app.controls.buttons[0]].name, keys[app.controls.buttons[1]].name);
+    canvas.text(app.saveFailed ? "Settings not saved" : line, 160, 227, 15, 303, cyan, true);
+}
+
+}
+
+void Renderer::countdown(bool top)
+{
+    Canvas canvas{buffer, menuFont, art, backgrounds};
+    float x = top ? 200 : 160;
+    char digit[] = {char('0' + app.menu.countdown()), 0};
+    C2D_DrawCircleSolid(x, 120, 0, 36, C2D_Color32(6, 9, 33, 185));
+    canvas.text(digit, x, 118, 56, 60, white, true);
 }
 
 void Renderer::results(StereoView view)
@@ -358,7 +420,9 @@ void Renderer::menuScreen(bool top, float eye)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const Menu& menu = app.menu;
-    if (top && menu.page == Page::Library && !menu.groups.empty()) {
+    if (top && menu.paused()) {
+        pauseInfo(canvas, app, {true, eye});
+    } else if (top && menu.page == Page::Library && !menu.groups.empty()) {
         songInfo(canvas, app, {true, eye});
     } else if (top) {
         if (homeScene.ready())
@@ -384,7 +448,9 @@ void Renderer::menuScreen(bool top, float eye)
         for (int row = 0; row < 9; ++row)
             for (int column = 0; column < 16 - row; ++column)
                 C2D_DrawCircleSolid(5 + 10 * column, 5 + 10 * row, 0, 2.7f - row * .23f, slate);
-        if (menu.page == Page::Home) {
+        if (menu.page == Page::Pause) {
+            pauseButtons(canvas, app);
+        } else if (menu.page == Page::Home) {
             home(canvas, app);
         } else if (menu.page == Page::Library) {
             songList(canvas, app);
@@ -393,7 +459,8 @@ void Renderer::menuScreen(bool top, float eye)
             std::snprintf(mode, sizeof(mode), "<     Controls: %s     >", modeName());
             std::snprintf(offset, sizeof(offset), "<     Offset: %+d ms     >", app.controls.offset);
             std::snprintf(dim, sizeof(dim), "<     Background dim: %d%%     >", app.controls.backgroundDim);
-            const char* labels[] = {mode, offset, app.controls.noFail ? "No Fail: ON" : "No Fail: OFF",
+            const char* labels[] = {mode, offset, menu.paused() ? (app.controls.noFail ? "No Fail on restart: ON" : "No Fail on restart: OFF") :
+                                    (app.controls.noFail ? "No Fail: ON" : "No Fail: OFF"),
                                     app.controls.performance ? "Performance stats: ON" : "Performance stats: OFF",
                                     dim, "<  Back"};
             for (int index = 0; index < Menu::settingsCount; ++index) {

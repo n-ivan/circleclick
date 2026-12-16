@@ -44,8 +44,11 @@ average FPS and frame time over the last 30 frames, and free linear
 memory. The display updates every frame. During play the readout
 uses the screen opposite the playfield. SELECT still toggles hit timing.
 
-During gameplay, press START, then tilt the Circle Pad or press D-pad Left or Right
-to change modes without resetting the score. Press START again to resume.
+Press START during play to see the song, score, combo, accuracy and progress.
+Tap a pause option or use Up/Down and A. Settings returns to Pause and
+keeps your run frozen. No Fail changes apply on restart or the next song.
+Resume, START or B begins a three-second countdown on the playfield.
+START or B during the countdown returns to Pause.
 
 | Mode | Target screen | Hit action |
 | --- | --- | --- |
@@ -119,7 +122,7 @@ Up/Down moves through song banners and visible difficulties without
 opening or closing songs. Coloured marks indicate Overall Difficulty.
 
 Tap a difficulty to see its mapper and personal best. Double-tap it or
-press A while it is highlighted to play. Tap the touchscreen while
+press A while it is highlighted to play. Choose Song select while
 paused to reopen the browser.
 
 | Button | Library action |
@@ -141,8 +144,8 @@ actual signed offsets. Tap Retry or press A to replay. Tap Songs or
 press B to return to the browser. Restart the app to rescan the SD card.
 
 While paused, L/R adjust the saved timing offset in 5 ms steps (±250 ms).
-Positive values delay the chart relative to the audio. A restarts the
-song, and B returns home. Check for sdmc:/3ds/dspfirm.cdc on the console
+Positive values delay the chart relative to the audio. X/Y rebind the two
+hit buttons in Tablet and Hybrid. Check for sdmc:/3ds/dspfirm.cdc on the console
 if the audio system is unavailable.
 
 ## Local profile

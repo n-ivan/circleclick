@@ -13,7 +13,6 @@ namespace practice {
 
 struct Application {
     Point cursor{256, 192};
-    bool paused = false;
     Controls controls;
     Audio audio;
     Music music;
@@ -45,6 +44,7 @@ private:
     MenuPad menuPad;
     void browse(Page page = Page::Library);
     bool choose(u32 down);
+    bool pauseShortcut(u32 down);
     void updateMenuMusic();
     void saveControls();
     void saveProfile();

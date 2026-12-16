@@ -33,6 +33,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `gameplay_stereo.cpp` | Fixed aim, layer order, ring convergence, background coverage and flat lower screen |
 | `menu_stereo.cpp` | Song information, score, badge and grade depth order and flat positions |
 | `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
+| `pause.cpp` | Pause actions, Settings return path and timed resume |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |
 | `library.cpp` | Search, filters, manual expansion, vertical navigation, double taps and scrolling long lists |
 | `menu_pad.cpp` | Circle Pad drift, diagonal input, held repeats and navigation lockout |
