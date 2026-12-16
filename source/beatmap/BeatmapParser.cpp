@@ -1,14 +1,96 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "gameplay/Spinner.hpp"
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <string_view>
 #include <strings.h>
 #include <sys/stat.h>
 
 namespace practice {
+
+namespace {
+
+std::string_view field(std::string_view& text, char separator = ',')
+{
+    auto end = text.find(separator);
+    auto result = text.substr(0, end);
+    text.remove_prefix(end == text.npos ? text.size() : end + 1);
+    return result;
+}
+
+std::string_view skipFields(std::string_view text, int count)
+{
+    while (count--)
+        field(text);
+    return text;
+}
+
+std::string_view trim(std::string_view text)
+{
+    auto first = text.find_first_not_of(" \t");
+    if (first == text.npos)
+        return {};
+    return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+int numberField(std::string_view text, int fallback = 0)
+{
+    text = trim(text);
+    if (text.empty())
+        return fallback;
+    int value;
+    auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    return result.ec == std::errc{} && result.ptr == text.data() + text.size() ? value : fallback;
+}
+
+SampleBank bankField(std::string_view text)
+{
+    int bank = numberField(text);
+    return bank >= 0 && bank <= 3 ? static_cast<SampleBank>(bank) : SampleBank::Normal;
+}
+
+uint16_t sampleFile(Beatmap& map, std::string_view name)
+{
+    name = trim(name);
+    if (name.empty() || name.size() > 255)
+        return 0;
+    auto existing = std::find(map.sampleFiles.begin(), map.sampleFiles.end(), name);
+    if (existing != map.sampleFiles.end())
+        return existing - map.sampleFiles.begin() + 1;
+    if (map.sampleFiles.size() == 256)
+        return 0;
+    map.sampleFiles.emplace_back(name);
+    return map.sampleFiles.size();
+}
+
+void readSample(Beatmap& map, HitSample& sample, std::string_view text)
+{
+    sample.normal = bankField(field(text, ':'));
+    sample.addition = bankField(field(text, ':'));
+    sample.index = std::max(0, numberField(field(text, ':')));
+    sample.volume = std::clamp(numberField(field(text, ':')), 0, 100);
+    sample.filename = sampleFile(map, text);
+}
+
+void readEdges(Slider& path, const HitSample& base, std::string_view flags, std::string_view banks)
+{
+    for (int edge = 0; edge <= path.spans && (!flags.empty() || !banks.empty()); ++edge) {
+        auto mask = field(flags, '|');
+        auto sets = field(banks, '|');
+        HitSample sample = base;
+        if (!mask.empty())
+            sample.flags = numberField(mask) & 15;
+        if (!sets.empty()) {
+            sample.normal = bankField(field(sets, ':'));
+            sample.addition = bankField(field(sets, ':'));
+        }
+        path.edgeSamples.push_back(sample);
+    }
+}
 
 struct SliderTiming {
     double time = 0, beat = 500, speed = 1;
@@ -58,6 +140,10 @@ static bool loadSlider(Beatmap& map, Note& note, char* line, int format,
     double length;
     if (!end || std::sscanf(end, ",%d,%lf", &spans, &length) != 2)
         return false;
+    auto samples = skipFields(end + 1, 2);
+    auto flags = field(samples);
+    auto banks = field(samples);
+    readSample(map, note.sample, samples);
     *end = 0;
     auto upper = std::upper_bound(timings.begin(), timings.end(), note.time,
                                   [](int time, const SliderTiming& timing) { return time < timing.time; });
@@ -67,8 +153,13 @@ static bool loadSlider(Beatmap& map, Note& note, char* line, int format,
     if (!(map.tickRate > 0 && std::isfinite(map.tickRate)))
         return false;
     note.slider = map.paths.size();
-    map.paths.emplace_back();
-    return map.paths.back().build(note.point, curve, spans, length, distance * timing.speed / timing.beat, spacing);
+    auto& path = map.paths.emplace_back();
+    if (!path.build(note.point, curve, spans, length, distance * timing.speed / timing.beat, spacing))
+        return false;
+    readEdges(path, note.sample, flags, banks);
+    return true;
+}
+
 }
 
 bool extension(const std::string& path, const char* suffix)
@@ -93,7 +184,8 @@ bool Beatmap::load(const std::string& filename, bool full)
         return false;
     *this = {};
     path = filename;
-    std::string folder = path.substr(0, path.find_last_of('/'));
+    auto slash = path.find_last_of('/');
+    std::string folder = slash == path.npos ? "." : path.substr(0, slash);
     std::string section;
     std::vector<SliderTiming> tempos;
     bool timingDirty = true;
@@ -140,6 +232,10 @@ bool Beatmap::load(const std::string& filename, bool full)
                     ++sliders;
                 if (full) {
                     Note note{{float(column), float(row)}, time + (format < 5 ? 24 : 0), number, comboColor};
+                    auto sample = skipFields(text, 4);
+                    note.sample.flags = numberField(field(sample)) & 15;
+                    if (!(type & 2))
+                        readSample(*this, note.sample, sample);
                     if (type & 2) {
                         if (timingDirty) {
                             tempos = sliderTimings(timing);
@@ -163,6 +259,10 @@ bool Beatmap::load(const std::string& filename, bool full)
                 if (full) {
                     Note spinner{Spinner::center, time + (format < 5 ? 24 : 0)};
                     spinner.spinDuration = endTime - time;
+                    auto sample = skipFields(text, 4);
+                    spinner.sample.flags = numberField(field(sample)) & 15;
+                    field(sample);
+                    readSample(*this, spinner.sample, sample);
                     notes.push_back(spinner);
                 }
             } else
@@ -185,6 +285,16 @@ bool Beatmap::load(const std::string& filename, bool full)
                 point.time += format < 5 ? 24 : 0;
                 timing.push_back(point);
                 timingDirty = true;
+                if (std::isfinite(point.time)) {
+                    auto samples = skipFields(text, 3);
+                    auto bankText = trim(field(samples));
+                    auto bank = bankField(bankText);
+                    if (!bankText.empty() && bank == SampleBank::Auto)
+                        bank = SampleBank::Normal;
+                    int index = std::max(0, numberField(field(samples)));
+                    int volume = numberField(field(samples), -1);
+                    samplePoints.push_back({point.time, bank, index, volume});
+                }
             }
         } else if (section == "[Events]") {
             BreakPeriod period{};
@@ -202,6 +312,14 @@ bool Beatmap::load(const std::string& filename, bool full)
             *colon++ = 0;
             colon += std::strspn(colon, " \t");
             if (!std::strcmp(text, "AudioFilename")) audio = relativeFile(folder, colon);
+            else if (section == "[General]" && !std::strcmp(text, "SampleSet")) {
+                auto bank = trim(colon);
+                if (bank == "Soft") sampleBank = SampleBank::Soft;
+                else if (bank == "Drum") sampleBank = SampleBank::Drum;
+                else sampleBank = SampleBank::Normal;
+            }
+            else if (section == "[General]" && !std::strcmp(text, "SampleVolume"))
+                sampleVolume = std::clamp(numberField(colon, 100), 0, 100);
             else if (!std::strcmp(text, "PreviewTime")) previewTime = std::atoi(colon);
             else if (!std::strcmp(text, "Countdown")) countdown = std::atoi(colon);
             else if (!std::strcmp(text, "CountdownOffset")) countdownOffset = std::atoi(colon);
@@ -241,6 +359,14 @@ bool Beatmap::load(const std::string& filename, bool full)
                 breaks[merged++] = item;
         }
         breaks.resize(merged);
+        for (auto& point : samplePoints) {
+            if (point.bank == SampleBank::Auto)
+                point.bank = sampleBank;
+            point.volume = point.volume < 0 ? sampleVolume : std::min(point.volume, 100);
+        }
+        std::stable_sort(samplePoints.begin(), samplePoints.end(), [](const SamplePoint& left, const SamplePoint& right) {
+            return left.time < right.time;
+        });
         std::stable_sort(notes.begin(), notes.end(), [](const Note& left, const Note& right) {
             return left.time < right.time;
         });

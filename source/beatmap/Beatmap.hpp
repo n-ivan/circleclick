@@ -1,5 +1,6 @@
 #pragma once
 
+#include "beatmap/HitSamples.hpp"
 #include "gameplay/Coordinates.hpp"
 #include "gameplay/Slider.hpp"
 #include <string>
@@ -15,6 +16,7 @@ struct Note {
     int stack = 0;
     int slider = -1;
     int spinDuration = 0;
+    HitSample sample{};
 };
 
 struct Color {
@@ -46,7 +48,14 @@ struct Beatmap {
     std::vector<Color> palette;
     float leniency = .7f;
     float drain = 5;
+    SampleBank sampleBank = SampleBank::Normal;
+    int sampleVolume = 100;
+    std::vector<SamplePoint> samplePoints;
+    std::vector<std::string> sampleFiles;
 
+    SamplePoint samplePoint(double time) const;
+    SoundCue sampleCue(const HitSample& sample, double time, Sound sound) const;
+    HitSounds hitSounds(const HitSample& sample, double time) const;
     Color color(int index) const;
     int endTime(const Note& note) const;
     void stackCircles(int format);

@@ -116,6 +116,7 @@ bool Slider::build(Point origin, const char* curve, int repeats, double length,
         return false;
     path.clear();
     events.clear();
+    edgeSamples.clear();
     std::vector<Point> vertices{{}};
     if (!flatten(origin, curve, vertices))
         return false;
@@ -150,9 +151,22 @@ bool Slider::build(Point origin, const char* curve, int repeats, double length,
         }
         if (span % 2)
             std::reverse(events.begin() + first, events.end());
-        events.push_back({int(std::round((span + 1) * spanTime)), float(1 - span % 2)});
+        events.push_back({int(std::round((span + 1) * spanTime)), float(1 - span % 2), span + 1});
     }
     return duration() > 0;
+}
+
+HitSample Slider::edgeSample(HitSample base, int edge) const
+{
+    if (edge)
+        base.filename = 0;
+    if (edge < int(edgeSamples.size())) {
+        const auto& override = edgeSamples[edge];
+        base.flags = override.flags;
+        base.normal = override.normal;
+        base.addition = override.addition;
+    }
+    return base;
 }
 
 int Slider::duration() const { return events.back().elapsed; }
