@@ -16,7 +16,7 @@ const u32 white = C2D_Color32(240, 246, 255, 255);
 }
 
 Renderer::Renderer(const Application& application)
-    : app(application), buffer(C2D_TextBufNew(512)), start(svcGetSystemTick())
+    : app(application), buffer(C2D_TextBufNew(2048)), start(svcGetSystemTick())
 {
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");

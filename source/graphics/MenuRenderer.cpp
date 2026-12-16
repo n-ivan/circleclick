@@ -175,6 +175,93 @@ void songInfo(const Canvas& canvas, const Application& app)
     canvas.text(app.controls.noFail ? "X  No Fail ON" : "X  No Fail OFF", 341, 211, 15, 92, cyan, true);
 }
 
+u32 difficultyColor(float difficulty)
+{
+    if (difficulty < 3) return C2D_Color32(94, 210, 255, 255);
+    if (difficulty < 5) return C2D_Color32(66, 236, 188, 255);
+    if (difficulty < 6) return C2D_Color32(201, 244, 105, 255);
+    if (difficulty < 7) return C2D_Color32(255, 190, 82, 255);
+    if (difficulty < 8) return C2D_Color32(255, 105, 152, 255);
+    return C2D_Color32(198, 142, 255, 255);
+}
+
+void banner(C2D_Image image, float left, float top, float width, float height)
+{
+    auto crop = *image.subtex;
+    float fraction = height * crop.width / (width * crop.height);
+    float inset = (crop.top - crop.bottom) * (1 - fraction) / 2;
+    crop.top -= inset;
+    crop.bottom += inset;
+    crop.height = std::max(1, int(crop.height * fraction));
+    image.subtex = &crop;
+    C2D_DrawImageAt(image, left, top, 0, nullptr, width / crop.width, height / crop.height);
+    u32 shade = C2D_Color32(5, 8, 30, 239);
+    u32 edge = C2D_Color32(5, 8, 30, 65);
+    C2D_DrawRectangle(left, top, 0, width, height, shade, edge, shade, edge);
+}
+
+void songCard(const Canvas& canvas, const Application& app, LibraryCard card)
+{
+    const auto& group = app.menu.groups[card.group];
+    const auto& map = app.songs[group.first + group.difficulty];
+    bool active = card.group == app.menu.song;
+    float left = card.left, top = card.top;
+    float width = 314 - left;
+    float height = LibraryCards::songHeight - 3;
+    rounded(left, top, width, height, 6, active ? white : slate);
+    auto image = canvas.backgrounds.get(map.background);
+    if (!image.tex && canvas.art)
+        image = C2D_SpriteSheetGetImage(canvas.art, 1);
+    if (image.tex)
+        banner(image, left + 10, top + 1, width - 12, height - 2);
+    if (active)
+        C2D_DrawTriangle(left + 3, top + 17, navy, left + 8, top + 21, navy, left + 3, top + 25, navy, 0);
+    float textLeft = left + 17;
+    canvas.text(map.title.c_str(), textLeft, top + 11, 20, 226);
+    canvas.text(map.artist.c_str(), textLeft, top + 29, 15, 151, lilac);
+    int shown = std::min(10, group.count);
+    for (int index = 0; index < shown; ++index) {
+        float column = textLeft + 158 + index * 7;
+        u32 color = difficultyColor(app.songs[group.first + index].difficulty);
+        rounded(column, top + 24, 5, 10, 2, color);
+    }
+    if (group.count > shown)
+        canvas.text("+", textLeft + 230, top + 28, 14, 9);
+    if (active && app.menuPlaying())
+        bars(280, top + 27, white, app.menu.age);
+}
+
+void difficultyCard(const Canvas& canvas, const Application& app, LibraryCard card)
+{
+    const auto& group = app.menu.groups[card.group];
+    const auto& map = app.songs[group.first + card.difficulty];
+    const auto& best = app.profile.record(map.path).best;
+    bool active = group.difficulty == card.difficulty;
+    float left = card.left, top = card.top;
+    u32 color = difficultyColor(map.difficulty);
+    rounded(left, top, 314 - left, 27, 6, color);
+    rounded(left + 11, top + 1, 302 - left, 25, 5, navy);
+    u32 tint = (color & 0x00ffffff) | (active ? 0x69000000 : 0x24000000);
+    u32 fade = (color & 0x00ffffff) | (active ? 0x40000000 : 0x0c000000);
+    C2D_DrawRectangle(left + 13, top + 1, 298 - left, 25, 0, tint, fade, tint, fade);
+    C2D_DrawCircleSolid(left + 6, top + 13, 0, 3, navy);
+    if (!active)
+        C2D_DrawCircleSolid(left + 6, top + 13, 0, 1.8f, color);
+    float available = 220 - left;
+    canvas.text(map.version.c_str(), left + 17, top + 8, 15, available, white);
+    canvas.text(map.creator.c_str(), left + 17, top + 20, 12, available, active ? white : lilac);
+    rounded(240, top + 5, 68, 17, 8, active ? color : navy);
+    if (best.rank != Rank::Failed) {
+        char score[32];
+        std::snprintf(score, sizeof(score), "%s  %d", rankName(best.rank), best.score);
+        canvas.text(score, 274, top + 13, 14, 60, active ? navy : color, true);
+    } else {
+        char rating[20];
+        std::snprintf(rating, sizeof(rating), "OD %g", map.difficulty);
+        canvas.text(rating, 274, top + 13, 14, 54, active ? navy : color, true);
+    }
+}
+
 void songList(const Canvas& canvas, const Application& app)
 {
     const Menu& menu = app.menu;
@@ -185,6 +272,23 @@ void songList(const Canvas& canvas, const Application& app)
         button(35, 195, 250, 37, slate);
         canvas.text("<  Back", 160, 212, 21, 220, white, true);
         return;
+    }
+    if (!menu.groups.empty()) {
+        for (auto card : menu.cards()) {
+            if (card.difficulty < 0)
+                songCard(canvas, app, card);
+            else
+                difficultyCard(canvas, app, card);
+        }
+        int limit = menu.scrollLimit();
+        if (limit > 0) {
+            float span = LibraryCards::bottom - LibraryCards::top;
+            float thumb = std::max(12.f, span * span / (limit + span));
+            float position = (span - thumb) * menu.scrollPosition() / limit;
+            C2D_DrawRectSolid(317, LibraryCards::top + position, 0, 2, thumb, lilac);
+        }
+        C2D_DrawRectSolid(0, 0, 0, 320, LibraryCards::top, navy);
+        C2D_DrawRectSolid(0, LibraryCards::bottom, 0, 320, 240 - LibraryCards::bottom, navy);
     }
     const char* sorts[] = {"Title", "Artist", "OD", "Recent"};
     const char* filters[] = {"All", "Faves", "Played", "Unplayed"};
@@ -204,36 +308,6 @@ void songList(const Canvas& canvas, const Application& app)
         button(7, 195, 116, 37, slate);
         canvas.text("<  Back", 65, 212, 21, 104, white, true);
         return;
-    } else {
-        for (int row = 0; row < 3 && menu.firstRow() + row < int(menu.groups.size()); ++row) {
-            int index = menu.firstRow() + row;
-            const auto& entry = menu.groups[index];
-            const auto& map = app.songs[entry.first + entry.difficulty];
-            bool active = index == menu.song;
-            float left = active ? 4 + menu.pulse * .4f : 9;
-            float top = 34 + row * 37;
-            button(left, top, 320 - 2 * left, 33, active ? pink : slate, active);
-            auto thumbnail = canvas.backgrounds.get(map.background);
-            if (!thumbnail.tex && canvas.art)
-                thumbnail = C2D_SpriteSheetGetImage(canvas.art, 1);
-            if (thumbnail.tex)
-                C2D_DrawImageAt(thumbnail, left + 4, top + 3, 0, nullptr, .14f, .1125f);
-            canvas.text(map.title.c_str(), left + 67, top + 9, 17, 185);
-            canvas.text(map.artist.c_str(), left + 67, top + 24, 13, 185, active ? white : lilac);
-            if (active && app.menuPlaying())
-                bars(280, top + 24, white, menu.age);
-        }
-        if (menu.groups.size() == 1)
-            canvas.text("Choose a difficulty", 160, 108, 19, 286, lilac, true);
-        const auto& group = menu.groups[menu.song];
-        for (int tab = 0; tab < 3 && menu.firstTab() + tab < group.count; ++tab) {
-            int index = menu.firstTab() + tab;
-            bool active = index == group.difficulty;
-            float left = 6 + tab * 105;
-            button(left, 150, 98, 31, active ? cyan : slate);
-            canvas.text(app.songs[group.first + index].version.c_str(), left + 49, 164, 19, 88,
-                        active ? navy : white, true);
-        }
     }
     button(7, 195, 116, 37, slate);
     canvas.text("<  Back", 65, 212, 21, 104, white, true);

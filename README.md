@@ -76,8 +76,11 @@ Aim for the white-outlined circle first. Hits are processed in time order.
 Press SELECT to show the latest signed timing error (negative is early,
 positive is late). This is separate from the saved audio offset.
 
-Use Up/Down or swipe vertically to browse songs. Use Left/Right or tap
-a difficulty tab, then A or Play to start. B returns home. Tap the
+Swipe vertically to scroll the library and tap a song banner to expand
+its difficulties. Coloured marks indicate the charts' Overall Difficulty.
+Tap an indented card to select a difficulty and see its mapper and best.
+Up/Down changes songs and Left/Right cycles difficulties. A or Play
+starts the selected chart. B returns home. Tap the
 touchscreen while paused to reopen the browser.
 
 The four library toolbar buttons also have hardware shortcuts.

@@ -86,3 +86,50 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - toolbar and buttons select the same
         column += 80;
     }
 }
+
+TEST_CASE_FIXTURE(LibraryFixture, "Library - only the selected banner has inline difficulties")
+{
+    auto countDetails = [&] {
+        int count = 0;
+        for (auto card : menu.cards()) {
+            if (card.difficulty >= 0) {
+                CHECK(card.group == menu.song);
+                ++count;
+            }
+        }
+        return count;
+    };
+    REQUIRE(countDetails() == 2);
+    menu.touch(true, 85, 146);
+    menu.touch(false, 0, 0);
+    CHECK(menu.song == 1);
+    CHECK(countDetails() == 1);
+    for (int frame = 0; frame < 30; ++frame)
+        menu.tick();
+    CHECK(menu.scrollPosition() <= menu.scrollLimit());
+    menu.press(Button::Up);
+    CHECK(menu.selected() == 1);
+}
+
+TEST_CASE("Library - every difficulty is reachable by scrolling without a release tap")
+{
+    Menu menu;
+    std::vector<Beatmap> maps(24);
+    menu.group(maps);
+    menu.show(Page::Library);
+    for (int swipe = 0; swipe < 6; ++swipe) {
+        menu.touch(true, 110, 180);
+        menu.touch(true, 110, 36);
+        menu.touch(false, 0, 0);
+    }
+    REQUIRE(menu.selected() == 0);
+    CHECK(menu.scrollPosition() == menu.scrollLimit());
+    menu.touch(true, 110, 174);
+    menu.touch(false, 0, 0);
+    REQUIRE(menu.selected() == 23);
+    menu.press(Button::Right);
+    CHECK(menu.selected() == 0);
+    for (int frame = 0; frame < 36; ++frame)
+        menu.tick();
+    CHECK(menu.scrollPosition() == 0);
+}

@@ -36,9 +36,7 @@ void Application::updateMenuMusic()
 
 bool Application::choose(u32 down)
 {
-    ++menu.age;
-    if (menu.pulse)
-        --menu.pulse;
+    menu.tick();
     bool touching = hidKeysHeld() & KEY_TOUCH;
     if (!touching)
         waitForLift = false;

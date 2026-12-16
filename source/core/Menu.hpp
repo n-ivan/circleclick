@@ -1,6 +1,7 @@
 #pragma once
 
 #include "beatmap/Beatmap.hpp"
+#include <array>
 
 namespace practice {
 
@@ -17,6 +18,22 @@ struct SongGroup {
     int difficulty = 0;
     int catalogIndex = 0;
     unsigned lastPlay = 0;
+};
+
+struct LibraryCard {
+    int group;
+    int difficulty;
+    int top;
+    int left;
+};
+
+struct LibraryCards {
+    static constexpr int top = 33, bottom = 190;
+    static constexpr int songHeight = 43, difficultyHeight = 30;
+    std::array<LibraryCard, (bottom - top) / difficultyHeight + 2> rows{};
+    int count = 0;
+    const LibraryCard* begin() const { return rows.data(); }
+    const LibraryCard* end() const { return begin() + count; }
 };
 
 struct Menu {
@@ -41,13 +58,20 @@ struct Menu {
     int track() const { return groups.empty() ? -1 : groups[song].first; }
     void show(Page destination);
     int selected() const;
-    int firstRow() const;
-    int firstTab() const;
+    LibraryCards cards() const;
+    int scrollLimit() const;
+    int scrollPosition() const { return scroll; }
+    void tick();
     void move(int delta);
     Action press(Button button);
     Action touch(bool contact, int column, int row);
 
 private:
+    int scroll = 0, targetScroll = 0;
+    int opening = 0;
+    int dragOrigin = 0;
+    void selectSong(int index);
+    void reveal(bool immediate);
     std::vector<SongGroup> catalog;
     int remembered = 0;
     void rememberSelection();

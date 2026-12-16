@@ -58,20 +58,24 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     menu.press(Button::Up);
     REQUIRE(menu.page == Page::Library);
     REQUIRE((menu.groups.size() == 4 && menu.circles == 7 && menu.selected() == 0));
-    tap(275, 166);
-    REQUIRE((menu.selected() == 2 && menu.firstTab() == 1));
-    tap(275, 166);
+    for (int frame = 0; frame < 30; ++frame)
+        menu.tick();
+    tap(180, 149);
+    REQUIRE(menu.selected() == 2);
+    tap(180, 176);
     REQUIRE((menu.selected() == 3 && tap(210, 214) == Action::Play));
     menu.touch(true, 50, 108);
     menu.touch(true, 50, 60);
     menu.touch(false, 0, 0);
+    REQUIRE(menu.selected() == 3);
+    tap(180, 167);
     REQUIRE(menu.selected() == 4);
     menu.press(Button::Up);
     REQUIRE(menu.selected() == 3);
     menu.press(Button::Right);
     REQUIRE(menu.selected() == 0);
     menu.press(Button::Up);
-    REQUIRE((menu.firstRow() == 1 && menu.selected() == 6));
+    REQUIRE(menu.selected() == 6);
     REQUIRE(menu.press(Button::Toggle) == Action::NoFail);
     menu.press(Button::Back);
     REQUIRE(tap(40, 222) == Action::Exit);
