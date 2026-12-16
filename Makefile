@@ -12,7 +12,7 @@ LDFLAGS := -specs=3dsx.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libctru/lib
 all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
-HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp) source/core/Menu.cpp source/core/Profile.cpp \
+HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/storage/*.cpp) source/core/Menu.cpp source/core/Profile.cpp \
                 source/audio/Playback.cpp source/audio/MenuMusic.cpp source/input/Controls.cpp source/input/Calibration.cpp source/input/MenuPad.cpp \
                 source/graphics/ArtworkQueue.cpp source/graphics/HomeStereo.cpp source/graphics/FrameStats.cpp source/graphics/HitArt.cpp \
                 $(filter-out tests/images.cpp,$(wildcard tests/*.cpp))
@@ -78,11 +78,11 @@ build/image-test: build/host/tests/main.o build/host/tests/images.o source/graph
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp %.o,$^) -o $@ -ljpeg -lpng -lz
 
 build/gameplay-test: $(HOST_OBJECTS)
-	$(CXX) $^ -o $@
+	$(CXX) $^ -o $@ -pthread -lz
 
 build/host/%.o: %.cpp Makefile
 	mkdir -p $(@D)
-	$(CXX) -std=c++17 -Wall -Wextra -Werror -Itests/vendor $(COMPILE_FLAGS) -c $< -o $@
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -pthread -Itests/vendor $(COMPILE_FLAGS) -c $< -o $@
 
 -include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d
 

@@ -1,0 +1,701 @@
+#include "storage/Import.hpp"
+#include "beatmap/BeatmapParser.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cstdio>
+#include <dirent.h>
+#include <fcntl.h>
+#include <map>
+#include <memory>
+#include <string_view>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+#include <utility>
+#include <zlib.h>
+#ifndef __3DS__
+#include <mutex>
+#endif
+#if defined(__3DS__)
+#include <3ds.h>
+#include <3ds/util/utf.h>
+#elif defined(__linux__)
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#endif
+
+namespace Import
+{
+namespace
+{
+constexpr std::uint32_t maxArchiveBytes = 1024 * 1024 * 1024;
+constexpr std::uint32_t maxOutputBytes = 512 * 1024 * 1024;
+constexpr std::uint64_t freeSpaceReserve = 16 * 1024 * 1024;
+constexpr std::size_t maxEntries = 4096;
+constexpr std::size_t maxPaths = 8192;
+constexpr std::size_t maxName = 768;
+constexpr std::size_t bufferSize = 32 * 1024;
+
+using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
+using Directory = std::unique_ptr<DIR, decltype(&closedir)>;
+
+std::string folded(std::string_view path)
+{
+    std::string result(path);
+    for (char& ch : result) {
+        if (ch >= 'A' && ch <= 'Z')
+            ch += 'a' - 'A';
+    }
+    return result;
+}
+
+bool endsWith(std::string_view name, std::string_view suffix)
+{
+    return name.size() >= suffix.size() && name.substr(name.size() - suffix.size()) == suffix;
+}
+
+std::string child(const std::string& parent, const std::string& name)
+{
+    return parent.back() == '/' ? parent + name : parent + '/' + name;
+}
+
+int pathStatus(const std::string& path, struct stat& info)
+{
+#ifdef __3DS__
+    return stat(path.c_str(), &info); // The SD filesystem has no symlinks.
+#else
+    return lstat(path.c_str(), &info);
+#endif
+}
+
+bool ensureDirectory(std::string path)
+{
+    if (path.empty())
+        return false;
+    const auto last = path.find_last_not_of('/');
+    if (last != std::string::npos && path[last] != ':')
+        path.resize(last + 1);
+    struct stat info{};
+    if (pathStatus(path, info) == 0)
+        return S_ISDIR(info.st_mode);
+    if (errno != ENOENT)
+        return false;
+    const auto slash = path.rfind('/');
+    if (slash != std::string::npos && slash > 0 && path[slash - 1] != ':' &&
+        !ensureDirectory(path.substr(0, slash)))
+        return false;
+    return mkdir(path.c_str(), 0777) == 0 ||
+        (errno == EEXIST && pathStatus(path, info) == 0 && S_ISDIR(info.st_mode));
+}
+
+bool safeComponent(std::string_view name)
+{
+    if (name.empty() || name.size() > 255 || name.back() == '.' || name.back() == ' ')
+        return false;
+    for (unsigned char ch : name) {
+        if (ch < 32 || ch == 127 || std::string_view("<>:\"/\\|?*").find(ch) != std::string_view::npos)
+            return false;
+    }
+    const auto base = folded(name.substr(0, name.find('.')));
+    return base != "con" && base != "prn" && base != "aux" && base != "nul" &&
+        !(base.size() == 4 && (base.compare(0, 3, "com") == 0 || base.compare(0, 3, "lpt") == 0) &&
+          base.back() >= '1' && base.back() <= '9');
+}
+
+std::uint16_t word(const unsigned char* bytes)
+{
+    return bytes[0] | (std::uint16_t(bytes[1]) << 8);
+}
+
+std::uint32_t dword(const unsigned char* bytes)
+{
+    return word(bytes) | (std::uint32_t(word(bytes + 2)) << 16);
+}
+
+bool readAt(FILE* file, std::uint32_t offset, void* bytes, std::size_t size)
+{
+    return std::fseek(file, offset, SEEK_SET) == 0 && std::fread(bytes, 1, size, file) == size;
+}
+
+struct Entry
+{
+    std::string name;
+    std::uint32_t offset;
+    std::uint32_t compressed;
+    std::uint32_t size;
+    std::uint32_t crc;
+    std::uint16_t flags;
+    std::uint16_t method;
+    std::uint32_t data = 0;
+};
+
+bool localEntry(FILE* file, Entry& entry, const std::string& originalName,
+                std::uint32_t centralStart, std::uint32_t& end)
+{
+    std::array<unsigned char, 30> local{};
+    if (entry.offset > centralStart || centralStart - entry.offset < local.size() ||
+        !readAt(file, entry.offset, local.data(), local.size()) || dword(local.data()) != 0x04034b50 ||
+        word(local.data() + 6) != entry.flags || word(local.data() + 8) != entry.method ||
+        word(local.data() + 26) != originalName.size())
+        return false;
+
+    const bool descriptor = (entry.flags & 8) != 0;
+    const auto matches = [descriptor](std::uint32_t localValue, std::uint32_t centralValue) {
+        return localValue == centralValue || (descriptor && localValue == 0);
+    };
+    if (!matches(dword(local.data() + 14), entry.crc) ||
+        !matches(dword(local.data() + 18), entry.compressed) ||
+        !matches(dword(local.data() + 22), entry.size))
+        return false;
+
+    entry.data = entry.offset + local.size() + originalName.size() + word(local.data() + 28);
+    if (entry.data > centralStart || entry.compressed > centralStart - entry.data)
+        return false;
+    std::string localName(originalName.size(), '\0');
+    if (std::fread(localName.data(), 1, localName.size(), file) != localName.size() || localName != originalName)
+        return false;
+    end = entry.data + entry.compressed;
+    if (!descriptor)
+        return true;
+
+    std::array<unsigned char, 16> trailer{};
+    const auto remaining = std::min<std::size_t>(centralStart - end, trailer.size());
+    if (remaining < 12 || !readAt(file, end, trailer.data(), remaining))
+        return false;
+    const auto matchesDescriptor = [&](const unsigned char* fields) {
+        return dword(fields) == entry.crc && dword(fields + 4) == entry.compressed &&
+            dword(fields + 8) == entry.size;
+    };
+    if (remaining == 16 && dword(trailer.data()) == 0x08074b50 && matchesDescriptor(trailer.data() + 4))
+        end += 16;
+    else if (matchesDescriptor(trailer.data()))
+        end += 12;
+    else
+        return false;
+    return true;
+}
+
+struct Path
+{
+    std::string name;
+    bool directory;
+    bool explicitEntry;
+};
+
+struct Plan
+{
+    std::vector<std::string> directories;
+    std::vector<Entry> files;
+    std::uint64_t bytes = 0;
+    bool hasChart = false;
+};
+
+bool addPath(std::map<std::string, Path>& paths, Plan& plan, const std::string& name, bool directory)
+{
+    std::size_t start = 0;
+    for (int depth = 0; depth < 16; ++depth) {
+        const auto slash = name.find('/', start);
+        const bool last = slash == std::string::npos;
+        if (!safeComponent(std::string_view(name).substr(start, last ? slash : slash - start)))
+            return false;
+        const auto path = name.substr(0, slash);
+        const bool isDirectory = !last || directory;
+        const auto result = paths.try_emplace(folded(path), Path{path, isDirectory, last});
+        auto& existing = result.first->second;
+        if (result.second) {
+            if (paths.size() > maxPaths)
+                return false;
+            if (isDirectory)
+                plan.directories.push_back(path);
+        } else {
+            if (existing.name != path || existing.directory != isDirectory || (last && existing.explicitEntry))
+                return false;
+            existing.explicitEntry |= last;
+        }
+        if (last)
+            return true;
+        start = slash + 1;
+    }
+    return false;
+}
+
+bool skipFile(const std::string& name, const Options& options)
+{
+    const auto dot = name.rfind('.');
+    if (dot == std::string::npos)
+        return false;
+    const auto extension = std::string_view(name).substr(dot);
+    constexpr std::string_view video[] = {
+        ".3gp", ".asf", ".avi", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4",
+        ".mpeg", ".mpg", ".mts", ".ogv", ".webm", ".wmv"
+    };
+    return (options.skipStoryboard && extension == ".osb") ||
+        (options.skipVideo && std::find(std::begin(video), std::end(video), extension) != std::end(video));
+}
+
+std::string inspect(FILE* file, const Options& options, const Progress& progress, Plan& plan)
+{
+    if (std::fseek(file, 0, SEEK_END) != 0)
+        return "Cannot seek to the end of the archive.";
+    const long length = std::ftell(file);
+    if (length < 22 || static_cast<unsigned long>(length) > maxArchiveBytes)
+        return "The archive is truncated or exceeds 1 GiB.";
+
+    const auto tailStart = std::max(0L, length - 22 - 65535);
+    std::vector<unsigned char> tail(length - tailStart);
+    if (!readAt(file, tailStart, tail.data(), tail.size()))
+        return "Cannot read the ZIP directory.";
+    std::size_t marker = tail.size() - 22;
+    while (dword(tail.data() + marker) != 0x06054b50 ||
+           word(tail.data() + marker + 20) != tail.size() - marker - 22) {
+        if (marker == 0)
+            return "Cannot find the ZIP directory.";
+        --marker;
+    }
+    const auto* footer = tail.data() + marker;
+    const auto count = word(footer + 10);
+    const auto centralStart = dword(footer + 16);
+    const auto centralEnd = static_cast<std::uint32_t>(tailStart + marker);
+    if (word(footer + 4) || word(footer + 6) || word(footer + 8) != count || count > maxEntries ||
+        centralStart > centralEnd || dword(footer + 12) != centralEnd - centralStart)
+        return "Unsupported or invalid ZIP directory.";
+
+    std::uint32_t cursor = centralStart;
+    std::map<std::string, Path> paths;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
+    for (unsigned i = 0; i < count; ++i) {
+        if (progress.cancelRequested)
+            return {};
+        std::array<unsigned char, 46> header{};
+        if (centralEnd - cursor < header.size() || !readAt(file, cursor, header.data(), header.size()) ||
+            dword(header.data()) != 0x02014b50)
+            return "Invalid ZIP directory entry.";
+        const auto nameSize = word(header.data() + 28);
+        const auto recordSize = header.size() + nameSize + word(header.data() + 30) + word(header.data() + 32);
+        if (nameSize == 0 || nameSize > maxName || recordSize > centralEnd - cursor)
+            return "Invalid ZIP entry name or size.";
+        std::string originalName(nameSize, '\0');
+        if (std::fread(originalName.data(), 1, nameSize, file) != nameSize)
+            return "Cannot read a ZIP entry name.";
+        cursor += recordSize;
+
+        Entry entry{originalName, dword(header.data() + 42), dword(header.data() + 20),
+                    dword(header.data() + 24), dword(header.data() + 16),
+                    word(header.data() + 8), word(header.data() + 10)};
+        std::replace(entry.name.begin(), entry.name.end(), '\\', '/');
+        const auto attributes = dword(header.data() + 38);
+        const auto type = (attributes >> 16) & S_IFMT;
+        const bool trailingSlash = entry.name.back() == '/';
+        const bool directory = trailingSlash || type == S_IFDIR || (attributes & 0x10);
+        if (trailingSlash)
+            entry.name.pop_back();
+        if ((type && type != S_IFREG && type != S_IFDIR) || (directory && (type == S_IFREG || entry.size)) ||
+            word(header.data() + 34) || (entry.flags & ~0x080e) ||
+            (entry.method != 0 && entry.method != 8) ||
+            (entry.method == 0 && entry.compressed != entry.size))
+            return "Unsupported ZIP entry type, compression or flags.";
+        if (!addPath(paths, plan, entry.name, directory))
+            return "Unsafe or conflicting ZIP entry path.";
+        std::uint32_t end;
+        if (!localEntry(file, entry, originalName, centralStart, end))
+            return "Invalid ZIP entry header or data bounds.";
+        ranges.emplace_back(entry.offset, end);
+        const auto name = folded(entry.name);
+        if (directory || skipFile(name, options))
+            continue;
+        if (entry.size > maxOutputBytes - plan.bytes)
+            return "The extracted song exceeds 512 MiB.";
+        plan.bytes += entry.size;
+        plan.hasChart |= name.find('/') == std::string::npos && endsWith(name, ".osu");
+        plan.files.push_back(std::move(entry));
+    }
+
+    std::sort(ranges.begin(), ranges.end());
+    for (std::size_t i = 1; i < ranges.size(); ++i) {
+        if (ranges[i].first < ranges[i - 1].second)
+            return "ZIP entries overlap.";
+    }
+    if (cursor != centralEnd)
+        return "Unexpected data in the ZIP directory.";
+    if (!plan.hasChart)
+        return "The archive has no .osu chart at its root.";
+    return {};
+}
+
+struct Stage
+{
+    std::string root;
+    std::vector<std::string> directories;
+    std::vector<std::string> files;
+
+    bool create(const std::string& songs)
+    {
+        for (unsigned i = 0; i < maxEntries; ++i) {
+            auto path = child(songs, ".cc-import-" + std::to_string(i));
+            if (mkdir(path.c_str(), 0700) == 0) {
+                root = std::move(path);
+                return true;
+            }
+            if (errno != EEXIST)
+                return false;
+        }
+        return false;
+    }
+
+    bool clean()
+    {
+        if (root.empty())
+            return true;
+        bool success = true;
+        for (const auto& file : files)
+            success &= unlink(file.c_str()) == 0;
+        for (auto it = directories.rbegin(); it != directories.rend(); ++it)
+            success &= rmdir(it->c_str()) == 0;
+        success &= rmdir(root.c_str()) == 0;
+        root.clear();
+        return success;
+    }
+
+    ~Stage() { clean(); }
+};
+
+struct Extraction
+{
+    std::array<unsigned char, bufferSize> input;
+    std::array<unsigned char, bufferSize> output;
+    std::uint64_t completed = 0;
+    std::uint64_t total;
+    Progress& progress;
+
+    Extraction(std::uint64_t total, Progress& progress) : total(total), progress(progress) {}
+
+    void advance(std::size_t amount)
+    {
+        completed += amount;
+        progress.completed = completed * (Progress::total - 1) / total;
+    }
+
+    bool entry(FILE* source, FILE* target, const Entry& item)
+    {
+        std::uint32_t remaining = item.compressed;
+        std::uint32_t written = 0;
+        uLong crc = crc32(0, Z_NULL, 0);
+        const auto write = [&](const unsigned char* bytes, std::size_t size) {
+            if (progress.cancelRequested || size > item.size - written ||
+                std::fwrite(bytes, 1, size, target) != size)
+                return false;
+            crc = crc32(crc, bytes, size);
+            written += size;
+            advance(size);
+            return true;
+        };
+
+        if (std::fseek(source, item.data, SEEK_SET) != 0)
+            return false;
+        if (item.method == 0) {
+            while (remaining && !progress.cancelRequested) {
+                const auto size = std::min<std::size_t>(input.size(), remaining);
+                if (std::fread(input.data(), 1, size, source) != size || !write(input.data(), size))
+                    return false;
+                remaining -= size;
+            }
+        } else {
+            z_stream stream{};
+            if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)
+                return false;
+            bool ended = false;
+            while (!progress.cancelRequested) {
+                if (!stream.avail_in && remaining) {
+                    const auto size = std::min<std::size_t>(input.size(), remaining);
+                    if (std::fread(input.data(), 1, size, source) != size)
+                        break;
+                    stream.next_in = input.data();
+                    stream.avail_in = size;
+                    remaining -= size;
+                }
+                const auto before = stream.avail_in;
+                stream.next_out = output.data();
+                stream.avail_out = output.size();
+                const auto status = inflate(&stream, Z_NO_FLUSH);
+                const auto size = output.size() - stream.avail_out;
+                if ((status != Z_OK && status != Z_STREAM_END) || !write(output.data(), size))
+                    break;
+                if (status == Z_STREAM_END) {
+                    ended = remaining == 0 && stream.avail_in == 0;
+                    break;
+                }
+                if (!size && before == stream.avail_in)
+                    break;
+            }
+            inflateEnd(&stream);
+            if (!ended)
+                return false;
+        }
+        return !progress.cancelRequested && remaining == 0 && written == item.size && crc == item.crc;
+    }
+};
+
+bool hasSpace(const std::string& songs, const Plan* plan)
+{
+    struct statvfs space{};
+    if (statvfs(songs.c_str(), &space) != 0)
+        return false;
+    const std::uint64_t block = space.f_frsize ? space.f_frsize : space.f_bsize;
+    if (!block)
+        return false;
+    std::uint64_t needed = (freeSpaceReserve + block - 1) / block;
+    if (plan) {
+        needed += plan->directories.size() + 1;
+        for (const auto& file : plan->files)
+            needed += (file.size + block - 1) / block;
+    }
+    return space.f_bavail >= needed;
+}
+
+bool stagedAudioExists(const std::string& stage, const std::string& audio)
+{
+    const auto prefix = stage + '/';
+    if (audio.compare(0, prefix.size(), prefix) != 0)
+        return false;
+    std::string_view name(audio);
+    name.remove_prefix(prefix.size());
+    while (true) {
+        const auto slash = name.find('/');
+        const auto component = name.substr(0, slash);
+        if (component != "." && !safeComponent(component))
+            return false;
+        if (slash == std::string_view::npos)
+            break;
+        name.remove_prefix(slash + 1);
+    }
+    struct stat info{};
+    return pathStatus(audio, info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
+}
+
+bool renameSong(const std::string& from, const std::string& to)
+{
+#ifdef __3DS__
+    constexpr std::string_view device = "sdmc:";
+    if (from.compare(0, device.size(), device) != 0 || to.compare(0, device.size(), device) != 0)
+        return false;
+    std::vector<std::uint16_t> source(from.size() + 1), destination(to.size() + 1);
+    const auto convert = [device](const std::string& path, std::vector<std::uint16_t>& name) {
+        return utf8_to_utf16(name.data(), reinterpret_cast<const std::uint8_t*>(path.c_str() + device.size()),
+                            name.size() - 1);
+    };
+    const auto sourceSize = convert(from, source);
+    const auto destinationSize = convert(to, destination);
+    if (sourceSize < 0 || destinationSize < 0)
+        return false;
+    FS_Archive sd;
+    if (R_FAILED(FSUSER_OpenArchive(&sd, ARCHIVE_SDMC, fsMakePath(PATH_EMPTY, ""))))
+        return false;
+    const FS_Path sourcePath{PATH_UTF16, static_cast<u32>((sourceSize + 1) * 2), source.data()};
+    const FS_Path destinationPath{PATH_UTF16, static_cast<u32>((destinationSize + 1) * 2), destination.data()};
+    // libctru's POSIX rename can delete an existing destination before retrying.
+    const auto result = FSUSER_RenameDirectory(sd, sourcePath, sd, destinationPath);
+    FSUSER_CloseArchive(sd);
+    return R_SUCCEEDED(result);
+#elif defined(__APPLE__)
+    return renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0;
+#elif defined(__linux__) && defined(SYS_renameat2)
+    return syscall(SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0;
+#else
+    return false;
+#endif
+}
+
+Result failure(std::string message)
+{
+    return {Status::Failed, {}, std::move(message)};
+}
+
+Result cancelled()
+{
+    return {Status::Cancelled, {}, "Import cancelled."};
+}
+
+Result destinationStatus(const std::string& songs, const std::string& name)
+{
+    const auto path = child(songs, name);
+    struct stat info{};
+    if (pathStatus(path, info) == 0)
+        return {Status::Duplicate, path, "The song folder already exists."};
+    if (errno != ENOENT)
+        return failure("Cannot check the song destination.");
+
+    // Mirror FAT's ASCII case aliases on case-sensitive host filesystems.
+    Directory directory(opendir(songs.c_str()), closedir);
+    if (!directory)
+        return failure("Cannot read the Songs directory.");
+    const auto key = folded(name);
+    while (true) {
+        errno = 0;
+        const auto item = readdir(directory.get());
+        if (!item)
+            return errno ? failure("Cannot read the Songs directory.") : Result{Status::Imported, path, {}};
+        if (folded(item->d_name) == key)
+            return {Status::Duplicate, child(songs, item->d_name), "The song folder already exists."};
+    }
+}
+
+Result extract(FILE* source, const Plan& plan, const std::string& songs,
+               const std::string& name, Progress& progress, Stage& stage)
+{
+    if (progress.cancelRequested)
+        return cancelled();
+    if (!hasSpace(songs, &plan))
+        return failure("Cannot verify enough free space for the song and 16 MiB reserve.");
+    stage.directories.reserve(plan.directories.size());
+    stage.files.reserve(plan.files.size());
+    if (!stage.create(songs))
+        return failure("Cannot create a staging folder in Songs.");
+    progress.phase = Phase::Extracting;
+    for (const auto& directory : plan.directories) {
+        if (progress.cancelRequested)
+            return cancelled();
+        auto path = child(stage.root, directory);
+        if (mkdir(path.c_str(), 0777) != 0)
+            return failure("Cannot create archive directory " + directory + ".");
+        stage.directories.push_back(std::move(path));
+    }
+
+    auto extraction = std::make_unique<Extraction>(plan.bytes + plan.files.size(), progress);
+    for (const auto& item : plan.files) {
+        if (progress.cancelRequested)
+            return cancelled();
+        auto path = child(stage.root, item.name);
+        const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+        if (fd < 0)
+            return failure("Cannot create archive file " + item.name + ".");
+        stage.files.push_back(std::move(path));
+        auto target = fdopen(fd, "wb");
+        if (!target) {
+            close(fd);
+            return failure("Cannot open archive output " + item.name + ".");
+        }
+        const bool valid = extraction->entry(source, target, item);
+        const bool closed = std::fclose(target) == 0;
+        if (progress.cancelRequested)
+            return cancelled();
+        if (!valid || !closed)
+            return failure("Cannot extract or verify archive file " + item.name + ".");
+        extraction->advance(1);
+    }
+
+    progress.phase = Phase::Publishing;
+    bool playable = false;
+    for (const auto& item : plan.files) {
+        if (progress.cancelRequested)
+            return cancelled();
+        if (item.name.find('/') != std::string::npos || !practice::extension(item.name, ".osu"))
+            continue;
+        practice::Beatmap map;
+        if (map.load(child(stage.root, item.name), false) && stagedAudioExists(stage.root, map.audio)) {
+            playable = true;
+            break;
+        }
+    }
+    if (!playable)
+        return failure("The archive has no supported osu!standard chart with audio.");
+
+#ifndef __3DS__
+    static std::mutex publishMutex;
+    const std::lock_guard<std::mutex> lock(publishMutex);
+#endif
+    auto destination = destinationStatus(songs, name);
+    if (progress.cancelRequested)
+        return cancelled();
+    if (destination.status != Status::Imported)
+        return destination;
+    if (!hasSpace(songs, nullptr))
+        return failure("Cannot verify the 16 MiB free space reserve.");
+    if (progress.cancelRequested)
+        return cancelled();
+    if (!renameSong(stage.root, destination.songDirectory)) {
+        destination = destinationStatus(songs, name);
+        return destination.status == Status::Duplicate ? destination : failure("Cannot publish the staged song.");
+    }
+    stage.root.clear();
+    progress.completed = Progress::total;
+    return destination;
+}
+
+Result runImport(const std::string& archive, const std::string& songs, const Options& options,
+                 Progress& progress)
+{
+    if (progress.cancelRequested)
+        return cancelled();
+    const auto filename = archive.substr(archive.find_last_of('/') + 1);
+    if (!endsWith(folded(filename), ".osz"))
+        return failure("Select an .osz archive.");
+    const auto name = filename.substr(0, filename.size() - 4);
+    if (!safeComponent(name) || name.front() == '.')
+        return failure("The archive name cannot be used as a song folder.");
+    struct stat info{};
+    if (pathStatus(archive, info) != 0 || !S_ISREG(info.st_mode))
+        return failure("Cannot open the .osz archive.");
+    if (!ensureDirectory(songs))
+        return failure("Cannot create or open the Songs directory.");
+    const auto destination = destinationStatus(songs, name);
+    if (destination.status != Status::Imported)
+        return destination;
+
+    File file(std::fopen(archive.c_str(), "rb"), std::fclose);
+    if (!file)
+        return failure("Cannot open the .osz archive.");
+    Plan plan;
+    const auto error = inspect(file.get(), options, progress, plan);
+    if (progress.cancelRequested)
+        return cancelled();
+    if (!error.empty())
+        return failure(error);
+
+    Stage stage;
+    auto result = extract(file.get(), plan, songs, name, progress, stage);
+    if (!stage.clean())
+        result.message += " Could not remove the staging folder.";
+    return result;
+}
+}
+
+ArchiveList scanArchives(const std::string& importDirectory)
+{
+    if (!ensureDirectory(importDirectory))
+        return {{}, "Cannot create or open the Import directory."};
+    Directory directory(opendir(importDirectory.c_str()), closedir);
+    if (!directory)
+        return {{}, "Cannot open the Import directory."};
+    ArchiveList result;
+    while (true) {
+        errno = 0;
+        const auto entry = readdir(directory.get());
+        if (!entry) {
+            if (errno)
+                return {{}, "Cannot read the Import directory."};
+            break;
+        }
+        const std::string name(entry->d_name);
+        if (!endsWith(folded(name), ".osz"))
+            continue;
+        auto path = child(importDirectory, name);
+        struct stat info{};
+        if (pathStatus(path, info) == 0 && S_ISREG(info.st_mode))
+            result.paths.push_back(std::move(path));
+    }
+    std::sort(result.paths.begin(), result.paths.end());
+    return result;
+}
+
+Result importArchive(const std::string& archivePath, const std::string& songsDirectory,
+                     const Options& options, Progress& progress)
+{
+    progress.completed = 0;
+    progress.phase = Phase::Inspecting;
+    auto result = runImport(archivePath, songsDirectory, options, progress);
+    progress.phase = Phase::Finished;
+    return result;
+}
+}
