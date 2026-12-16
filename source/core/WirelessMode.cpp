@@ -93,16 +93,16 @@ const char* WirelessMode::start()
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
-    auto* socketAddress = reinterpret_cast<sockaddr*>(&address);
-    socklen_t length = sizeof(address);
-    if (bind(listener, socketAddress, length) < 0)
-        return socketError("bind");
+    // Port zero worked in Azahar but the console returned EINVAL on bind.
+    for (unsigned port = 8080; ; ++port) {
+        address.sin_port = htons(port);
+        if (bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0)
+            break;
+        if (errno != EADDRINUSE || port == 8089)
+            return socketError("bind");
+    }
     if (listen(listener, 4) < 0)
         return socketError("listen");
-    if (getsockname(listener, socketAddress, &length) < 0)
-        return socketError("getsockname");
-    if (!address.sin_port)
-        return fail("Wi-Fi did not assign a port");
 
     char ip[INET_ADDRSTRLEN];
     if (!inet_ntop(AF_INET, &wifi, ip, sizeof(ip)))
