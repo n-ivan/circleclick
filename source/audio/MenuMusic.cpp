@@ -18,7 +18,7 @@ void MenuMusic::update(Menu& menu, const std::vector<Beatmap>& songs, bool pause
         song = -1;
         return;
     }
-    bool library = menu.page == Page::Library;
+    bool library = menu.libraryContext();
     bool changed = song != menu.track() || (preview && !library);
     bool ended = active && !changed && !paused && stream.finishedPlaying();
     if (changed || ended) {

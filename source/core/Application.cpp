@@ -142,6 +142,9 @@ bool Application::choose(u32 down, Renderer& renderer)
     }
     int previous = menu.selected();
     Page page = menu.page;
+    bool wasProgression = menu.progression();
+    int progressionTab = menu.progressionTab, progressionRow = menu.progressionRow;
+    Action progressionConfirmation = menu.progressionConfirmation;
     int focus = menu.focus, tab = menu.tab, expanded = menu.expanded;
     bool difficulty = menu.onDifficulty;
     Action action;
@@ -156,18 +159,24 @@ bool Application::choose(u32 down, Renderer& renderer)
         action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
                                         : menu.press(button);
     }
-    if (button != Button::None && (page == Page::Mods || menu.page == Page::Mods))
+    if (button != Button::None && (page == Page::Mods || menu.page == Page::Mods || wasProgression || menu.progression()))
         waitForLift = touching;
+    if (menu.page != page || menu.progressionTab != progressionTab || menu.progressionRow != progressionRow)
+        progressionMessage = nullptr;
+    if (wasProgression && menu.page == Page::Library)
+        menu.refresh(songs, profile);
     if (action != Action::MusicVolume && action != Action::HitVolume && action != Action::UiVolume &&
         action != Action::Dim) {
         if (action == Action::Songs || button == Button::Back ||
             (page == Page::Mods && menu.page == Page::Library) ||
             (page != menu.page && (menu.page == Page::Home || menu.page == Page::Pause)))
             audio.menu(Sound::Back);
-        else if (action != Action::None || page != menu.page)
+        else if (action != Action::None || page != menu.page ||
+                 (progressionConfirmation == Action::None && menu.progressionConfirmation != Action::None))
             audio.menu(Sound::Confirm);
         else if (focus != menu.focus || tab != menu.tab || expanded != menu.expanded ||
-                 difficulty != menu.onDifficulty || previous != menu.selected())
+                 difficulty != menu.onDifficulty || previous != menu.selected() ||
+                 progressionTab != menu.progressionTab || progressionRow != menu.progressionRow)
             audio.menu(Sound::Move);
     }
     if (menu.selected() != previous || menu.page != Page::Library)
@@ -262,13 +271,18 @@ bool Application::choose(u32 down, Renderer& renderer)
         menu.filter = static_cast<Filter>((int(menu.filter) + 1) % 4);
         menu.refresh(songs, profile);
         break;
-    case Action::Favourite:
-        profile.toggleFavourite(songs[menu.selected()].audio);
-        saveProfile();
-        menu.refresh(songs, profile);
+    case Action::NewCollection:
+    case Action::OpenCollection:
+    case Action::BrowseCollection:
+    case Action::ToggleCollectionSong:
+    case Action::RenameCollection:
+    case Action::DeleteCollection:
+    case Action::RemoveCollectionSong:
+        editProgression(action);
         break;
     case Action::Reset:
         menu.query.clear();
+        menu.collectionFilter.clear();
         menu.filter = Filter::All;
         menu.refresh(songs, profile);
         break;
@@ -330,6 +344,7 @@ bool Application::choose(u32 down, Renderer& renderer)
     case Action::None:
         break;
     }
+    updateProgressionRows();
     if (sliderDirty && !touching) {
         saveControls();
         sliderDirty = false;
@@ -428,8 +443,7 @@ void Application::serviceStorage(Renderer& renderer)
         auto result = profile.resetScores(profilePath);
         if (result != Profile::Reset::Failed) {
             profileInvalid = false;
-            previousBest = {};
-            newRecord = false;
+            comparison = {};
             menu.refresh(songs, profile);
         }
         storageUsage = storage.usage();
@@ -473,11 +487,10 @@ void Application::saveProfile()
 void Application::finishPlay()
 {
     music.tryStop();
-    previousBest = {};
-    newRecord = false;
-    if (!(chart.activeMods & Mod::Autoplay)) {
-        previousBest = profile.record(selected.path).best;
-        newRecord = profile.finish(selected.path, chart, playedBeforeSkip + music.clock.played());
+    comparison = profile.comparison(selected.path, chart);
+    if (comparison.tracked) {
+        unsigned elapsed = unsigned(std::max(0, playedBeforeSkip)) + unsigned(std::max(0, music.clock.played()));
+        profile.finish(selected.path, chart, elapsed, selected.title + " / " + selected.version);
         saveProfile();
     }
     waitForLift = hidKeysHeld() & KEY_TOUCH;
@@ -536,7 +549,7 @@ bool Application::input(Renderer& renderer)
         return true;
     }
     bool navigating = menu.page != Page::Hidden;
-    bool repeat = menu.page == Page::Library || (menu.page == Page::Storage && storageView.browsing()) || menu.adjustable();
+    bool repeat = menu.page == Page::Library || menu.progression() || (menu.page == Page::Storage && storageView.browsing()) || menu.adjustable();
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN;
     bool otherInput = (down & ~padKeys) || (hidKeysHeld() & KEY_TOUCH);
     switch (menuPad.update(pad.dx, pad.dy, navigating && !otherInput, repeat)) {

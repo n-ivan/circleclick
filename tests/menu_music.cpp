@@ -186,3 +186,26 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - cancelling play waits for old prev
     CHECK(stream.starts == 2);
     CHECK_FALSE(stream.preview);
 }
+
+TEST_CASE_FIXTURE(MusicFixture, "Menu music - progression keeps the Library preview and selection")
+{
+    tick();
+    menu.press(Button::Confirm);
+    menu.press(Button::Down);
+    tick(30);
+    REQUIRE((stream.current == &maps[2] && stream.preview));
+    menu.press(Button::Favourite);
+    REQUIRE(menu.page == Page::Records);
+    menu.openCollection(-1);
+    stream.finished = true;
+    tick();
+    CHECK(menu.selected() == 2);
+    CHECK_FALSE(stream.current);
+    stream.finished = false;
+    tick(40);
+    REQUIRE((stream.current == &maps[2] && stream.preview));
+    menu.press(Button::Back);
+    menu.press(Button::Back);
+    CHECK(menu.page == Page::Library);
+    CHECK(menu.selected() == 2);
+}

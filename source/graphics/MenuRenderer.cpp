@@ -3,6 +3,7 @@
 #include "core/Application.hpp"
 #include "core/ModsMenu.hpp"
 #include "input/Keys.hpp"
+#include "gameplay/Mods.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -122,7 +123,8 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     } else {
         canvas.text(entry.plays ? "No clear" : "Unplayed", 316, 118, 21, 132, white, true);
     }
-    std::snprintf(line, sizeof(line), "%u plays%s", entry.plays, entry.best.noFail ? "   /   NF" : "");
+    auto bestMods = modLabel(entry.best.mods);
+    std::snprintf(line, sizeof(line), "%u plays%s%s", entry.plays, bestMods.empty() ? "" : "   /   ", bestMods.c_str());
     canvas.text(line, 316, 160, 15, 132, lilac, true);
     std::snprintf(line, sizeof(line), "CS %g     AR %g     OD %g     HP %g", map.size, map.approach, map.difficulty, map.drain);
     canvas.text(line, 16, 178, 18, 230);
@@ -257,21 +259,27 @@ void songList(const Canvas& canvas, const Application& app)
     constexpr int modsWidth = ModsMenu::libraryRight - LibraryCards::backWidth;
     button(LibraryCards::backWidth + 2, 3, modsWidth - 4, 25, mods ? cyan : slate);
     canvas.text("X Mods", LibraryCards::backWidth + modsWidth / 2, 14, 15, modsWidth - 9, mods ? navy : white, true);
+    const char* filters[] = {"All", "Faves", "Played", "Unplayed"};
+    auto tool = [&](int left, int right, const char* label, bool active) {
+        button(left + 4, 3, right - left - 8, 25, active ? cyan : slate);
+        canvas.text(label, (left + right) / 2, 14, 15, right - left - 16, active ? navy : white, true);
+    };
+    tool(240, 320, "Y  Records", false);
     if (app.songs.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
         canvas.text("Copy beatmaps to /3ds/circleclick/Songs/", 160, 112, 15, 304, lilac, true);
         canvas.text("Restart after adding songs", 160, 138, 15, 304, lilac, true);
         return;
     }
-    const char* filters[] = {"All", "Faves", "Played", "Unplayed"};
-    bool favourite = !menu.groups.empty() && app.profile.favourite(app.songs[menu.selected()].audio);
-    auto tool = [&](int left, int right, const char* label, bool active) {
-        button(left + 4, 3, right - left - 8, 25, active ? cyan : slate);
-        canvas.text(label, (left + right) / 2, 14, 15, right - left - 16, active ? navy : white, true);
-    };
+    const char* filter = filters[int(menu.filter)];
+    char collection[64];
+    if (!menu.collectionFilter.empty()) {
+        std::snprintf(collection, sizeof(collection), "%s%s%s", menu.collectionFilter.c_str(),
+                      menu.filter == Filter::All ? "" : " / ", menu.filter == Filter::All ? "" : filter);
+        filter = collection;
+    }
     tool(ModsMenu::libraryRight, 160, menu.query.empty() ? "Search" : menu.query.c_str(), !menu.query.empty());
-    tool(160, 240, filters[int(menu.filter)], menu.filter != Filter::All);
-    tool(240, 320, menu.groups.empty() ? "Reset" : favourite ? "Saved" : "+ Fav", favourite);
+    tool(160, 240, filter, menu.filter != Filter::All || !menu.collectionFilter.empty());
     if (menu.groups.empty()) {
         canvas.text("No matching songs", 160, 76, 24, 292, white, true);
         button(58, 105, 204, 43, pink);
@@ -369,8 +377,10 @@ void Renderer::results(StereoView view)
         canvas.text(line, 14 + view.hudShift(), 93, 55, 245);
         std::snprintf(line, sizeof(line), "%.2f%%    /    %dx combo", result.accuracy / 100., result.combo);
         canvas.text(line, 16, 137, 23, 260, cyan);
-        if (chart.noFail || chart.failed)
-            canvas.text(chart.failed ? "FAILED" : "NO FAIL", 334, 138, 17, 100, white, true);
+        auto mods = modLabel(result.mods);
+        if (chart.failed && mods.empty())
+            mods = "FAILED";
+        canvas.text(mods.c_str(), 334, 138, 17, 110, white, true);
         const char* names[] = {"300", "100", "50", "MISS"};
         int values[] = {chart.perfect, chart.good, chart.partial, chart.misses()};
         for (int index = 0; index < 4; ++index) {
@@ -383,24 +393,39 @@ void Renderer::results(StereoView view)
         return;
     }
     C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
-    const auto& best = app.previousBest;
-    if (app.profileSaveFailed)
-        canvas.text("Score not saved to SD", 160, 18, 21, 294, pink, true);
-    else
-        canvas.text(app.newRecord ? "NEW PERSONAL BEST" : chart.failed ? "TRY AGAIN" : "RESULTS",
-                    160, 18, 21, 295, app.newRecord ? cyan : white, true);
-    if (best.rank != Rank::Failed)
-        std::snprintf(line, sizeof(line), "Previous best  %d   /   %+d pts", best.score, result.score - best.score);
-    else
-        std::snprintf(line, sizeof(line), "%s", chart.failed ? "No clear yet" : "First clear");
-    canvas.text(line, 160, 43, 17, 292, lilac, true);
-    rounded(10, 61, 300, 114, 10, dark);
+    const auto& best = app.comparison;
+    auto mods = modLabel(result.mods);
+    const char* mode = mods.empty() ? "NM" : mods.c_str();
+    if (result.mods & Mod::Autoplay) {
+        canvas.text("AUTOPLAY", 160, 18, 21, 294, lilac, true);
+        canvas.text("Scores and stats are disabled", 160, 49, 17, 292, lilac, true);
+    } else if (best.tracked) {
+        const char* title = app.profileSaveFailed ? "Score not saved to SD" :
+                            best.newOverall ? "NEW PERSONAL BEST" : best.newSameMods ? "NEW MOD RECORD" :
+                            chart.failed ? "TRY AGAIN" : "RESULTS";
+        canvas.text(title, 160, 18, 21, 294, app.profileSaveFailed ? pink :
+                    best.newOverall || best.newSameMods ? cyan : white, true);
+        auto compare = [&](const Result& previous, const char* name, int y) {
+            if (previous.rank != Rank::Failed)
+                std::snprintf(line, sizeof(line), "%s  %d   /   %+d pts", name, previous.score, result.score - previous.score);
+            else
+                std::snprintf(line, sizeof(line), "%s  /  %s", name, chart.failed ? "No clear yet" : "First clear");
+            canvas.text(line, 160, y, 15, 292, lilac, true);
+        };
+        compare(best.overall, "Previous overall best", 39);
+        char label[64];
+        std::snprintf(label, sizeof(label), "Previous %s best", mode);
+        compare(best.sameMods, label, 61);
+    } else {
+        canvas.text(chart.failed ? "TRY AGAIN" : "RESULTS", 160, 18, 21, 294, white, true);
+    }
+    rounded(10, 77, 300, 100, 10, dark);
     if (chart.timedHits) {
         std::snprintf(line, sizeof(line), "Mean  %+.1f ms", double(chart.offsetSum) / chart.timedHits);
-        canvas.text(line, 160, 77, 17, 176, white, true);
+        canvas.text(line, 160, 91, 16, 176, white, true);
         int peak = *std::max_element(chart.timing.begin(), chart.timing.end());
         for (int index = 0; index < int(chart.timing.size()); ++index) {
-            float height = 51.f * chart.timing[index] / peak;
+            float height = 41.f * chart.timing[index] / peak;
             float column = 25 + index * 13;
             C2D_DrawRectSolid(column, 144, 0, 10, 1, slate);
             if (height > 0)
@@ -410,7 +435,7 @@ void Renderer::results(StereoView view)
         canvas.text("0 ms", 160, 159, 15, 80, white, true);
         canvas.text("Late", 267, 159, 15, 40, pink);
     } else {
-        canvas.text("No timed hits", 160, 113, 20, 270, lilac, true);
+        canvas.text("No timed hits", 160, 126, 20, 270, lilac, true);
     }
     button(10, 187, 145, 45, slate);
     button(165, 187, 145, 45, pink);
@@ -435,7 +460,9 @@ void Renderer::menuScreen(bool top, float eye)
     }
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const Menu& menu = app.menu;
-    if (top && menu.paused()) {
+    if (menu.progression()) {
+        progressionScreen(top);
+    } else if (top && menu.paused()) {
         pauseInfo(canvas, app, {true, eye});
     } else if (top && menu.page == Page::Library && !menu.groups.empty()) {
         songInfo(canvas, app, {true, eye});
@@ -445,8 +472,7 @@ void Renderer::menuScreen(bool top, float eye)
         else
             canvas.scene(0);
         C2D_DrawRectSolid(0, 211, 0, 400, 29, navy);
-        const char* title = menu.page == Page::Stats ? "Lifetime stats" :
-                            menu.page == Page::Settings ? "Settings" : "CircleClick";
+        const char* title = menu.page == Page::Settings ? "Settings" : "CircleClick";
         char line[256];
         if (menu.page == Page::Home && !menu.groups.empty()) {
             const auto& map = app.songs[menu.selected()];
@@ -471,25 +497,6 @@ void Renderer::menuScreen(bool top, float eye)
             songList(canvas, app);
         } else if (menu.page == Page::Settings) {
             settings();
-        } else {
-            char counts[96];
-            const auto& totals = app.profile.totals;
-            auto minutes = static_cast<unsigned long long>(totals.milliseconds / 60000);
-            std::snprintf(counts, sizeof(counts), "%u plays   /   %u clears", totals.plays, totals.clears);
-            canvas.text(counts, 160, 24, 26, 295, cyan, true);
-            std::snprintf(counts, sizeof(counts), "%.2f%% accuracy    /    %dx best", totals.accuracy(), totals.combo);
-            canvas.text(counts, 160, 61, 21, 295, white, true);
-            std::snprintf(counts, sizeof(counts), "%lluh %02llum %02us played", minutes / 60, minutes % 60,
-                          unsigned(totals.milliseconds / 1000 % 60));
-            canvas.text(counts, 160, 91, 19, 295, white, true);
-            std::snprintf(counts, sizeof(counts), "%u songs   /   %u charts", unsigned(menu.groups.size()), unsigned(app.songs.size()));
-            canvas.text(counts, 160, 127, 18, 295, lilac, true);
-            std::snprintf(counts, sizeof(counts), "%d circles   /   %d sliders   /   %d spinners", menu.circles, menu.sliders, menu.spinners);
-            canvas.text(counts, 160, 151, 16, 300, lilac, true);
-            if (app.profileInvalid || app.profileSaveFailed)
-                canvas.text("Profile unavailable - session only", 160, 174, 14, 294, pink, true);
-            button(35, 185, 250, 40, pink);
-            canvas.text("<  Back", 160, 203, 22, 200, white, true);
         }
     }
     if (!top && app.binding >= 0) {

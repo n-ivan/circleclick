@@ -45,7 +45,7 @@ const char* confirmationDetail(Action action)
     case Action::CleanCache: return "Remove stale artwork and enforce the limit.";
     case Action::ClearCache: return "Artwork rebuilds as you browse songs.";
     case Action::ResetSettings: return "Restore defaults for all settings.";
-    case Action::ResetScores: return "Erase records and lifetime stats. Keep favourites.";
+    case Action::ResetScores: return "Erase scores, history and stats. Keep collections.";
     case Action::DeleteFolder: return "Remove every file in this folder. Keep records.";
     case Action::DeleteChart: return "Remove only this chart file. Keep records.";
     default: return "";

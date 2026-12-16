@@ -50,8 +50,13 @@ void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
         return std::search(value.begin(), value.end(), query.begin(), query.end(),
             [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); }) != value.end();
     };
+    const auto* collection = profile.collection(collectionFilter);
+    if (!collection)
+        collectionFilter.clear();
     for (auto entry : catalog) {
         const auto& map = maps[entry.first];
+        if (collection && !std::binary_search(collection->songs.begin(), collection->songs.end(), map.audio))
+            continue;
         if (filter == Filter::Favourites && !profile.favourite(map.audio))
             continue;
         bool match = query.empty() || matches(map.title) || matches(map.artist);
@@ -138,11 +143,12 @@ void Menu::show(Page destination)
         tab = 0;
         settingsOrigin = page == Page::Pause ? Page::Pause : Page::Home;
     }
-    if (destination == Page::Home && (filter != Filter::All || !query.empty())) {
+    if (destination == Page::Home && (filter != Filter::All || !query.empty() || !collectionFilter.empty())) {
         rememberSelection();
         groups = catalog;
         song = remembered;
         query.clear();
+        collectionFilter.clear();
         filter = Filter::All;
     }
     if (destination == Page::Home)
@@ -156,6 +162,10 @@ void Menu::show(Page destination)
     tapFrames = 0;
     bool returningFromMods = page == Page::Mods;
     page = destination;
+    if (progression()) {
+        progressionTab = progressionRow = progressionCount = 0;
+        progressionConfirmation = Action::None;
+    }
     touching = false;
     age = pulse = focusPulse = 0;
     if (page == Page::Library && !returningFromMods)
@@ -301,6 +311,10 @@ Action Menu::press(Button button)
             return focus == ModsMenu::clear ? Action::ClearMods : Action::ToggleMod;
         return Action::None;
     }
+    if (progression()) {
+        touching = false;
+        return progressionPress(button);
+    }
     if (button == Button::Back) {
         if (page == Page::Home)
             focus = 3;
@@ -345,10 +359,14 @@ Action Menu::press(Button button)
     } else if (page == Page::Library) {
         if (button == Button::Previous) return Action::Search;
         if (button == Button::Filter) return Action::Filter;
-        if (button == Button::Favourite && !groups.empty()) return Action::Favourite;
         if (button == Button::Toggle) {
             show(Page::Mods);
             return Action::None;
+        }
+        if (button == Button::Favourite) {
+            show(Page::Records);
+            if (groups.empty())
+                switchProgressionTab(2);
         }
         if (vertical)
             stepRow(step);
@@ -377,8 +395,108 @@ Action Menu::press(Button button)
                 return setting(focus);
             }
         }
-    } else if (page == Page::Stats && button == Button::Confirm) {
-        show(Page::Home);
+    }
+    return Action::None;
+}
+
+void Menu::progressionRows(int count)
+{
+    progressionCount = count;
+    progressionRow = std::clamp(progressionRow, 0, std::max(0, count - 1));
+}
+
+void Menu::openCollection(int index)
+{
+    show(Page::Collection);
+    openedCollection = index;
+}
+
+void Menu::returnToCollections()
+{
+    show(Page::Records);
+    progressionTab = 2;
+    progressionRow = openedCollection + 2;
+}
+
+void Menu::switchProgressionTab(int next)
+{
+    if (progressionTab == next)
+        return;
+    progressionTab = next;
+    progressionRow = 0;
+}
+
+Action Menu::progressionPress(Button button)
+{
+    if (progressionConfirmation != Action::None) {
+        Action confirmed = progressionConfirmation;
+        if (button == Button::Back || button == Button::Confirm)
+            progressionConfirmation = Action::None;
+        return button == Button::Confirm ? confirmed : Action::None;
+    }
+    if (button == Button::Back) {
+        if (page == Page::Collection)
+            returnToCollections();
+        else
+            show(page == Page::Stats ? Page::Home : Page::Library);
+        return Action::None;
+    }
+    if (page != Page::Collection && (button == Button::Previous || button == Button::Next)) {
+        switchProgressionTab((progressionTab + (button == Button::Next ? 1 : 2)) % 3);
+        return Action::None;
+    }
+    if (page == Page::Records && progressionTab == 2 && button == Button::Favourite)
+        return Action::NewCollection;
+    if (button == Button::Up || button == Button::Down) {
+        progressionRow += button == Button::Up ? -1 : 1;
+        progressionRows(progressionCount);
+    } else if (button == Button::Left && progressionFirst() > 0) {
+        progressionRow = progressionFirst() - progressionPageSize;
+    } else if (button == Button::Right && progressionFirst() + progressionPageSize < progressionCount) {
+        progressionRow = progressionFirst() + progressionPageSize;
+    }
+    if (button != Button::Confirm || !progressionCount)
+        return Action::None;
+    if (page == Page::Records && progressionTab == 2)
+        return progressionRow == 0 ? Action::BrowseCollection : Action::OpenCollection;
+    if (page == Page::Collection) {
+        if (progressionRow == 0) return Action::BrowseCollection;
+        if (progressionRow == 1) return Action::ToggleCollectionSong;
+        if (openedCollection >= 0 && progressionRow == 2) return Action::RenameCollection;
+        progressionConfirmation = openedCollection >= 0 && progressionRow == 3 ?
+                                  Action::DeleteCollection : Action::RemoveCollectionSong;
+    }
+    return Action::None;
+}
+
+Action Menu::progressionTap(int column, int row)
+{
+    if (progressionConfirmation != Action::None) {
+        if (row >= 139 && row < 169) {
+            if (column >= 24 && column < 154)
+                return progressionPress(Button::Back);
+            if (column >= 166 && column < 296)
+                return progressionPress(Button::Confirm);
+        }
+        return Action::None;
+    }
+    if (row >= 5 && row < 36 && page != Page::Collection) {
+        switchProgressionTab(std::min(2, column * 3 / 320));
+    } else if (row >= 204) {
+        if (column < 72)
+            return progressionPress(Button::Back);
+        if (column < 122)
+            return progressionPress(Button::Left);
+        if (column >= 167 && column < 218)
+            return progressionPress(Button::Right);
+        if (column >= 218)
+            return progressionPress(Button::Favourite);
+    } else if (row >= progressionTop && row < progressionTop + progressionStep * progressionPageSize) {
+        int index = progressionFirst() + (row - progressionTop) / progressionStep;
+        if (index < progressionCount) {
+            progressionRow = index;
+            return progressionPress(Button::Confirm);
+        }
     }
     return Action::None;
 }
@@ -393,6 +511,8 @@ Action Menu::tap(int column, int row)
         focus = tile;
         return press(Button::Confirm);
     }
+    if (progression())
+        return progressionTap(column, row);
     if (page == Page::Pause) {
         int y = row - pauseTop;
         if (column >= 16 && column < 304 && y >= 0 && y < pauseStep * pauseCount && y % pauseStep < pauseHeight) {
@@ -424,10 +544,10 @@ Action Menu::tap(int column, int row)
         if (row < LibraryCards::top) {
             if (column < LibraryCards::backWidth) return press(Button::Back);
             if (column < ModsMenu::libraryRight) return press(Button::Toggle);
+            if (column >= 240) return press(Button::Favourite);
             if (catalog.empty()) return Action::None;
             if (column < 160) return Action::Search;
-            if (column < 240) return Action::Filter;
-            return groups.empty() ? Action::Reset : Action::Favourite;
+            return Action::Filter;
         }
         if (groups.empty() && !catalog.empty() && row >= 100 && row < 160)
             return Action::Reset;
@@ -463,8 +583,6 @@ Action Menu::tap(int column, int row)
                 return press(column < 160 ? Button::Left : Button::Right);
             return press(Button::Confirm);
         }
-    } else if (page == Page::Stats && row >= 180) {
-        return press(Button::Back);
     }
     return Action::None;
 }

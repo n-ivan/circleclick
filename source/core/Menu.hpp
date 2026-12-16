@@ -6,13 +6,15 @@
 
 namespace practice {
 
-enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden, Mods };
+enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden, Mods, Records, Collection };
 class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
-                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit,
+                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Reset, Resume, Restart, Songs, Exit,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
                     StartWireless, StopWireless, ResetSettings, ResetScores, DeleteChart, DeleteFolder,
-                    ToggleMod, ClearMods };
+                    ToggleMod, ClearMods,
+                    NewCollection, OpenCollection, BrowseCollection, ToggleCollectionSong, RenameCollection,
+                    DeleteCollection, RemoveCollectionSong };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 
@@ -60,6 +62,7 @@ struct Menu {
     std::vector<SongGroup> groups;
     Filter filter = Filter::All;
     std::string query;
+    std::string collectionFilter;
     int song = 0;
     int expanded = -1;
     bool onDifficulty = false;
@@ -69,6 +72,18 @@ struct Menu {
     int focusPulse = 0;
     int direction = 1;
     int circles = 0, sliders = 0, spinners = 0;
+
+    static constexpr int progressionTop = 41, progressionStep = 31, progressionPageSize = 5;
+    int progressionTab = 0, progressionRow = 0, progressionCount = 0;
+    int openedCollection = -1;
+    Action progressionConfirmation = Action::None;
+    bool libraryContext() const { return page == Page::Library || page == Page::Mods || page == Page::Records || page == Page::Collection; }
+    bool progression() const { return page == Page::Stats || page == Page::Records || page == Page::Collection; }
+    int progressionFirst() const { return progressionRow / progressionPageSize * progressionPageSize; }
+    int collectionActions() const { return openedCollection < 0 ? 2 : 4; }
+    void progressionRows(int count);
+    void openCollection(int index);
+    void returnToCollections();
 
     void group(const std::vector<Beatmap>& maps);
     void refresh(const std::vector<Beatmap>& maps, const Profile& profile);
@@ -107,6 +122,9 @@ private:
     int startRow = 0;
     int startColumn = 0;
     Action tap(int column, int row);
+    Action progressionPress(Button button);
+    Action progressionTap(int column, int row);
+    void switchProgressionTab(int next);
 };
 
 }

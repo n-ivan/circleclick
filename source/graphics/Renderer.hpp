@@ -63,6 +63,7 @@ private:
     void menuScreen(bool top, float eye = 0);
     void modsScreen(bool top);
     void settings();
+    void progressionScreen(bool top);
     void storageScreen(bool top);
     void countdown(bool top);
     void results(StereoView view);

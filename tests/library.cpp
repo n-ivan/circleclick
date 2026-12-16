@@ -78,12 +78,19 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - toolbar and buttons select the same
 {
     int column = 120;
     for (auto [button, action] : {std::pair{Button::Previous, Action::Search},
-                                 {Button::Filter, Action::Filter}, {Button::Favourite, Action::Favourite}}) {
+                                 {Button::Filter, Action::Filter}}) {
         CHECK(menu.press(button) == action);
         menu.touch(true, column, 15);
         CHECK(menu.touch(false, 0, 0) == action);
         column += 80;
     }
+    menu.press(Button::Favourite);
+    REQUIRE(menu.page == Page::Records);
+    menu.press(Button::Back);
+    REQUIRE(menu.page == Page::Library);
+    menu.touch(true, column, 15);
+    menu.touch(false, 0, 0);
+    CHECK(menu.page == Page::Records);
 }
 
 TEST_CASE_FIXTURE(LibraryFixture, "Library - navigation follows visible rows and only confirmation expands songs")

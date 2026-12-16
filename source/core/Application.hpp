@@ -33,8 +33,8 @@ struct Application {
     ImportMenu imports;
     StorageUsage storageUsage;
     const char* storageMessage = nullptr;
-    Result previousBest;
-    bool newRecord = false;
+    PlayComparison comparison;
+    const char* progressionMessage = nullptr;
     bool profileInvalid = false;
     bool profileSaveFailed = false;
     bool waitForLift = false;
@@ -52,6 +52,8 @@ struct Application {
 
     void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
     void refreshLibrary();
+    const Record& libraryRecord() const;
+    const std::vector<std::string>& collectionSongs() const;
     bool storageIncomplete() const { return storageScanFailed; }
     bool storageBusy() const { return storagePending != Action::None; }
     int introSkipTarget() const;
@@ -76,6 +78,8 @@ private:
     void saveControls();
     void saveProfile();
     void finishPlay();
+    void updateProgressionRows();
+    void editProgression(Action action);
     void restart();
     bool input(Renderer& renderer);
     Action storagePending = Action::None;
