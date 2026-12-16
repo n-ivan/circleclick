@@ -1,5 +1,8 @@
 #include "storage/Import.hpp"
 #include "beatmap/BeatmapParser.hpp"
+#ifdef __EMSCRIPTEN__
+#include "storage/ImportText.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -11,11 +14,13 @@
 #include <memory>
 #include <string_view>
 #include <sys/stat.h>
+#ifndef __EMSCRIPTEN__
 #include <sys/statvfs.h>
+#endif
 #include <unistd.h>
 #include <utility>
 #include <zlib.h>
-#ifndef __3DS__
+#if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
 #include <mutex>
 #endif
 #if defined(__3DS__)
@@ -32,7 +37,6 @@ namespace
 {
 constexpr std::uint32_t maxArchiveBytes = 1024 * 1024 * 1024;
 constexpr std::uint32_t maxOutputBytes = 512 * 1024 * 1024;
-constexpr std::uint64_t freeSpaceReserve = 16 * 1024 * 1024;
 constexpr std::size_t maxEntries = 4096;
 constexpr std::size_t maxPaths = 8192;
 constexpr std::size_t maxName = 768;
@@ -94,6 +98,11 @@ bool safeComponent(std::string_view name)
 {
     if (name.empty() || name.size() > 255 || name.back() == '.' || name.back() == ' ')
         return false;
+#ifdef __EMSCRIPTEN__
+    // MEMFS uses JavaScript object keys for directory entries.
+    if (name == "__proto__" || !detail::validUtf8(name))
+        return false;
+#endif
     for (unsigned char ch : name) {
         if (ch < 32 || ch == 127 || std::string_view("<>:\"/\\|?*").find(ch) != std::string_view::npos)
             return false;
@@ -437,8 +446,13 @@ struct Extraction
     }
 };
 
-bool hasSpace(const std::string& songs, const Plan* plan)
+bool hasSpace([[maybe_unused]] const std::string& songs, [[maybe_unused]] const Plan* plan)
 {
+#ifdef __EMSCRIPTEN__
+    // MEMFS has no SD reserve. The ZIP and expanded-size limits still apply.
+    return true;
+#else
+    constexpr std::uint64_t freeSpaceReserve = 16 * 1024 * 1024;
     struct statvfs space{};
     if (statvfs(songs.c_str(), &space) != 0)
         return false;
@@ -452,26 +466,34 @@ bool hasSpace(const std::string& songs, const Plan* plan)
             needed += (file.size + block - 1) / block;
     }
     return space.f_bavail >= needed;
+#endif
 }
 
-bool stagedAudioExists(const std::string& stage, const std::string& audio)
+bool stagedFileExists(const std::string& stage, const std::string& path, std::string* relative = nullptr)
 {
     const auto prefix = stage + '/';
-    if (audio.compare(0, prefix.size(), prefix) != 0)
+    if (path.compare(0, prefix.size(), prefix) != 0)
         return false;
-    std::string_view name(audio);
+    std::string_view name(path);
     name.remove_prefix(prefix.size());
     while (true) {
         const auto slash = name.find('/');
         const auto component = name.substr(0, slash);
-        if (component != "." && !safeComponent(component))
-            return false;
+        if (component != ".") {
+            if (!safeComponent(component))
+                return false;
+            if (relative) {
+                if (!relative->empty())
+                    *relative += '/';
+                *relative += component;
+            }
+        }
         if (slash == std::string_view::npos)
             break;
         name.remove_prefix(slash + 1);
     }
     struct stat info{};
-    return pathStatus(audio, info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
+    return pathStatus(path, info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
 }
 
 bool renameSong(const std::string& from, const std::string& to)
@@ -498,6 +520,9 @@ bool renameSong(const std::string& from, const std::string& to)
     const auto result = FSUSER_RenameDirectory(sd, sourcePath, sd, destinationPath);
     FSUSER_CloseArchive(sd);
     return R_SUCCEEDED(result);
+#elif defined(__EMSCRIPTEN__)
+    // The single-threaded importer checks the destination immediately before publishing.
+    return std::rename(from.c_str(), to.c_str()) == 0;
 #elif defined(__APPLE__)
     return renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) == 0;
 #elif defined(__linux__) && defined(SYS_renameat2)
@@ -542,7 +567,7 @@ Result destinationStatus(const std::string& songs, const std::string& name)
 }
 
 Result extract(FILE* source, const Plan& plan, const std::string& songs,
-               const std::string& name, Progress& progress, Stage& stage)
+               const std::string& name, Progress& progress, Stage& stage, SongMetadata* metadata)
 {
     if (progress.cancelRequested)
         return cancelled();
@@ -586,22 +611,30 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
     }
 
     progress.phase = Phase::Publishing;
-    bool playable = false;
+    SongMetadata summary;
     for (const auto& item : plan.files) {
         if (progress.cancelRequested)
             return cancelled();
         if (item.name.find('/') != std::string::npos || !practice::extension(item.name, ".osu"))
             continue;
         practice::Beatmap map;
-        if (map.load(child(stage.root, item.name), false) && stagedAudioExists(stage.root, map.audio)) {
-            playable = true;
+        if (!map.load(child(stage.root, item.name), false) || !stagedFileExists(stage.root, map.audio))
+            continue;
+        ++summary.chartCount;
+        if (!metadata)
             break;
+        if (summary.chartCount == 1) {
+            summary.title = std::move(map.title);
+            summary.artist = std::move(map.artist);
         }
+        std::string artwork;
+        if (stagedFileExists(stage.root, map.background, &artwork))
+            summary.artworkPaths.push_back(std::move(artwork));
     }
-    if (!playable)
+    if (!summary.chartCount)
         return failure("The archive has no supported osu!standard chart with audio.");
 
-#ifndef __3DS__
+#if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
     static std::mutex publishMutex;
     const std::lock_guard<std::mutex> lock(publishMutex);
 #endif
@@ -619,12 +652,18 @@ Result extract(FILE* source, const Plan& plan, const std::string& songs,
         return destination.status == Status::Duplicate ? destination : failure("Cannot publish the staged song.");
     }
     stage.root.clear();
+    if (metadata) {
+        auto& paths = summary.artworkPaths;
+        std::sort(paths.begin(), paths.end());
+        paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+        *metadata = std::move(summary);
+    }
     progress.completed = Progress::total;
     return destination;
 }
 
 Result runImport(const std::string& archive, const std::string& songs, const Options& options,
-                 Progress& progress)
+                 Progress& progress, SongMetadata* metadata)
 {
     if (progress.cancelRequested)
         return cancelled();
@@ -654,7 +693,7 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
         return failure(error);
 
     Stage stage;
-    auto result = extract(file.get(), plan, songs, name, progress, stage);
+    auto result = extract(file.get(), plan, songs, name, progress, stage, metadata);
     if (!stage.clean())
         result.message += " Could not remove the staging folder.";
     return result;
@@ -690,11 +729,13 @@ ArchiveList scanArchives(const std::string& importDirectory)
 }
 
 Result importArchive(const std::string& archivePath, const std::string& songsDirectory,
-                     const Options& options, Progress& progress)
+                     const Options& options, Progress& progress, SongMetadata* metadata)
 {
+    if (metadata)
+        *metadata = {};
     progress.completed = 0;
     progress.phase = Phase::Inspecting;
-    auto result = runImport(archivePath, songsDirectory, options, progress);
+    auto result = runImport(archivePath, songsDirectory, options, progress, metadata);
     progress.phase = Phase::Finished;
     return result;
 }

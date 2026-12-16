@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -36,6 +37,14 @@ struct Result
     std::string message;
 };
 
+struct SongMetadata
+{
+    std::string title;
+    std::string artist;
+    std::size_t chartCount = 0;
+    std::vector<std::string> artworkPaths; // Relative to the published song directory.
+};
+
 struct ArchiveList
 {
     std::vector<std::string> paths;
@@ -46,6 +55,7 @@ struct ArchiveList
 ArchiveList scanArchives(const std::string& importDirectory = sdImportDirectory);
 
 // Call from a worker. Give each invocation its own Progress and join before reading its Result.
+// Requested metadata is populated on success and cleared on failure.
 Result importArchive(const std::string& archivePath, const std::string& songsDirectory,
-                     const Options& options, Progress& progress);
+                     const Options& options, Progress& progress, SongMetadata* metadata = nullptr);
 }
