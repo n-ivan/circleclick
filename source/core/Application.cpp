@@ -1,4 +1,5 @@
 #include "core/Application.hpp"
+#include "core/ModsMenu.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "graphics/Renderer.hpp"
 #include "input/Keys.hpp"
@@ -155,9 +156,12 @@ bool Application::choose(u32 down, Renderer& renderer)
         action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
                                         : menu.press(button);
     }
+    if (button != Button::None && (page == Page::Mods || menu.page == Page::Mods))
+        waitForLift = touching;
     if (action != Action::MusicVolume && action != Action::HitVolume && action != Action::UiVolume &&
         action != Action::Dim) {
         if (action == Action::Songs || button == Button::Back ||
+            (page == Page::Mods && menu.page == Page::Library) ||
             (page != menu.page && (menu.page == Page::Home || menu.page == Page::Pause)))
             audio.menu(Sound::Back);
         else if (action != Action::None || page != menu.page)
@@ -278,9 +282,17 @@ bool Application::choose(u32 down, Renderer& renderer)
         saveControls();
         break;
     case Action::NoFail:
-        controls.noFail = !controls.noFail;
+        controls.setMods(toggleMod(controls.activeMods(), Mod::NoFail));
         saveControls();
         break;
+    case Action::ToggleMod:
+    case Action::ClearMods: {
+        unsigned current = controls.activeMods();
+        unsigned selected = action == Action::ClearMods ? 0 : toggleMod(current, ModsMenu::choices[menu.focus].mod);
+        if (selected != current && controls.setMods(selected))
+            saveControls();
+        break;
+    }
     case Action::Performance:
         controls.performance = !controls.performance;
         saveControls();
@@ -461,9 +473,13 @@ void Application::saveProfile()
 void Application::finishPlay()
 {
     music.tryStop();
-    previousBest = profile.record(selected.path).best;
-    newRecord = profile.finish(selected.path, chart, playedBeforeSkip + music.clock.played());
-    saveProfile();
+    previousBest = {};
+    newRecord = false;
+    if (!(chart.activeMods & Mod::Autoplay)) {
+        previousBest = profile.record(selected.path).best;
+        newRecord = profile.finish(selected.path, chart, playedBeforeSkip + music.clock.played());
+        saveProfile();
+    }
     waitForLift = hidKeysHeld() & KEY_TOUCH;
 }
 
@@ -485,11 +501,10 @@ void Application::restart()
     waitForLift = hidKeysHeld() & KEY_TOUCH;
     length = flash = 0;
     audio.clear();
-    chart.use(selected);
+    chart.use(selected, controls.activeMods());
     chart.sound = &audio;
-    chart.noFail = controls.noFail;
     music.ogg = extension(selected.audio, ".ogg");
-    music.start(audio.available(), selected.audio);
+    music.start(audio.available(), selected.audio, false, -1, modRate(chart.activeMods));
 }
 
 bool Application::input(Renderer& renderer)
@@ -545,7 +560,7 @@ bool Application::input(Renderer& renderer)
         return choose(down, renderer);
     if (seekAt) {
         if (music.tryStop()) {
-            music.start(audio.available(), selected.audio, false, seekAt);
+            music.start(audio.available(), selected.audio, false, seekAt, modRate(chart.activeMods));
             seekAt = 0;
         }
         return true;
@@ -591,7 +606,7 @@ bool Application::input(Renderer& renderer)
     if (skipTarget && ((down & KEY_SELECT) || skipTap)) {
         introSkipped = introSeeking = true;
         playedBeforeSkip = music.clock.played();
-        seekAt = skipTarget + controls.offset;
+        seekAt = skipTarget + music.clock.songDuration(controls.offset);
         waitForLift = hidKeysHeld() & KEY_TOUCH;
         chart.interruptInput();
         length = 0;
@@ -607,27 +622,38 @@ bool Application::input(Renderer& renderer)
     if (music.error() || music.finished || !music.clock.running)
         return true;
 
-    bool touching = hidKeysHeld() & KEY_TOUCH;
-    if (!touching)
+    const u32 heldKeys = hidKeysHeld();
+    if (!(heldKeys & KEY_TOUCH))
         waitForLift = false;
-    touching = touching && !waitForLift;
-    touchPosition touch{};
-    if (touching) {
-        hidTouchRead(&touch);
+    int adjusted = adjustedTime(music.clock.elapsed, music.clock.songDuration(controls.offset), chart.end);
+    bool automatic = chart.activeMods & Mod::Autoplay;
+    bool touching = !automatic && !waitForLift && (heldKeys & KEY_TOUCH);
+    Point aim = cursor;
+    Grade grade;
+    if (automatic) {
+        grade = chart.update(adjusted, cursor, 0);
+        aim = chart.autoplayCursor();
+    } else {
+        if (touching) {
+            touchPosition touch{};
+            hidTouchRead(&touch);
+            aim = fromTouch(touch.px, touch.py);
+        }
+        u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
+        bool pressed = controls.hit(touching && (down & KEY_TOUCH), down & hitMask);
+        int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
+        bool held = controls.mode == Mode::Touch ? touching : (heldKeys & hitMask) != 0;
+        grade = chart.update(adjusted, aim, presses, held, touching);
+    }
+    if (touching || automatic) {
         length = std::min(length + 1, 8);
         for (int index = length - 1; index > 0; --index)
             trail[index] = trail[index - 1];
-        trail[0] = length == 1 ? fromTouch(touch.px, touch.py) : cursor;
-        cursor = fromTouch(touch.px, touch.py);
+        trail[0] = length == 1 ? aim : cursor;
+        cursor = aim;
     } else {
         length = 0;
     }
-    u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
-    bool pressed = controls.hit(touching && (down & KEY_TOUCH), down & hitMask);
-    int adjusted = adjustedTime(music.clock.elapsed, controls.offset, chart.end);
-    int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
-    bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;
-    Grade grade = chart.update(adjusted, cursor, presses, held, touching);
     if (chart.finished())
         finishPlay();
     if (flash)

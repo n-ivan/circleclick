@@ -1,6 +1,7 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
+#include "gameplay/Mods.hpp"
 #include "input/Keys.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -152,6 +153,11 @@ void Renderer::dashboard(bool top)
                 C2D_DrawRectSolid(x, y, 0, 2, 2, C2D_Color32(184, 201, 255, 85));
     }
     int center = top ? 200 : 160;
+    if (chart.activeMods) {
+        auto mods = modLabel(chart.activeMods);
+        rounded(center - 73, 184, 146, 15, 6, navy);
+        canvas.text(mods.c_str(), center, 191, 12, 132, cyan, true);
+    }
     C2D_DrawRectSolid(0, 200, 0, center * 2, 40, navy);
     if (app.debug && chart.next > chart.misses())
         std::snprintf(line, sizeof(line), "%+d ms  %s", chart.lastOffset, chart.lastOffset < 0 ? "early" : "late");

@@ -1,6 +1,7 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
+#include "core/ModsMenu.hpp"
 #include "input/Keys.hpp"
 #include <cmath>
 #include <cstdio>
@@ -129,7 +130,10 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     std::snprintf(line, sizeof(line), "%d circles     %d sliders     %d spinners", map.circles, map.sliders, map.spinners);
     canvas.text(line, 22, 211, 16, 241);
     rounded(291, 197, 101, 31, 7, navy);
-    canvas.text(app.controls.noFail ? "X  No Fail ON" : "X  No Fail OFF", 341, 211, 15, 92, cyan, true);
+    auto mods = modLabel(app.controls.activeMods());
+    canvas.text("X  Mods", 341, mods.empty() ? 211 : 205, 14, 91, cyan, true);
+    if (!mods.empty())
+        canvas.text(mods.c_str(), 341, 218, 13, 92, white, true);
     C2D_ViewReset();
 }
 
@@ -249,6 +253,10 @@ void songList(const Canvas& canvas, const Application& app)
     C2D_DrawLine(33, 15, white, 48, 15, white, 2, 0);
     for (int side : {-1, 1})
         C2D_DrawLine(33, 15, white, 39, 15 + side * 6, white, 2, 0);
+    bool mods = app.controls.activeMods() != 0;
+    constexpr int modsWidth = ModsMenu::libraryRight - LibraryCards::backWidth;
+    button(LibraryCards::backWidth + 2, 3, modsWidth - 4, 25, mods ? cyan : slate);
+    canvas.text("X Mods", LibraryCards::backWidth + modsWidth / 2, 14, 15, modsWidth - 9, mods ? navy : white, true);
     if (app.songs.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
         canvas.text("Copy beatmaps to /3ds/circleclick/Songs/", 160, 112, 15, 304, lilac, true);
@@ -261,7 +269,7 @@ void songList(const Canvas& canvas, const Application& app)
         button(left + 4, 3, right - left - 8, 25, active ? cyan : slate);
         canvas.text(label, (left + right) / 2, 14, 15, right - left - 16, active ? navy : white, true);
     };
-    tool(LibraryCards::backWidth, 160, menu.query.empty() ? "Search" : menu.query.c_str(), !menu.query.empty());
+    tool(ModsMenu::libraryRight, 160, menu.query.empty() ? "Search" : menu.query.c_str(), !menu.query.empty());
     tool(160, 240, filters[int(menu.filter)], menu.filter != Filter::All);
     tool(240, 320, menu.groups.empty() ? "Reset" : favourite ? "Saved" : "+ Fav", favourite);
     if (menu.groups.empty()) {
@@ -412,6 +420,10 @@ void Renderer::results(StereoView view)
 
 void Renderer::menuScreen(bool top, float eye)
 {
+    if (app.menu.page == Page::Mods) {
+        modsScreen(top);
+        return;
+    }
     if (app.menu.page == Page::Storage) {
         if (!top && app.imports.active()) {
             C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);

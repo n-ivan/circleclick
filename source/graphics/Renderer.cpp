@@ -1,6 +1,8 @@
 #include "graphics/Renderer.hpp"
+#include "graphics/ModEffects.hpp"
 #include <functional>
 #include "core/Application.hpp"
+#include "gameplay/Mods.hpp"
 #include <cstdio>
 
 namespace practice {
@@ -68,7 +70,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     bool showingResults = !menu && !app.music.error() && app.chart.finished();
     bool songInfo = app.menu.page == Page::Library && !app.menu.groups.empty();
     bool stereo = playingTop || showingResults ||
-                  (menu && app.menu.page != Page::Storage && (app.menu.paused() || songInfo || homeScene.ready()));
+                  (menu && app.menu.page != Page::Storage && app.menu.page != Page::Mods &&
+                   (app.menu.paused() || songInfo || homeScene.ready()));
     float depth = rightEye && stereo ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
@@ -111,9 +114,10 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
     C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
 }
 
-void Renderer::notes(GameplayView view)
+int Renderer::notes(GameplayView view)
 {
     const Chart& chart = app.chart;
+    bool hidden = (chart.activeMods & Mod::Hidden) != 0;
     std::array<int, hit::StrokeCache::capacity> visible;
     int shown = 0;
     for (const auto& object : chart.active) {
@@ -122,7 +126,8 @@ void Renderer::notes(GameplayView view)
         visible[shown++] = object.index;
     }
     int first = chart.upcoming(), last = std::min(first + int(visible.size()), chart.count);
-    followPoints(view, first, last);
+    if (!hidden)
+        followPoints(view, first, last);
     for (int index = first; index < last && shown < int(visible.size()); ++index) {
         if (chart.noteTime(index) - chart.time > chart.rules.preempt)
             break;
@@ -130,6 +135,7 @@ void Renderer::notes(GameplayView view)
             visible[shown++] = index;
     }
     std::sort(visible.begin(), visible.begin() + shown, std::greater<int>{});
+    int visibleSpinner = -1;
     for (int slot = 0; slot < shown; ++slot) {
         int index = visible[slot];
         int remaining = chart.noteTime(index) - chart.time;
@@ -137,32 +143,46 @@ void Renderer::notes(GameplayView view)
         const Note& note = app.selected.notes[index];
         if (note.spinDuration) {
             auto object = chart.activeObject(index);
-            if (object || index == first)
-                spinner(view, remaining, note.spinDuration, object ? &object->spinner : nullptr);
+            if (object || index == first) {
+                visibleSpinner = index;
+                spinner(view, remaining, object ? &object->spinner : nullptr, hidden);
+            }
             continue;
         }
         Color combo = app.selected.color(note.color);
         u32 color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
         float size = chart.rules.hitRadius * scale;
         if (auto slider = chart.slider(index)) {
-            sliderBody(*slider, index, view, color, size, slot + 1);
+            float track = hidden ? hiddenTrackOpacity(-remaining, chart.rules.preempt, slider->duration()) : 1;
+            sliderBody(*slider, index, view, color, size, slot + 1, track);
             if (chart.headJudged(index))
                 continue;
         }
         float progress = float(std::max(0, remaining)) / chart.rules.preempt;
-        if (remaining > 0)
+        if (!hidden && remaining > 0)
             approachRing(view.approach(center, progress), size + size * 3 * progress, color);
-        hitCircle(center, size, color, note.number, index == chart.pending);
+        float head = hidden ? hiddenHeadOpacity(remaining, chart.rules.preempt) : 1;
+        if (head > 0)
+            hitCircle(center, size, color, note.number, index == chart.pending, head);
     }
+    return visibleSpinner;
 }
 
 void Renderer::playfield(GameplayView view)
 {
     backdrop(view, app.controls.backgroundDim);
+    judgments(view);
+    int spinnerIndex = notes(view);
+    if (app.chart.activeMods & Mod::Flashlight)
+        flashlight(view);
     if (view.top)
         sideMeters(view.hudShift());
-    judgments(view);
-    notes(view);
+    if (spinnerIndex >= 0) {
+        const auto& chart = app.chart;
+        auto object = chart.activeObject(spinnerIndex);
+        spinnerHud(view, chart.noteTime(spinnerIndex) - chart.time, app.selected.notes[spinnerIndex].spinDuration,
+                   object ? &object->spinner : nullptr);
+    }
     cursor(view.top);
 }
 

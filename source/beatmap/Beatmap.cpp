@@ -10,11 +10,11 @@ Color Beatmap::color(int index) const
     return palette.empty() ? defaults[index % 4] : palette[index % palette.size()];
 }
 
-void Beatmap::fitPlayfield()
+float Beatmap::playfieldScale(float hitRadius) const
 {
     constexpr Point center = playfieldCenter;
     constexpr float padding = 4.f / scale;
-    float margin = Difficulty::from(size, approach, difficulty).hitRadius + padding;
+    float margin = hitRadius + padding;
     float factor = 1;
     auto include = [&](Point point) {
         float x = std::abs(point.horizontal - center.horizontal);
@@ -30,6 +30,13 @@ void Beatmap::fitPlayfield()
             for (Point offset : paths[note.slider].path)
                 include({note.point.horizontal + offset.horizontal, note.point.vertical + offset.vertical});
     }
+    return factor;
+}
+
+void Beatmap::fitPlayfield()
+{
+    constexpr Point center = playfieldCenter;
+    float factor = playfieldScale(Difficulty::from(size, approach, difficulty).hitRadius);
     if (factor == 1)
         return;
 

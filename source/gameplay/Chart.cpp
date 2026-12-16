@@ -16,14 +16,33 @@ Grade circleGrade(int error, const Difficulty& rules)
 }
 }
 
-void Chart::use(const Beatmap& map)
+void Chart::use(const Beatmap& map, unsigned mods)
 {
     *this = {};
     song = &map;
-    rules = Difficulty::from(map.size, map.approach, map.difficulty);
+    activeMods = validMods(mods) ? mods : mods & Mod::NoFail;
+    noFail = activeMods & Mod::NoFail;
+    float difficultyScale = activeMods & Mod::Easy ? .5f : activeMods & Mod::HardRock ? 1.4f : 1.f;
+    float sizeScale = activeMods & Mod::HardRock ? 1.3f : difficultyScale;
+    float size = std::clamp(map.size, 0.f, 10.f) * sizeScale;
+    float approach = std::clamp(map.approach, 0.f, 10.f) * difficultyScale;
+    overall = std::min(std::clamp(map.difficulty, 0.f, 10.f) * difficultyScale, 10.f);
+    drain = difficultyScale == 1.f ? map.drain : std::clamp(map.drain * difficultyScale, 0.f, 10.f);
+    rules = Difficulty::from(size, approach, overall);
     count = map.notes.size();
     if (!count)
         return;
+    if (activeMods & Mod::Easy)
+        horizontalScale = map.playfieldScale(rules.hitRadius);
+    verticalScale = activeMods & Mod::HardRock ? -horizontalScale : horizontalScale;
+    if (horizontalScale != 1.f || verticalScale != 1.f) {
+        modPaths = map.paths;
+        for (Slider& path : modPaths)
+            for (Point& offset : path.path) {
+                offset.horizontal *= horizontalScale;
+                offset.vertical *= verticalScale;
+            }
+    }
     for (const auto& note : map.notes)
         lastObject = std::max(lastObject, map.endTime(note));
     end = lastObject + 500;
@@ -42,6 +61,21 @@ void Chart::use(const Beatmap& map)
         countdownBeat = std::lround(std::clamp(beat * speed, 200., 1500.));
         countdownEnd = noteTime(0) - countdownBeat * std::clamp(map.countdownOffset, 0, 16);
     }
+}
+
+int Chart::score() const
+{
+    double points = (double(baseScore()) + bonus) * modMultiplier(activeMods);
+    return std::lround(std::min(points, double(std::numeric_limits<int>::max())));
+}
+
+Point Chart::target(int index) const
+{
+    Point point = song->notes[index].point;
+    if (horizontalScale == 1.f && verticalScale == 1.f)
+        return point;
+    return {playfieldCenter.horizontal + (point.horizontal - playfieldCenter.horizontal) * horizontalScale,
+            playfieldCenter.vertical + (point.vertical - playfieldCenter.vertical) * verticalScale};
 }
 
 void Chart::setBreaks()
@@ -87,8 +121,9 @@ int Chart::skipTarget() const
     int target = noteTime(0) - rules.preempt;
     if (countdownBeat && countdownEnd > 0)
         target = std::min(target, countdownEnd - 3 * countdownBeat);
-    target -= 250;
-    return target - time >= 1200 ? target : 0;
+    double speed = modRate(activeMods);
+    target -= std::lround(250 * speed);
+    return target - time >= 1200 * speed ? target : 0;
 }
 
 FollowPoints Chart::followPoints(int index) const
@@ -104,19 +139,51 @@ FollowPoints Chart::followPoints(int index) const
                                    [](int time, BreakPeriod item) { return time < item.end; });
     if (period != breaks.end() && period->start < note.time)
         return {};
-    Point from = before.point;
+    Point from = target(index - 1);
     if (auto path = slider(index - 1))
         from = path->at(from, path->events.back().progress);
-    float length = std::sqrt(distanceSquared(from, note.point));
+    Point to = target(index);
+    float length = std::sqrt(distanceSquared(from, to));
     int dots = int((length - 2 * rules.hitRadius) / 30.f);
-    return {from, note.point, start, note.time, std::clamp(dots, 0, 16)};
+    return {from, to, start, note.time, std::clamp(dots, 0, 16)};
 }
 
 const Slider* Chart::slider(int index) const
 {
     if (!song || index < 0 || index >= count || song->notes[index].slider < 0)
         return nullptr;
-    return &song->paths[song->notes[index].slider];
+    const auto& paths = modPaths.empty() ? song->paths : modPaths;
+    return &paths[song->notes[index].slider];
+}
+
+Point Chart::autoplayTarget(int index, int at) const
+{
+    int elapsed = at - noteTime(index);
+    Point point = target(index);
+    if (auto path = slider(index))
+        return path->at(point, path->progress(elapsed));
+    int duration = song->notes[index].spinDuration;
+    if (!duration)
+        return point;
+    int period = std::clamp(duration, 125, 150);
+    float angle = 6.283185307f * (std::clamp(elapsed, 0, duration) % period) / period;
+    return {Spinner::center.horizontal + 64.f * std::cos(angle),
+            Spinner::center.vertical + 64.f * std::sin(angle)};
+}
+
+Point Chart::autoplayCursor() const
+{
+    if (started && !active.empty() && (active.back().index == started - 1 || noteTime(started - 1) < time))
+        return autoplayTarget(active.back().index, time);
+    Point from = started ? autoplayTarget(started - 1, time) : playfieldCenter;
+    if (started >= count)
+        return from;
+    Point to = autoplayTarget(started, noteTime(started));
+    float travel = 120.f * modRate(activeMods);
+    float fraction = std::clamp(1.f - (noteTime(started) - time) / travel, 0.f, 1.f);
+    fraction *= fraction * (3.f - 2.f * fraction);
+    return {from.horizontal + (to.horizontal - from.horizontal) * fraction,
+            from.vertical + (to.vertical - from.vertical) * fraction};
 }
 
 const Chart::Active* Chart::activeObject(int index) const
@@ -128,6 +195,8 @@ const Chart::Active* Chart::activeObject(int index) const
 void Chart::interruptInput()
 {
     previous = {};
+    if (autoplay())
+        return;
     for (auto& object : active) {
         object.following = false;
         object.spinner.tracking = false;
@@ -138,7 +207,7 @@ void Chart::advanceTime(int at)
 {
     int from = std::max(time, noteTime(0));
     int to = std::min(at, lastObject);
-    const float rate = (1.f + .3f * song->drain) / 1000.f;
+    const float rate = (1.f + .3f * drain) / 1000.f;
     while (from < to) {
         int until = to;
         if (breakIndex < breaks.size()) {
@@ -152,7 +221,7 @@ void Chart::advanceTime(int at)
             until = std::min(until, period.start);
         }
         float loss = (until - from) * rate;
-        if (!noFail && loss >= health) {
+        if (canFail() && loss >= health) {
             time = from + int(std::ceil(health / rate));
             health = 0;
             failed = true;
@@ -195,7 +264,7 @@ Chart::Sample Chart::atTime(const Sample& sample) const
 {
     if (time == sample.time)
         return sample;
-    if (previous.time > time || sample.time - previous.time > 50)
+    if (previous.time > time || sample.time - previous.time > 50 * modRate(activeMods))
         return {time};
     float fraction = float(time - previous.time) / (sample.time - previous.time);
     Point cursor = previous.cursor;
@@ -208,6 +277,7 @@ Chart::Sample Chart::atTime(const Sample& sample) const
 
 void Chart::timedHit(int offset)
 {
+    offset = std::lround(offset / modRate(activeMods));
     lastOffset = offset;
     offsetSum += offset;
     ++timedHits;
@@ -238,10 +308,10 @@ void Chart::record(int index, Grade grade, Point point, bool timed)
     good += grade == Grade::Good;
     partial += grade == Grade::LateOrEarly;
     float change = grade == Grade::Perfect ? 5.f : grade == Grade::Good ? 2.f :
-                   grade == Grade::LateOrEarly ? -2.f : -10.f - song->drain;
+                   grade == Grade::LateOrEarly ? -2.f : -10.f - drain;
     health = std::clamp(health + change, 0.f, 100.f);
-    failed = !noFail && health <= 0;
-    recent[judgmentSlot++ % 4] = {grade, point, time, offset};
+    failed = canFail() && health <= 0;
+    recent[judgmentSlot++ % 4] = {grade, point, time, int(std::lround(offset / modRate(activeMods)))};
     ++next;
 }
 
@@ -261,14 +331,18 @@ Grade Chart::follow(Active& object, const Slider& path, const Sample& sample)
     int elapsed = time - noteTime(object.index);
     Point origin = target(object.index);
     float reach = rules.hitRadius * 2.4f;
-    auto inside = [&](Point point) { return sample.held && distanceSquared(sample.cursor, point) <= reach * reach; };
-    object.following = elapsed >= 0 && inside(path.at(origin, path.progress(elapsed)));
+    auto inside = [&](float progress) {
+        Point ball = path.at(origin, progress);
+        Point cursor = autoplay() ? ball : sample.cursor;
+        return (autoplay() || sample.held) && distanceSquared(cursor, ball) <= reach * reach;
+    };
+    object.following = elapsed >= 0 && inside(path.progress(elapsed));
     if (elapsed >= path.duration() - std::min(36, path.duration() / 2) && object.following)
         object.releaseGrace = true;
     while (object.event < path.events.size() && elapsed >= path.events[object.event].elapsed) {
         const auto& event = path.events[object.event++];
         bool tail = object.event == path.events.size();
-        bool success = inside(path.at(origin, event.progress)) || (tail && object.releaseGrace);
+        bool success = inside(event.progress) || (tail && object.releaseGrace);
         collect(object, success);
         if (success && sound) {
             const auto& note = song->notes[object.index];
@@ -291,13 +365,27 @@ Grade Chart::follow(Active& object, const Slider& path, const Sample& sample)
 Grade Chart::spin(Active& object, const Sample& sample)
 {
     auto& spinner = object.spinner;
-    if (spinner.sample(time, sample.cursor, sample.held && sample.touching)) {
+    auto turn = [&](int at, Point cursor, bool engaged) {
+        if (!spinner.sample(at, cursor, engaged))
+            return;
         checkpoint = true;
         int earned = spinner.turns - spinner.required - 2;
         if (sound && earned > 0 && earned <= spinner.maxBonus)
             sound->play({{Sound::SpinnerBonus}});
+    };
+    const auto& note = song->notes[object.index];
+    int tail = song->endTime(note);
+    if (autoplay()) {
+        // Fixed sampling keeps angular deltas small even when a frame spans most of a spinner.
+        constexpr int interval = 16;
+        for (; object.nextSpinSample <= time; object.nextSpinSample += interval)
+            turn(object.nextSpinSample, autoplayTarget(object.index, object.nextSpinSample), true);
+        if (time == tail && note.spinDuration % interval)
+            turn(time, autoplayTarget(object.index, time), true);
+    } else {
+        turn(time, sample.cursor, sample.held && sample.touching);
     }
-    if (time < song->endTime(song->notes[object.index]))
+    if (time < tail)
         return Grade::None;
     Grade grade = spinner.turns >= spinner.required ? Grade::Perfect : spinner.progress() >= .75f ? Grade::Good :
                   spinner.progress() >= .5f ? Grade::LateOrEarly : Grade::Miss;
@@ -306,8 +394,7 @@ Grade Chart::spin(Active& object, const Sample& sample)
         breakCombo();
     else {
         best = std::max(best, ++combo);
-        const auto& note = song->notes[object.index];
-        playHit(note.sample, note.time + note.spinDuration);
+        playHit(note.sample, tail);
         if (sound)
             sound->play({{Sound::SpinnerClear}});
     }
@@ -317,13 +404,16 @@ Grade Chart::spin(Active& object, const Sample& sample)
 
 Grade Chart::step(int presses, const Sample& sample)
 {
+    bool automatic = autoplay();
     while (started < count && noteTime(started) <= time) {
         const auto& note = song->notes[started];
         if (note.spinDuration || (note.slider >= 0 && !heads[started])) {
             Active& object = active.emplace_back();
             object.index = started;
-            if (note.spinDuration)
-                object.spinner.begin(note.spinDuration, song->difficulty);
+            if (note.spinDuration) {
+                object.spinner.begin(note.spinDuration, overall);
+                object.nextSpinSample = note.time;
+            }
         }
         ++started;
     }
@@ -339,15 +429,18 @@ Grade Chart::step(int presses, const Sample& sample)
         Point point = target(index);
         auto path = slider(index);
         int deadline = headDeadline(index);
-        bool hit = presses > 0 && time <= deadline && std::abs(delta) <= rules.partial &&
-                   distanceSquared(sample.cursor, point) <= rules.hitRadius * rules.hitRadius;
+        bool pressed = automatic ? delta == 0 : presses > 0;
+        Point cursor = automatic ? point : sample.cursor;
+        bool hit = pressed && time <= deadline && std::abs(delta) <= rules.partial &&
+                   distanceSquared(cursor, point) <= rules.hitRadius * rules.hitRadius;
         if (!hit && time < deadline)
             break;
 
         ++pending;
         heads[index] = true;
         if (hit) {
-            --presses;
+            if (!automatic)
+                --presses;
             const auto& note = song->notes[index];
             playHit(path ? path->edgeSample(note.sample, 0) : note.sample, note.time);
         }

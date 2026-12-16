@@ -18,8 +18,11 @@ struct PlaybackClock {
     unsigned underruns = 0;
     int elapsed = 0;
     bool running = false;
+    bool paused = false;
+    double speed = 1.0;
 
     int played() const;
+    int songDuration(int milliseconds) const;
     void update(unsigned position, bool queued, bool ended);
 };
 

@@ -45,7 +45,8 @@ public:
     void play(const Beatmap& map, bool previewOnly) override;
     bool finishedPlaying() const override { return finished; }
     ~Music();
-    void start(bool enabled, const std::string& filename, bool previewOnly = false, int timestamp = -1);
+    void start(bool enabled, const std::string& filename, bool previewOnly = false, int timestamp = -1,
+               double speed = 1.0);
     void volume(int percent);
     void pause(bool paused);
     bool error() const { return failed; }

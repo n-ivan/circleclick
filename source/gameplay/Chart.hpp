@@ -3,6 +3,7 @@
 #include "audio/ChartSound.hpp"
 #include "beatmap/Beatmap.hpp"
 #include "gameplay/Difficulty.hpp"
+#include "gameplay/Mods.hpp"
 #include "gameplay/Spinner.hpp"
 #include <array>
 
@@ -30,6 +31,7 @@ struct Chart {
         bool following = false;
         bool releaseGrace = false;
         Spinner spinner;
+        int nextSpinSample = 0;
     };
 
     static constexpr int skipLeft = 192, skipTop = 200;
@@ -57,12 +59,13 @@ struct Chart {
     int bonus = 0;
     float health = 100;
     bool noFail = false;
+    unsigned activeMods = 0;
     bool failed = false;
     ChartSound* sound = nullptr;
 
     const Slider* slider(int index) const;
 
-    void use(const Beatmap& map);
+    void use(const Beatmap& map, unsigned mods = 0);
     void interruptInput();
     const Active* activeObject(int index) const;
     const BreakPeriod* currentBreak() const;
@@ -72,11 +75,13 @@ struct Chart {
     int noteTime(int index) const { return song->notes[index].time; }
     int upcoming() const { return std::min(started, pending); }
     bool headJudged(int index) const { return heads[index]; }
-    Point target(int index) const { return song->notes[index].point; }
+    Point target(int index) const;
+    Point autoplayCursor() const;
     bool finished() const { return failed || time >= end; }
     int misses() const { return next - perfect - good - partial; }
-    int score() const { return 300 * perfect + 100 * good + 50 * partial + bonus; }
-    double accuracy() const { return next ? (score() - bonus) / (3.0 * next) : 100.0; }
+    int baseScore() const { return 300 * perfect + 100 * good + 50 * partial; }
+    int score() const;
+    double accuracy() const { return next ? baseScore() / (3.0 * next) : 100.0; }
 
     Grade update(int now, Point cursor, int presses, bool held = false, bool touching = false);
 
@@ -88,6 +93,9 @@ private:
     } previous;
     std::vector<BreakPeriod> breaks;
     std::vector<bool> heads;
+    std::vector<Slider> modPaths;
+    float horizontalScale = 1, verticalScale = 1;
+    float overall = 5, drain = 5;
     size_t breakIndex = 0;
     int started = 0;
     int lastObject = 0;
@@ -98,6 +106,9 @@ private:
     void advanceTime(int at);
     int nextEvent() const;
     int headDeadline(int index) const;
+    Point autoplayTarget(int index, int at) const;
+    bool autoplay() const { return activeMods & Mod::Autoplay; }
+    bool canFail() const { return !noFail && !(activeMods & (Mod::NoFail | Mod::Autoplay)); }
     Sample atTime(const Sample& sample) const;
     Grade step(int presses, const Sample& sample);
     void playHit(const HitSample& sample, int time);

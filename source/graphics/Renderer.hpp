@@ -40,12 +40,15 @@ private:
     HitSkin skin;
     void cursor(bool top);
     void judgments(GameplayView view);
-    void hitCircle(Point center, float size, u32 color, int number, bool next);
+    void hitCircle(Point center, float size, u32 color, int number, bool next, float visibility);
     void approachRing(Point center, float size, u32 color);
-    void notes(GameplayView view);
+    int notes(GameplayView view);
     void followPoints(GameplayView view, int first, int last);
-    void spinner(GameplayView view, int remaining, int duration, const Spinner* spin);
-    void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil);
+    void spinner(GameplayView view, int remaining, const Spinner* spin, bool hidden);
+    void spinnerHud(GameplayView view, int remaining, int duration, const Spinner* spin);
+    void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility);
+    void sliderTrack(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility);
+    void flashlight(GameplayView view);
     void gameplayPrompt(bool top);
     void backdrop(GameplayView view, int dim);
     void sideMeters(float shift);
@@ -58,6 +61,7 @@ private:
     C3D_RenderTarget* rightEye = nullptr;
     Backgrounds backgrounds;
     void menuScreen(bool top, float eye = 0);
+    void modsScreen(bool top);
     void settings();
     void storageScreen(bool top);
     void countdown(bool top);

@@ -117,7 +117,10 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     REQUIRE(menu.selected() == 3);
     menu.press(Button::Right);
     REQUIRE(menu.selected() == 3);
-    REQUIRE(menu.press(Button::Toggle) == Action::NoFail);
+    REQUIRE(menu.press(Button::Toggle) == Action::None);
+    REQUIRE(menu.page == Page::Mods);
+    menu.press(Button::Back);
+    REQUIRE(menu.page == Page::Library);
     menu.press(Button::Back);
     REQUIRE(tap(40, 222) == Action::Exit);
 }

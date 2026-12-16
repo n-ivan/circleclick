@@ -6,12 +6,13 @@
 
 namespace practice {
 
-enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden };
+enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden, Mods };
 class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
                     NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
-                    StartWireless, StopWireless, ResetSettings, ResetScores, DeleteChart, DeleteFolder };
+                    StartWireless, StopWireless, ResetSettings, ResetScores, DeleteChart, DeleteFolder,
+                    ToggleMod, ClearMods };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 

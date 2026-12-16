@@ -98,7 +98,7 @@ Music::~Music()
     stop();
 }
 
-void Music::start(bool enabled, const std::string& filename, bool previewOnly, int timestamp)
+void Music::start(bool enabled, const std::string& filename, bool previewOnly, int timestamp, double speed)
 {
     stop();
     preview = previewOnly;
@@ -106,6 +106,7 @@ void Music::start(bool enabled, const std::string& filename, bool previewOnly, i
     startFrame = 0;
     path = filename;
     clock = {};
+    clock.speed = speed;
     head = queued = 0;
     stopping = false;
     ended = false;
@@ -141,13 +142,14 @@ void Music::volume(int percent)
 
 void Music::pause(bool paused)
 {
+    clock.paused = paused;
     if (worker)
         ndspChnSetPaused(channel, paused);
 }
 
 void Music::update()
 {
-    if (!worker || stopping || failed || finished)
+    if (!worker || stopping || failed || finished || clock.paused)
         return;
     bool eof = ended;
     if (!clock.rate) {
@@ -159,7 +161,9 @@ void Music::update()
         }
         clock.rate = rate;
         clock.completed = clock.origin = startFrame;
-        ndspChnSetRate(channel, rate);
+        // The DSP consumes source frames faster or slower. The clock still divides
+        // source positions by the decoder rate, including after a seek.
+        ndspChnSetRate(channel, rate * clock.speed);
         ndspChnSetFormat(channel, channels == 1 ? NDSP_FORMAT_MONO_PCM16 : NDSP_FORMAT_STEREO_PCM16);
         float mix[12] = {gain, gain};
         ndspChnSetMix(channel, mix);

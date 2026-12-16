@@ -59,3 +59,34 @@ TEST_CASE("Playback - a seek changes song time without counting the skipped time
     CHECK(clock.elapsed == 5050);
     CHECK(clock.played() == 50);
 }
+
+TEST_CASE("Playback - speed and pause preserve source timestamps and real playtime")
+{
+    for (double speed : {1.5, .75}) {
+        PlaybackClock clock;
+        clock.rate = 48000;
+        clock.speed = speed;
+        clock.origin = clock.completed = 240000;
+        clock.update(0, true, false);
+        CHECK(clock.elapsed == 5000);
+        CHECK(clock.played() == 0);
+
+        auto frames = unsigned(48000 * speed / 10);
+        clock.update(frames, true, false);
+        CHECK(clock.elapsed == 5000 + clock.songDuration(100));
+        CHECK(clock.played() == 100);
+        clock.paused = true;
+        clock.update(0, false, false);
+        CHECK(clock.underruns == 0);
+        CHECK(clock.played() == 100);
+        clock.paused = false;
+        clock.completed += frames;
+        clock.update(frames, true, false);
+        CHECK(clock.elapsed == 5000 + clock.songDuration(200));
+        CHECK(clock.played() == 200);
+        clock.completed += frames;
+        clock.update(0, false, true);
+        CHECK(clock.played() == 200);
+        CHECK(clock.underruns == 0);
+    }
+}

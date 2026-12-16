@@ -1,4 +1,5 @@
 #include "input/Controls.hpp"
+#include "gameplay/Mods.hpp"
 #include <cstdio>
 #include <cstdlib>
 
@@ -14,6 +15,20 @@ bool Controls::hit(bool touchDown, bool buttonDown) const
     return mode == Mode::Touch ? touchDown : buttonDown;
 }
 
+unsigned Controls::activeMods() const
+{
+    return mods | (noFail ? unsigned(Mod::NoFail) : 0);
+}
+
+bool Controls::setMods(unsigned selected)
+{
+    if (!validMods(selected))
+        return false;
+    noFail = (selected & Mod::NoFail) != 0;
+    mods = selected & ~Mod::NoFail;
+    return true;
+}
+
 bool Controls::load(const char* path)
 {
     auto file = std::fopen(path, "r");
@@ -22,14 +37,17 @@ bool Controls::load(const char* path)
     unsigned selected, first, second;
     int savedOffset = 0, savedDim = defaultDim, music = 100, hits = 100, ui = 100;
     unsigned savedNoFail = 0, savedPause = 0, savedPerformance = 0;
-    char cache[16]{};
+    char cache[16]{}, mask[16]{};
     int fields = std::fscanf(file, "v1 %3u %3u %3u %4d %1u %1u %1u %4d %4d %4d %15s %4d", &selected, &first, &second,
                              &savedOffset, &savedNoFail, &savedPause, &savedPerformance, &savedDim, &music, &hits, cache, &ui);
+    if (fields == 12)
+        std::fscanf(file, "%*[ \t]%15[^ \t\r\n]", mask);
     std::fclose(file);
     if (fields < 3 || selected > 2 || first >= keyCount || second >= keyCount || first == second)
         return false;
     offset = savedOffset >= -250 && savedOffset <= 250 ? savedOffset : 0;
     noFail = savedNoFail == 1;
+    mods = 0;
     menuMusicPaused = savedPause == 1;
     performance = savedPerformance == 1;
     backgroundDim = savedDim >= 0 && savedDim <= 100 ? savedDim : defaultDim;
@@ -40,6 +58,10 @@ bool Controls::load(const char* path)
     cacheMiB = end != cache && !*end && end < cache + sizeof(cache) - 1 &&
                limit >= 0 && limit <= 256 && validCacheMiB(int(limit)) ? int(limit) : defaultCacheMiB;
     uiVolume = ui >= 0 && ui <= 100 ? ui : 100;
+    unsigned long savedMods = std::strtoul(mask, &end, 10);
+    if (mask[0] >= '0' && mask[0] <= '9' && !*end && end < mask + sizeof(mask) - 1 &&
+        savedMods <= 255 && !(savedMods & Mod::NoFail))
+        setMods(activeMods() | unsigned(savedMods));
     mode = static_cast<Mode>(selected);
     buttons[0] = first;
     buttons[1] = second;
@@ -51,9 +73,9 @@ bool Controls::save(const char* path) const
     auto file = std::fopen(path, "w");
     if (!file)
         return false;
-    int written = std::fprintf(file, "v1 %u %u %u %d %d %d %d %d %d %d %d %d\n", static_cast<unsigned>(mode),
+    int written = std::fprintf(file, "v1 %u %u %u %d %d %d %d %d %d %d %d %d %u\n", static_cast<unsigned>(mode),
                                buttons[0], buttons[1], offset, noFail, menuMusicPaused, performance, backgroundDim,
-                               musicVolume, hitVolume, validCacheMiB(cacheMiB) ? cacheMiB : defaultCacheMiB, uiVolume);
+                               musicVolume, hitVolume, validCacheMiB(cacheMiB) ? cacheMiB : defaultCacheMiB, uiVolume, mods);
     return std::fclose(file) == 0 && written > 0;
 }
 

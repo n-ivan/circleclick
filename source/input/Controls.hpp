@@ -23,8 +23,13 @@ struct Controls {
 
     void cycle(bool forward);
     bool hit(bool touchDown, bool buttonDown) const;
+    unsigned activeMods() const;
+    bool setMods(unsigned selected);
     bool load(const char* path);
     bool save(const char* path) const;
+
+private:
+    unsigned mods = 0;
 };
 
 }

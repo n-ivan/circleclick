@@ -278,3 +278,26 @@ TEST_CASE("Sound - spinner feedback plays on completion and earned bonus turns")
         CHECK(heard.count(Sound::Finish) == int(engaged));
     }
 }
+
+TEST_CASE("Sound - Autoplay drives slider loops, edges and spinner feedback")
+{
+    Beatmap map;
+    map.notes = {{{100, 100}, 1000, 1, 0, 0, 0}, {Spinner::center, 2200, 1, 0, 0, -1, 1500}};
+    auto& path = map.paths.emplace_back();
+    REQUIRE(path.build({100, 100}, "L|200:100", 2, 100, .2, 50));
+    Chart chart;
+    Heard heard;
+    chart.use(map, Mod::Autoplay | Mod::DoubleTime);
+    chart.sound = &heard;
+    chart.update(1250, {}, 0);
+    REQUIRE(heard.loops.size() == 1);
+    CHECK(heard.count(Sound::Hit) == 1);
+    CHECK(heard.count(Sound::Tick) == 1);
+
+    chart.update(chart.end, {}, 0);
+    CHECK(heard.loops.empty());
+    CHECK(heard.count(Sound::Hit) == 4);
+    CHECK(heard.count(Sound::Tick) == 2);
+    CHECK(heard.count(Sound::SpinnerClear) == 1);
+    CHECK(heard.count(Sound::SpinnerBonus) == chart.bonus / 1000);
+}

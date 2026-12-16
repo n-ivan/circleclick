@@ -22,7 +22,7 @@ const auto markers = [] {
 }();
 }
 
-void Renderer::spinner(GameplayView view, int remaining, int duration, const Spinner* spin)
+void Renderer::spinner(GameplayView view, int remaining, const Spinner* spin, bool hidden)
 {
     Point center = view.target(Spinner::center);
     Canvas canvas{buffer, menuFont, art, backgrounds};
@@ -60,16 +60,23 @@ void Renderer::spinner(GameplayView view, int remaining, int duration, const Spi
         canvas.text(text, center.horizontal, 132, 17, 58, color, true);
     } else {
         float progress = float(remaining) / app.chart.rules.preempt;
-        approachRing(view.approach(center, progress), 86 + 32 * progress, white);
+        if (!hidden)
+            approachRing(view.approach(center, progress), 86 + 32 * progress, white);
         canvas.text("SPIN", center.horizontal, 120, 24, 60, white, true);
     }
+}
+
+void Renderer::spinnerHud(GameplayView view, int remaining, int duration, const Spinner* spin)
+{
+    Canvas canvas{buffer, menuFont, art, backgrounds};
     float fraction = std::clamp(1 + float(remaining) / duration, 0.f, 1.f);
-    center.horizontal += view.hudShift();
-    rounded(center.horizontal - 74, 10, 148, 9, 4, navy);
-    C2D_DrawRectSolid(center.horizontal - 70, 13, 0, 140 * fraction, 3, color);
-    rounded(center.horizontal - 100, 215, 200, 21, 9, navy);
+    float center = view.target(Spinner::center).horizontal + view.hudShift();
+    u32 color = spin && spin->turns >= spin->required ? mint : spin && spin->tracking ? cyan : pink;
+    rounded(center - 74, 10, 148, 9, 4, navy);
+    C2D_DrawRectSolid(center - 70, 13, 0, 140 * fraction, 3, color);
+    rounded(center - 100, 215, 200, 21, 9, navy);
     canvas.text(app.controls.mode == Mode::Touch ? "Trace circles with the stylus" : "Hold a hit button and spin",
-                center.horizontal, 225, 16, 186, white, true);
+                center, 225, 16, 186, white, true);
 }
 
 }

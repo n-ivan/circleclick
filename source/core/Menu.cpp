@@ -1,4 +1,5 @@
 #include "core/Menu.hpp"
+#include "core/ModsMenu.hpp"
 #include "core/Profile.hpp"
 #include <cctype>
 #include <cstdlib>
@@ -153,10 +154,11 @@ void Menu::show(Page destination)
         onDifficulty = false;
     }
     tapFrames = 0;
+    bool returningFromMods = page == Page::Mods;
     page = destination;
     touching = false;
     age = pulse = focusPulse = 0;
-    if (page == Page::Library)
+    if (page == Page::Library && !returningFromMods)
         reveal(true);
 }
 
@@ -285,6 +287,20 @@ Action Menu::press(Button button)
         return Action::None;
     tapFrames = 0;
     pulse = 10;
+    if (page == Page::Mods) {
+        touching = false;
+        if (button == Button::Back || button == Button::Toggle || (button == Button::Confirm && focus == ModsMenu::done))
+            show(Page::Library);
+        else if (button == Button::Up)
+            focus = (focus + ModsMenu::count - ModsMenu::columns) % ModsMenu::count;
+        else if (button == Button::Down)
+            focus = (focus + ModsMenu::columns) % ModsMenu::count;
+        else if (button == Button::Left || button == Button::Right)
+            focus ^= 1;
+        else if (button == Button::Confirm)
+            return focus == ModsMenu::clear ? Action::ClearMods : Action::ToggleMod;
+        return Action::None;
+    }
     if (button == Button::Back) {
         if (page == Page::Home)
             focus = 3;
@@ -330,8 +346,10 @@ Action Menu::press(Button button)
         if (button == Button::Previous) return Action::Search;
         if (button == Button::Filter) return Action::Filter;
         if (button == Button::Favourite && !groups.empty()) return Action::Favourite;
-        if (button == Button::Toggle)
-            return Action::NoFail;
+        if (button == Button::Toggle) {
+            show(Page::Mods);
+            return Action::None;
+        }
         if (vertical)
             stepRow(step);
         if (button == Button::Confirm && !groups.empty()) {
@@ -368,6 +386,13 @@ Action Menu::press(Button button)
 Action Menu::tap(int column, int row)
 {
     pulse = 10;
+    if (page == Page::Mods) {
+        int tile = ModsMenu::tileAt(column, row);
+        if (tile < 0)
+            return Action::None;
+        focus = tile;
+        return press(Button::Confirm);
+    }
     if (page == Page::Pause) {
         int y = row - pauseTop;
         if (column >= 16 && column < 304 && y >= 0 && y < pauseStep * pauseCount && y % pauseStep < pauseHeight) {
@@ -398,6 +423,7 @@ Action Menu::tap(int column, int row)
         tapFrames = 0;
         if (row < LibraryCards::top) {
             if (column < LibraryCards::backWidth) return press(Button::Back);
+            if (column < ModsMenu::libraryRight) return press(Button::Toggle);
             if (catalog.empty()) return Action::None;
             if (column < 160) return Action::Search;
             if (column < 240) return Action::Filter;
@@ -454,6 +480,9 @@ Action Menu::touch(bool contact, int column, int row)
                startRow < LibraryCards::bottom && (dragged || std::abs(row - startRow) >= 5 || std::abs(column - startColumn) >= 5)) {
         scroll = targetScroll = std::clamp(dragOrigin + startRow - row, 0, scrollLimit());
         tapFrames = 0;
+        dragged = true;
+    } else if (contact && page == Page::Mods &&
+               (std::abs(row - startRow) >= 5 || std::abs(column - startColumn) >= 5)) {
         dragged = true;
     } else if (!contact && touching) {
         touching = false;

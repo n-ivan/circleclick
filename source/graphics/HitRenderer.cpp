@@ -1,5 +1,6 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
+#include "graphics/ModEffects.hpp"
 #include "core/Application.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -28,19 +29,19 @@ void Renderer::approachRing(Point center, float size, u32 color)
         skin.draw(hit::Ring, center, size, opacity(color, (color >> 24) * blend));
 }
 
-void Renderer::hitCircle(Point center, float size, u32 color, int number, bool next)
+void Renderer::hitCircle(Point center, float size, u32 color, int number, bool next, float visibility)
 {
     float border = std::clamp(size * .09f, 1.f, 2.f);
-    skin.draw(hit::Disc, center, size + border, ink);
-    skin.draw(hit::Disc, center, size, next ? white : C2D_Color32(197, 205, 234, 255));
-    skin.draw(hit::Disc, center, size - border, color);
-    skin.draw(hit::Gloss, center, size - border, white);
+    skin.draw(hit::Disc, center, size + border, modTint(ink, visibility));
+    skin.draw(hit::Disc, center, size, modTint(next ? white : C2D_Color32(197, 205, 234, 255), visibility));
+    skin.draw(hit::Disc, center, size - border, modTint(color, visibility));
+    skin.draw(hit::Gloss, center, size - border, modTint(white, visibility));
     char digits[12];
     std::snprintf(digits, sizeof(digits), "%d", number);
     Canvas canvas{buffer, menuFont, art, backgrounds};
     float height = size * 1.12f;
-    canvas.text(digits, center.horizontal, center.vertical + 1, height, size * 1.35f, ink, true);
-    canvas.text(digits, center.horizontal, center.vertical, height, size * 1.35f, white, true);
+    canvas.text(digits, center.horizontal, center.vertical + 1, height, size * 1.35f, modTint(ink, visibility), true);
+    canvas.text(digits, center.horizontal, center.vertical, height, size * 1.35f, modTint(white, visibility), true);
 }
 
 void Renderer::cursor(bool top)

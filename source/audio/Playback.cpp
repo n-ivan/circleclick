@@ -1,5 +1,6 @@
 #include "audio/Playback.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace practice {
 
@@ -26,11 +27,18 @@ int adjustedTime(int elapsed, int offset, int duration)
 
 int PlaybackClock::played() const
 {
-    return rate ? elapsed - int(origin * 1000 / rate) : 0;
+    return rate ? std::lround((elapsed - int(origin * 1000 / rate)) / speed) : 0;
+}
+
+int PlaybackClock::songDuration(int milliseconds) const
+{
+    return std::lround(milliseconds * speed);
 }
 
 void PlaybackClock::update(unsigned position, bool queued, bool ended)
 {
+    if (paused)
+        return;
     if (running && !queued && !ended)
         ++underruns;
     running = queued;
