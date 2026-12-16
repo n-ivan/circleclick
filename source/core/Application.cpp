@@ -89,10 +89,6 @@ bool Application::choose(u32 down)
         }
         break;
     }
-    case Action::Sort:
-        menu.order = static_cast<Order>((int(menu.order) + 1) % 4);
-        menu.refresh(songs, profile);
-        break;
     case Action::Filter:
         menu.filter = static_cast<Filter>((int(menu.filter) + 1) % 4);
         menu.refresh(songs, profile);
@@ -198,7 +194,7 @@ bool Application::input()
         touchPosition touch{};
         if (down & KEY_TOUCH)
             hidTouchRead(&touch);
-        if ((down & KEY_B) || (touch.px >= 7 && touch.px < 123 && touch.py >= 195 && touch.py < 232))
+        if ((down & KEY_B) || ((down & KEY_TOUCH) && touch.px < LibraryCards::backWidth && touch.py < LibraryCards::top))
             loading = false;
         return true;
     }

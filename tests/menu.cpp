@@ -47,7 +47,7 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     tap(160, 77);
     REQUIRE((menu.page == Page::Library && menu.selected() == -1));
     REQUIRE(menu.press(Button::Confirm) == Action::None);
-    REQUIRE(tap(160, 210) == Action::None);
+    REQUIRE(tap(25, 15) == Action::None);
     REQUIRE(menu.page == Page::Home);
     REQUIRE(tap(244, 216) == Action::None);
     tap(64, 154);
@@ -97,22 +97,18 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     REQUIRE((menu.groups.size() == 4 && menu.circles == 7 && menu.selected() == 0));
     for (int frame = 0; frame < 30; ++frame)
         menu.tick();
+    tap(180, 51);
     tap(180, 149);
     REQUIRE(menu.selected() == 2);
-    tap(180, 176);
-    REQUIRE((menu.selected() == 3 && tap(210, 214) == Action::Play));
-    menu.touch(true, 50, 108);
-    menu.touch(true, 50, 60);
-    menu.touch(false, 0, 0);
+    REQUIRE(tap(180, 176) == Action::None);
     REQUIRE(menu.selected() == 3);
-    tap(180, 167);
+    REQUIRE(tap(180, 176) == Action::Play);
+    menu.press(Button::Down);
     REQUIRE(menu.selected() == 4);
     menu.press(Button::Up);
     REQUIRE(menu.selected() == 3);
     menu.press(Button::Right);
-    REQUIRE(menu.selected() == 0);
-    menu.press(Button::Up);
-    REQUIRE(menu.selected() == 6);
+    REQUIRE(menu.selected() == 3);
     REQUIRE(menu.press(Button::Toggle) == Action::NoFail);
     menu.press(Button::Back);
     REQUIRE(tap(40, 222) == Action::Exit);

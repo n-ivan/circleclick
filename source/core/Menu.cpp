@@ -1,7 +1,6 @@
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
 #include <cctype>
-#include <strings.h>
 #include <cstdlib>
 
 namespace practice {
@@ -9,6 +8,9 @@ namespace practice {
 void Menu::group(const std::vector<Beatmap>& maps)
 {
     groups.clear();
+    expanded = -1;
+    onDifficulty = false;
+    tapFrames = 0;
     song = 0;
     circles = sliders = spinners = 0;
     for (int index = 0; index < int(maps.size()); ++index) {
@@ -37,8 +39,11 @@ void Menu::rememberSelection()
 
 void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
 {
+    int openCatalog = expanded < 0 ? -1 : groups[expanded].catalogIndex;
     rememberSelection();
     groups.clear();
+    expanded = -1;
+    tapFrames = 0;
     song = 0;
     auto matches = [&](const std::string& value) {
         return std::search(value.begin(), value.end(), query.begin(), query.end(),
@@ -58,44 +63,40 @@ void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
             continue;
         groups.push_back(entry);
     }
-    auto precedes = [&](const SongGroup& left, const SongGroup& right) {
-        const auto& first = maps[left.first];
-        const auto& second = maps[right.first];
-        if (order == Order::Recent) return left.lastPlay > right.lastPlay;
-        if (order == Order::Difficulty) return first.difficulty < second.difficulty;
-        if (order == Order::Artist) return strcasecmp(first.artist.c_str(), second.artist.c_str()) < 0;
-        return left.catalogIndex < right.catalogIndex;
-    };
-    if (order != Order::Title)
-        std::stable_sort(groups.begin(), groups.end(), precedes);
-    for (size_t index = 0; index < groups.size(); ++index)
+    for (size_t index = 0; index < groups.size(); ++index) {
         if (groups[index].catalogIndex == remembered)
             song = index;
+        if (groups[index].catalogIndex == openCatalog)
+            expanded = index;
+    }
+    onDifficulty = onDifficulty && expanded == song;
     reveal(true);
     pulse = 10;
 }
 
 void Menu::show(Page destination)
 {
-    if (destination == Page::Home && (filter != Filter::All || order != Order::Title || !query.empty())) {
+    if (destination == Page::Home && (filter != Filter::All || !query.empty())) {
         rememberSelection();
         groups = catalog;
         song = remembered;
         query.clear();
         filter = Filter::All;
-        order = Order::Title;
     }
     if (destination == Page::Home)
         focus = page == Page::Settings ? 1 : page == Page::Stats ? 2 : 0;
     else
         focus = 0;
+    if (destination == Page::Home) {
+        expanded = -1;
+        onDifficulty = false;
+    }
+    tapFrames = 0;
     page = destination;
     touching = false;
     age = pulse = focusPulse = 0;
-    if (page == Page::Library) {
+    if (page == Page::Library)
         reveal(true);
-        opening = 10;
-    }
 }
 
 int Menu::selected() const
@@ -103,44 +104,71 @@ int Menu::selected() const
     return groups.empty() ? -1 : groups[song].first + groups[song].difficulty;
 }
 
+int Menu::expandedHeight() const
+{
+    return expanded < 0 ? 0 : groups[expanded].count * LibraryCards::difficultyHeight;
+}
+
 int Menu::scrollLimit() const
 {
-    if (groups.empty())
-        return 0;
-    int height = int(groups.size()) * LibraryCards::songHeight + groups[song].count * LibraryCards::difficultyHeight;
+    int height = int(groups.size()) * LibraryCards::songHeight + expandedHeight();
     return std::max(0, height - (LibraryCards::bottom - LibraryCards::top));
 }
 
 void Menu::reveal(bool immediate)
 {
     using Cards = LibraryCards;
-    targetScroll = 0;
-    if (!groups.empty()) {
-        const auto& group = groups[song];
-        int header = song * Cards::songHeight;
-        int bottom = header + Cards::songHeight + (group.difficulty + 1) * Cards::difficultyHeight;
-        int context = group.count < 3 ? Cards::songHeight : 0;
-        targetScroll = std::clamp(std::max(header - context, bottom - (Cards::bottom - Cards::top)), 0, scrollLimit());
+    constexpr int viewport = Cards::bottom - Cards::top;
+    int start = song * Cards::songHeight + (song > expanded ? expandedHeight() : 0);
+    int height = Cards::songHeight;
+    if (onDifficulty) {
+        start += height + groups[song].difficulty * Cards::difficultyHeight;
+        height = Cards::difficultyHeight;
+    } else if (song == expanded) {
+        height = std::min(viewport, height + expandedHeight());
     }
-    if (immediate)
-        scroll = targetScroll;
+    targetScroll = std::clamp(std::clamp(scroll, start + height - viewport, start), 0, scrollLimit());
+    scroll = immediate ? targetScroll : std::clamp(scroll, std::max(0, targetScroll - 110),
+                                                    std::min(scrollLimit(), targetScroll + 110));
 }
 
-void Menu::selectSong(int index)
+void Menu::toggleSong(int index)
 {
-    if (index != song && page == Page::Library) {
-        if (index > song)
-            scroll -= groups[song].count * LibraryCards::difficultyHeight;
-        opening = 10;
-    }
+    if (index > expanded)
+        scroll -= expandedHeight();
+    expanded = expanded == index ? -1 : index;
     song = index;
+    onDifficulty = false;
+    opening = expanded < 0 ? 0 : 10;
     reveal(false);
-    scroll = std::clamp(scroll, std::max(0, targetScroll - 110), std::min(scrollLimit(), targetScroll + 110));
+}
+
+void Menu::stepRow(int step)
+{
+    if (groups.empty())
+        return;
+    auto& group = groups[song];
+    if (onDifficulty && step < 0 && group.difficulty == 0) {
+        onDifficulty = false;
+    } else if (onDifficulty && group.difficulty + step < group.count) {
+        group.difficulty += step;
+    } else if (!onDifficulty && step > 0 && song == expanded) {
+        onDifficulty = true;
+        group.difficulty = 0;
+    } else {
+        move(step);
+        onDifficulty = step < 0 && song == expanded;
+        if (onDifficulty)
+            groups[song].difficulty = groups[song].count - 1;
+    }
+    reveal(false);
 }
 
 void Menu::tick()
 {
     ++age;
+    if (tapFrames)
+        --tapFrames;
     if (pulse)
         --pulse;
     if (focusPulse)
@@ -161,20 +189,20 @@ LibraryCards Menu::cards() const
         return visible;
     using Cards = LibraryCards;
     int offset = scroll;
-    int header = (song + 1) * Cards::songHeight;
-    int expanded = groups[song].count * Cards::difficultyHeight;
+    int header = (expanded + 1) * Cards::songHeight;
+    int extra = expandedHeight();
     while (offset < scroll + Cards::bottom - Cards::top) {
-        bool detail = offset >= header && offset < header + expanded;
+        bool detail = offset >= header && offset < header + extra;
         int height = detail ? Cards::difficultyHeight : Cards::songHeight;
-        int index = detail ? song : (offset - (offset >= header ? expanded : 0)) / height;
+        int index = detail ? expanded : (offset - (offset >= header ? extra : 0)) / height;
         if (index >= int(groups.size()))
             break;
         int tab = detail ? (offset - header) / height : -1;
-        int start = detail ? header + tab * height : index * height + (index > song ? expanded : 0);
+        int start = detail ? header + tab * height : index * height + (index > expanded ? extra : 0);
         int left = index == song ? 5 : 19;
         if (detail) {
             int slide = opening ? opening + std::min(tab, 3) : 0;
-            left = (tab == groups[song].difficulty ? 18 : 32) + slide * slide / 3;
+            left = (onDifficulty && index == song && tab == groups[song].difficulty ? 18 : 32) + slide * slide / 3;
         }
         visible.rows[visible.count++] = {index, tab, Cards::top + start - scroll, left};
         offset = start + height;
@@ -186,7 +214,7 @@ void Menu::move(int delta)
 {
     int count = groups.size();
     if (count)
-        selectSong((song + delta + count) % count);
+        song = (song + delta + count) % count;
     pulse = 10;
 }
 
@@ -194,6 +222,7 @@ Action Menu::press(Button button)
 {
     if (button == Button::None)
         return Action::None;
+    tapFrames = 0;
     pulse = 10;
     if (button == Button::Back) {
         if (page == Page::Home)
@@ -227,19 +256,16 @@ Action Menu::press(Button button)
         }
     } else if (page == Page::Library) {
         if (button == Button::Previous) return Action::Search;
-        if (button == Button::Next) return Action::Sort;
         if (button == Button::Filter) return Action::Filter;
         if (button == Button::Favourite && !groups.empty()) return Action::Favourite;
         if (button == Button::Toggle)
             return Action::NoFail;
         if (vertical)
-            move(step);
-        if (button == Button::Confirm)
-            return groups.empty() ? Action::None : Action::Play;
-        if (horizontal && !groups.empty()) {
-            auto& group = groups[song];
-            group.difficulty = (group.difficulty + step + group.count) % group.count;
-            reveal(false);
+            stepRow(step);
+        if (button == Button::Confirm && !groups.empty()) {
+            if (onDifficulty)
+                return Action::Play;
+            toggleSong(song);
         }
     } else if (page == Page::Settings) {
         if (vertical)
@@ -282,31 +308,31 @@ Action Menu::tap(int column, int row)
         return press(Button::Confirm);
     }
     if (page == Page::Library) {
-        if (row < 33 && !catalog.empty()) {
-            if (column < 80) return Action::Search;
-            if (column < 160) return Action::Sort;
+        bool second = tapFrames > 0;
+        tapFrames = 0;
+        if (row < LibraryCards::top) {
+            if (column < LibraryCards::backWidth) return press(Button::Back);
+            if (catalog.empty()) return Action::None;
+            if (column < 160) return Action::Search;
             if (column < 240) return Action::Filter;
             return groups.empty() ? Action::Reset : Action::Favourite;
         }
         if (groups.empty() && !catalog.empty() && row >= 100 && row < 160)
             return Action::Reset;
-        if (row >= 194 && groups.empty())
-            return press(Button::Back);
-        if (row >= 194)
-            return press(column < 130 ? Button::Back : Button::Confirm);
-        if (groups.empty())
-            return Action::None;
-        if (row >= LibraryCards::bottom)
-            return Action::None;
         for (auto card : cards()) {
             int height = card.difficulty < 0 ? LibraryCards::songHeight : LibraryCards::difficultyHeight;
             if (row < card.top || row >= card.top + height - 2 || column < card.left || column >= 315)
                 continue;
-            if (card.difficulty < 0)
-                selectSong(card.group);
-            else {
+            if (card.difficulty < 0) {
+                toggleSong(card.group);
+            } else {
+                if (second && onDifficulty && card.group == song && groups[song].difficulty == card.difficulty)
+                    return Action::Play;
+                song = card.group;
                 groups[song].difficulty = card.difficulty;
-                reveal(false);
+                onDifficulty = true;
+                targetScroll = scroll;
+                tapFrames = 20;
             }
             break;
         }
@@ -327,8 +353,9 @@ Action Menu::touch(bool contact, int column, int row)
         dragOrigin = scroll;
         dragged = false;
     } else if (contact && page == Page::Library && startRow >= LibraryCards::top &&
-               startRow < LibraryCards::bottom && (dragged || std::abs(row - startRow) >= 5)) {
+               startRow < LibraryCards::bottom && (dragged || std::abs(row - startRow) >= 5 || std::abs(column - startColumn) >= 5)) {
         scroll = targetScroll = std::clamp(dragOrigin + startRow - row, 0, scrollLimit());
+        tapFrames = 0;
         dragged = true;
     } else if (!contact && touching) {
         touching = false;

@@ -22,7 +22,7 @@ private:
         std::string path;
         C3D_Tex texture{};
         bool ready = false;
-    } slots[6];
+    } slots[7];
     Tex3DS_SubTexture region{400, 240, 0, 1, 400.f / 512, 1 - 240.f / 256};
     Thread worker = nullptr;
     Slot* pending = nullptr;

@@ -32,7 +32,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `frame_stats.cpp` | Live FPS, rolling frame time and recovery after a slow frame |
 | `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |
-| `library.cpp` | Search, sorting, filters, toolbar, inline card selection and scrolling long lists |
+| `library.cpp` | Search, filters, manual expansion, vertical navigation, double taps and scrolling long lists |
 | `menu_pad.cpp` | Circle Pad drift, diagonal input, held repeats and navigation lockout |
 | `menu_music.cpp` | Playback requests, 1,000 Home/Play round trips, slow shutdown, pause and looping |
 | `playback.cpp` | Preview timing, fades, underruns, offsets and track end |

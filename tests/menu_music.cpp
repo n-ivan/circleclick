@@ -77,7 +77,8 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - rapid Home and Play navigation kee
     for (int repeat = 0; repeat < 1000; ++repeat) {
         menu.press(Button::Confirm);
         REQUIRE(menu.page == Page::Library);
-        menu.press(Button::Right);
+        menu.press(Button::Confirm);
+        menu.press(Button::Down);
         tick(repeat % 2 ? 1 : 60);
         menu.press(Button::Back);
         REQUIRE(menu.page == Page::Home);
@@ -87,16 +88,16 @@ TEST_CASE_FIXTURE(MusicFixture, "Menu music - rapid Home and Play navigation kee
     CHECK(stream.polls == 0);
 }
 
-TEST_CASE_FIXTURE(MusicFixture, "Menu music - sorting preserves playback and empty results release it")
+TEST_CASE_FIXTURE(MusicFixture, "Menu music - filtering preserves playback and empty results release it")
 {
     Profile profile;
     tick();
     menu.press(Button::Confirm);
     maps[0].artist = maps[1].artist = "Z";
-    menu.order = Order::Artist;
+    menu.query = "Z";
     menu.refresh(maps, profile);
     tick();
-    CHECK(menu.song == 2);
+    CHECK(menu.track() == 0);
     CHECK(stream.polls == 0);
     menu.query = "unmatched";
     menu.refresh(maps, profile);

@@ -49,7 +49,7 @@ void Backgrounds::update(const Application& app)
     const auto& menu = app.menu;
     if (!app.loading && (menu.page != Page::Library || menu.groups.empty() || menu.pulse > 4))
         return;
-    const std::string* visible[6]{};
+    const std::string* visible[std::size(slots)]{};
     int count = 0;
     auto add = [&](int index) {
         const auto& group = menu.groups[index];

@@ -23,7 +23,9 @@ struct LibraryFixture {
         songs[1].version = "Insane";
         menu.group(songs);
         menu.show(Page::Library);
-        menu.press(Button::Right);
+        menu.press(Button::Confirm);
+        menu.press(Button::Down);
+        menu.press(Button::Down);
         Chart chart;
         chart.next = chart.perfect = 1;
         profile.finish(songs[0].path, chart, 500);
@@ -51,15 +53,8 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - searches match metadata and preserv
     CHECK(menu.selected() == 1);
 }
 
-TEST_CASE_FIXTURE(LibraryFixture, "Library - sort keeps the same chart and filters use the whole song")
+TEST_CASE_FIXTURE(LibraryFixture, "Library - filters use the whole song")
 {
-    for (auto [order, first] : {std::pair{Order::Artist, 2}, {Order::Recent, 2},
-                                {Order::Difficulty, 3}, {Order::Title, 0}}) {
-        menu.order = order;
-        menu.refresh(songs, profile);
-        CHECK(menu.groups.front().first == first);
-        CHECK(menu.selected() == 1);
-    }
     menu.filter = Filter::Played;
     menu.refresh(songs, profile);
     CHECK(menu.groups.size() == 2);
@@ -77,8 +72,8 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - sort keeps the same chart and filte
 
 TEST_CASE_FIXTURE(LibraryFixture, "Library - toolbar and buttons select the same actions")
 {
-    int column = 40;
-    for (auto [button, action] : {std::pair{Button::Previous, Action::Search}, {Button::Next, Action::Sort},
+    int column = 120;
+    for (auto [button, action] : {std::pair{Button::Previous, Action::Search},
                                  {Button::Filter, Action::Filter}, {Button::Favourite, Action::Favourite}}) {
         CHECK(menu.press(button) == action);
         menu.touch(true, column, 15);
@@ -87,28 +82,73 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - toolbar and buttons select the same
     }
 }
 
-TEST_CASE_FIXTURE(LibraryFixture, "Library - only the selected banner has inline difficulties")
+TEST_CASE_FIXTURE(LibraryFixture, "Library - navigation follows visible rows and only confirmation expands songs")
 {
-    auto countDetails = [&] {
-        int count = 0;
-        for (auto card : menu.cards()) {
-            if (card.difficulty >= 0) {
-                CHECK(card.group == menu.song);
-                ++count;
-            }
-        }
-        return count;
-    };
-    REQUIRE(countDetails() == 2);
-    menu.touch(true, 85, 146);
-    menu.touch(false, 0, 0);
+    menu.show(Page::Home);
+    menu.show(Page::Library);
+    CHECK(menu.expanded == -1);
+    menu.press(Button::Down);
     CHECK(menu.song == 1);
-    CHECK(countDetails() == 1);
-    for (int frame = 0; frame < 30; ++frame)
-        menu.tick();
-    CHECK(menu.scrollPosition() <= menu.scrollLimit());
+    CHECK(menu.expanded == -1);
     menu.press(Button::Up);
+    CHECK(menu.press(Button::Confirm) == Action::None);
+    CHECK(menu.expanded == 0);
+    CHECK_FALSE(menu.onDifficulty);
+    REQUIRE(menu.cards().count == 5);
+    menu.press(Button::Down);
+    REQUIRE(menu.onDifficulty);
+    CHECK(menu.selected() == 0);
+    menu.press(Button::Right);
+    CHECK(menu.selected() == 0);
+    menu.press(Button::Down);
     CHECK(menu.selected() == 1);
+    CHECK(menu.press(Button::Confirm) == Action::Play);
+    menu.press(Button::Down);
+    CHECK_FALSE(menu.onDifficulty);
+    CHECK(menu.song == 1);
+    CHECK(menu.expanded == 0);
+    menu.press(Button::Up);
+    CHECK(menu.onDifficulty);
+    CHECK(menu.selected() == 1);
+    menu.press(Button::Up);
+    menu.press(Button::Up);
+    CHECK_FALSE(menu.onDifficulty);
+    CHECK(menu.press(Button::Confirm) == Action::None);
+    CHECK(menu.expanded == -1);
+    CHECK(menu.cards().count == 3);
+}
+
+TEST_CASE_FIXTURE(LibraryFixture, "Library - double tap plays only the same difficulty without intervening input")
+{
+    auto tap = [&](int row) {
+        menu.touch(true, 140, row);
+        return menu.touch(false, 0, 0);
+    };
+    CHECK(tap(85) == Action::None);
+    CHECK(tap(116) == Action::None);
+    CHECK(tap(116) == Action::Play);
+    CHECK(tap(116) == Action::None);
+    for (int frame = 0; frame < 25; ++frame)
+        menu.tick();
+    CHECK(tap(116) == Action::None);
+    menu.touch(true, 140, 116);
+    menu.touch(true, 145, 116);
+    CHECK(menu.touch(false, 0, 0) == Action::None);
+    CHECK(tap(116) == Action::None);
+    menu.press(Button::Down);
+    menu.press(Button::Up);
+    CHECK(tap(116) == Action::None);
+    CHECK(tap(55) == Action::None);
+    CHECK(menu.expanded == -1);
+    CHECK(tap(90) == Action::None);
+    CHECK(menu.expanded == 1);
+    CHECK(tap(90) == Action::None);
+    CHECK(menu.expanded == -1);
+    CHECK(tap(225) == Action::None);
+    CHECK(menu.page == Page::Library);
+    menu.touch(true, 20, 15);
+    menu.touch(false, 0, 0);
+    CHECK(menu.page == Page::Home);
 }
 
 TEST_CASE("Library - every difficulty is reachable by scrolling without a release tap")
@@ -117,6 +157,7 @@ TEST_CASE("Library - every difficulty is reachable by scrolling without a releas
     std::vector<Beatmap> maps(24);
     menu.group(maps);
     menu.show(Page::Library);
+    menu.press(Button::Confirm);
     for (int swipe = 0; swipe < 6; ++swipe) {
         menu.touch(true, 110, 180);
         menu.touch(true, 110, 36);
@@ -124,11 +165,12 @@ TEST_CASE("Library - every difficulty is reachable by scrolling without a releas
     }
     REQUIRE(menu.selected() == 0);
     CHECK(menu.scrollPosition() == menu.scrollLimit());
-    menu.touch(true, 110, 174);
+    menu.touch(true, 110, 224);
     menu.touch(false, 0, 0);
     REQUIRE(menu.selected() == 23);
-    menu.press(Button::Right);
-    CHECK(menu.selected() == 0);
+    menu.press(Button::Down);
+    CHECK_FALSE(menu.onDifficulty);
+    CHECK(menu.expanded == 0);
     for (int frame = 0; frame < 36; ++frame)
         menu.tick();
     CHECK(menu.scrollPosition() == 0);

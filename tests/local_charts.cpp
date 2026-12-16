@@ -61,10 +61,12 @@ TEST_CASE("External charts - select and play every supplied difficulty")
     menu.group(library);
     menu.show(Page::Library);
     for (const auto& group : menu.groups) {
+        REQUIRE_FALSE(menu.onDifficulty);
+        REQUIRE(menu.press(Button::Confirm) == Action::None);
         for (int tab = 0; tab < group.count; ++tab) {
+            menu.press(Button::Down);
             REQUIRE(menu.selected() == group.first + tab);
             REQUIRE(menu.press(Button::Confirm) == Action::Play);
-            menu.press(Button::Right);
         }
         menu.press(Button::Down);
     }

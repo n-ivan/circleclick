@@ -104,19 +104,19 @@ Aim for the white-outlined circle first. Hits are processed in time order.
 Press SELECT to show the latest signed timing error (negative is early,
 positive is late). This is separate from the saved audio offset.
 
-Swipe vertically to scroll the library and tap a song banner to expand
-its difficulties. Coloured marks indicate the charts' Overall Difficulty.
-Tap an indented card to select a difficulty and see its mapper and best.
-Up/Down changes songs and Left/Right cycles difficulties. A or Play
-starts the selected chart. B returns home. Tap the
-touchscreen while paused to reopen the browser.
+Swipe vertically to scroll the library. Tap a song banner or press A on
+it to expand or collapse its difficulties. Only one song opens at a time.
+Up/Down moves through song banners and visible difficulties without
+opening or closing songs. Coloured marks indicate Overall Difficulty.
 
-The four library toolbar buttons also have hardware shortcuts.
+Tap a difficulty to see its mapper and personal best. Double-tap it or
+press A while it is highlighted to play. Tap the touchscreen while
+paused to reopen the browser.
 
-| Button | Action |
+| Button | Library action |
 | --- | --- |
+| B | Return home, or cancel loading. You can also tap the top-left arrow. |
 | L | Search titles, artists, mappers and difficulty names with the system keyboard. Submit a blank search to clear it. |
-| R | Cycle title, artist, easiest Overall Difficulty (OD) and most recently played |
 | SELECT | Cycle all, favourites, played and unplayed songs |
 | Y | Add or remove the selected song from favourites |
 
