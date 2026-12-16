@@ -30,7 +30,8 @@ deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
 ROMFS := build/romfs
-HOME_LAYERS := assets/stereo/sunset.png assets/stereo/logo.png
+HOME_LAYERS := assets/stereo/sky.png assets/stereo/city.png assets/stereo/rail.png \
+               assets/stereo/blossoms.png assets/stereo/wordmark.png assets/stereo/vinyl.png
 circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
 

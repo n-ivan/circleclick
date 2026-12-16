@@ -21,8 +21,6 @@ private:
     shaderProgram_s program{};
     int projectionLocation = -1;
     int eyeLocation = -1;
-    C3D_Tex letters{};
-    void separateLetters(C2D_Image logo);
 };
 
 }
