@@ -26,6 +26,10 @@ the bottom-right music controls or L / X / R for previous, pause or
 resume, and next. Songs wrap around, skipping alternate difficulties.
 Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.
+The browser prioritizes selected artwork, then visible cards and nearby
+songs in the direction of travel. It keeps up to 16 textures (4 MiB) and
+reuses the least recently drawn slot outside that group.
+
 X in the song browser still toggles No Fail. MP3 previews can start near
 the requested timestamp to avoid scanning the entire track. Gameplay
 always starts at the beginning with normal decoding.

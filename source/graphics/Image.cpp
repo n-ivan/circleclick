@@ -18,6 +18,8 @@ namespace {
 
 struct Scaler {
     std::uint16_t* pixels;
+    const std::atomic<bool>* cancel;
+    bool cancelled() const { return cancel && cancel->load(); }
     int columns[Image::width];
     int rows[Image::height];
     int next;
@@ -80,7 +82,7 @@ bool jpeg(FILE* file, Scaler& scaler)
     scaler.setup(decoder.output_width, decoder.output_height);
     auto buffer = decoder.mem->alloc_sarray(reinterpret_cast<j_common_ptr>(&decoder), JPOOL_IMAGE,
                                              decoder.output_width * 3, 1);
-    while (decoder.output_scanline < decoder.output_height) {
+    while (!scaler.cancelled() && decoder.output_scanline < decoder.output_height) {
         if (!jpeg_read_scanlines(&decoder, buffer, 1))
             break;
         scaler.write(decoder.output_scanline - 1, buffer[0]);
@@ -117,18 +119,20 @@ bool png(FILE* file, Scaler& scaler)
         png_error(decoder, "Invalid RGB stride");
     unsigned char buffer[8192 * 3];
     scaler.setup(width, height);
-    for (int row = 0; row < height; ++row) {
+    for (int row = 0; row < height && !scaler.cancelled(); ++row) {
         png_read_row(decoder, buffer, nullptr);
         scaler.write(row, buffer);
     }
     png_destroy_read_struct(&decoder, &info, nullptr);
-    return true;
+    return scaler.next == Image::height;
 }
 
 }
 
-bool Image::decode(const char* path, std::uint16_t* pixels)
+bool Image::decode(const char* path, std::uint16_t* pixels, const std::atomic<bool>* cancel)
 {
+    if (cancel && cancel->load())
+        return false;
     auto file = std::fopen(path, "rb");
     if (!file)
         return false;
@@ -137,6 +141,7 @@ bool Image::decode(const char* path, std::uint16_t* pixels)
     std::rewind(file);
     Scaler scaler{};
     scaler.pixels = pixels;
+    scaler.cancel = cancel;
     bool success = false;
     if (size == sizeof(header)) {
         if (header[0] == 0xff && header[1] == 0xd8)

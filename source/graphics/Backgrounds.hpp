@@ -1,5 +1,7 @@
 #pragma once
 
+#include "graphics/ArtworkQueue.hpp"
+#include <atomic>
 #include <citro2d.h>
 #include <string>
 
@@ -18,16 +20,17 @@ public:
     C2D_Image get(const std::string& path);
 
 private:
+    ArtworkQueue queue;
     struct Slot {
-        std::string path;
         C3D_Tex texture{};
         bool ready = false;
-    } slots[7];
+    } slots[ArtworkQueue::capacity];
     Tex3DS_SubTexture region{400, 240, 0, 1, 400.f / 512, 1 - 240.f / 256};
     Thread worker = nullptr;
-    Slot* pending = nullptr;
+    int pending = -1;
+    std::atomic<bool> cancel{false};
     bool decoded = false;
-    void load(Slot& slot, const std::string& path);
+    void load(const std::string& path);
 };
 
 }

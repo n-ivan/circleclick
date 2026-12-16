@@ -38,3 +38,11 @@ TEST_CASE("External images - decode supplied artwork")
         std::printf("Decoded %s: %ld nonblack pixels\n", path, long(filled));
     }
 }
+
+TEST_CASE("Images - cancelled requests skip decoding")
+{
+    std::atomic<bool> cancel{true};
+    std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight, 42);
+    CHECK_FALSE(Image::decode("assets/ocean.png", pixels.data(), &cancel));
+    CHECK(std::all_of(pixels.begin(), pixels.end(), [](auto value) { return value == 42; }));
+}
