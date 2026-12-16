@@ -1,9 +1,14 @@
 #include <doctest/doctest.h>
 #include "inputs.hpp"
 #include "graphics/Image.hpp"
-#include "graphics/TextureStore.hpp"
+#include "graphics/ArtworkCache.hpp"
+#include "input/Controls.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 #include <vector>
 
 using practice::Image;
@@ -63,48 +68,237 @@ TEST_CASE("Images - cancelled requests skip decoding")
     CHECK(std::all_of(pixels.begin(), pixels.end(), [](auto value) { return value == 42; }));
 }
 
-TEST_CASE("Texture cache - exact round trip, invalidation, cancellation and damaged data")
-{
+namespace {
+
+namespace fs = std::filesystem;
+using practice::ArtworkCache;
+using practice::TextureStore;
+
+struct CacheFixture {
+    CacheFixture()
+    {
+        char path[] = "build/cache-test.XXXXXX";
+        auto created = mkdtemp(path);
+        REQUIRE(created);
+        root = created;
+    }
+
+    ~CacheFixture()
+    {
+        std::error_code ignored;
+        fs::remove_all(root, ignored);
+    }
+
+    std::string source(const std::string& name)
+    {
+        auto path = root + "/" + name;
+        put(path, "first");
+        return path;
+    }
+
+    static void put(const std::string& path, const char* contents)
+    {
+        std::ofstream output(path, std::ios::binary);
+        output << contents;
+        output.close();
+        REQUIRE(static_cast<bool>(output));
+    }
+
+    std::string directory() const { return root + "/cache/backgrounds"; }
+    std::string entry(const std::string& source) const { return directory() + "/" + TextureStore::name(source); }
+
+    std::string root;
     std::atomic<bool> cancel{false};
-    std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight), restored(pixels.size());
-    REQUIRE(Image::decode("assets/ocean.png", pixels.data()));
-    const char* source = "build/cache-source.test";
-    auto replace = [&](const char* bytes) {
-        auto file = std::fopen(source, "wb");
-        REQUIRE(file);
-        std::fputs(bytes, file);
-        std::fclose(file);
-    };
-    replace("first");
-    practice::TextureStore store("build", source);
-    REQUIRE(store.write(pixels.data(), cancel));
-    REQUIRE(store.read(restored.data(), cancel));
-    CHECK(pixels == restored);
-    cancel = true;
-    std::fill(restored.begin(), restored.end(), 0);
-    CHECK_FALSE(store.write(restored.data(), cancel));
-    CHECK_FALSE(store.read(restored.data(), cancel));
-    cancel = false;
-    REQUIRE(store.read(restored.data(), cancel));
-    CHECK(pixels == restored);
-    replace("other");
-    practice::TextureStore changed("build", source);
-    CHECK_FALSE(changed.read(restored.data(), cancel));
-    REQUIRE(changed.write(pixels.data(), cancel));
-    auto file = std::fopen(changed.path().c_str(), "r+b");
+    std::vector<std::uint16_t> pixels = std::vector<std::uint16_t>(TextureStore::pixelCount);
+    std::vector<std::uint16_t> restored = pixels;
+};
+
+ArtworkCache::Space available{1ULL << 30, 1024 * 1024};
+
+ArtworkCache::Space space(const std::string&)
+{
+    return available;
+}
+
+}
+
+TEST_CASE("Artwork cache - texture round trip, legacy entries, cancellation and damaged data")
+{
+    CacheFixture fixture;
+    auto source = fixture.source("art.jpg");
+    const auto entry = fixture.entry(source);
+    REQUIRE(Image::decode("assets/ocean.png", fixture.pixels.data()));
+    ArtworkCache cache(fixture.root);
+    REQUIRE(cache.manage(64, false, {source}));
+    REQUIRE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+
+    fs::resize_file(entry, TextureStore::legacyBytes);
+    REQUIRE(cache.manage(64, false, {source}));
+    REQUIRE(cache.read(source, fixture.restored.data(), fixture.cancel));
+    CHECK(fixture.pixels == fixture.restored);
+
+    fixture.cancel = true;
+    std::fill(fixture.restored.begin(), fixture.restored.end(), 0);
+    CHECK_FALSE(cache.write(source, fixture.restored.data(), fixture.cancel, false));
+    CHECK_FALSE(cache.read(source, fixture.restored.data(), fixture.cancel));
+    fixture.cancel = false;
+    REQUIRE(cache.read(source, fixture.restored.data(), fixture.cancel));
+
+    CHECK(fixture.restored == fixture.pixels);
+    CacheFixture::put(source, "other");
+    CHECK_FALSE(cache.read(source, fixture.restored.data(), fixture.cancel));
+    REQUIRE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+    auto file = std::fopen(entry.c_str(), "r+b");
     REQUIRE(file);
-    REQUIRE(std::fseek(file, -1, SEEK_END) == 0);
-    int original = std::fgetc(file);
-    REQUIRE(original != EOF);
-    REQUIRE(std::fseek(file, -1, SEEK_END) == 0);
-    REQUIRE(std::fputc(original ^ 0xff, file) != EOF);
+    REQUIRE(std::fseek(file, TextureStore::legacyBytes - 1, SEEK_SET) == 0);
+    int value = std::fgetc(file);
+    REQUIRE(value != EOF);
+    REQUIRE(std::fseek(file, -1, SEEK_CUR) == 0);
+    std::fputc(value ^ 0xff, file);
     REQUIRE(std::fclose(file) == 0);
-    CHECK_FALSE(changed.read(restored.data(), cancel));
-    file = std::fopen(changed.path().c_str(), "wb");
-    REQUIRE(file);
-    std::fclose(file);
-    CHECK_FALSE(changed.read(restored.data(), cancel));
-    std::remove(changed.path().c_str());
-    std::remove(source);
-    CHECK_FALSE(practice::TextureStore("build", source).read(restored.data(), cancel));
+    CHECK_FALSE(cache.read(source, fixture.restored.data(), fixture.cancel));
+    REQUIRE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+    REQUIRE(cache.read(source, fixture.restored.data(), fixture.cancel));
+    CHECK(fixture.pixels == fixture.restored);
+}
+
+TEST_CASE("Artwork cache - restart and foreground inserts honor LRU while idle warming never evicts")
+{
+    CacheFixture fixture;
+    available = {1ULL << 30, 1024 * 1024};
+    std::vector<std::string> sources;
+    for (int index = 0; index < 19; ++index)
+        sources.push_back(fixture.source(std::to_string(index)));
+    std::vector<std::string_view> live(sources.begin(), sources.end());
+
+    ArtworkCache cache(fixture.root, space);
+    REQUIRE(cache.manage(32, false, live));
+    REQUIRE(cache.canWarm(sources.front()));
+    REQUIRE(cache.write(sources.front(), fixture.pixels.data(), fixture.cancel, true));
+    CHECK_FALSE(cache.canWarm(sources.front()));
+    for (int index = 1; index < 18; ++index)
+        REQUIRE(cache.write(sources[index], fixture.pixels.data(), fixture.cancel, false));
+    REQUIRE(cache.read(sources.front(), fixture.restored.data(), fixture.cancel));
+
+    ArtworkCache restarted(fixture.root, space);
+    REQUIRE(restarted.manage(16, false, live));
+    CHECK(fs::exists(fixture.entry(sources[0])));
+    CHECK_FALSE(fs::exists(fixture.entry(sources[1])));
+    CHECK_FALSE(fs::exists(fixture.entry(sources[2])));
+    REQUIRE(fs::exists(fixture.entry(sources[3])));
+
+    CHECK_FALSE(restarted.canWarm(sources.back()));
+    CHECK_FALSE(restarted.write(sources.back(), fixture.pixels.data(), fixture.cancel, true));
+    CHECK(fs::exists(fixture.entry(sources[3])));
+    fixture.cancel = true;
+    CHECK_FALSE(restarted.write(sources.back(), fixture.pixels.data(), fixture.cancel, false));
+    CHECK(fs::exists(fixture.entry(sources[3])));
+    fixture.cancel = false;
+    REQUIRE(restarted.write(sources.back(), fixture.pixels.data(), fixture.cancel, false));
+    CHECK_FALSE(fs::exists(fixture.entry(sources[3])));
+    CHECK(fs::exists(fixture.entry(sources.back())));
+    CHECK(fs::exists(fixture.entry(sources.front())));
+    CHECK(std::distance(fs::directory_iterator(fixture.directory()), fs::directory_iterator{}) == 16);
+}
+
+TEST_CASE("Artwork cache - reindex and clear only remove generated files")
+{
+    CacheFixture fixture;
+    auto live = fixture.source("live");
+    auto orphan = fixture.source("orphan");
+    auto stale = fixture.source("stale");
+    auto broken = fixture.source("broken");
+    ArtworkCache cache(fixture.root);
+    REQUIRE(cache.manage(64, false, {live, orphan, stale, broken}));
+    for (const auto* source : {&live, &orphan, &stale, &broken})
+        REQUIRE(cache.write(*source, fixture.pixels.data(), fixture.cancel, false));
+
+    auto temp = fixture.entry(live) + ".tmp";
+    auto unrelated = fixture.directory() + "/notes.bin";
+    auto folder = fixture.directory() + "/abcdef01.bin";
+    CacheFixture::put(stale, "changed");
+    CacheFixture::put(fixture.entry(broken), "");
+    CacheFixture::put(temp, "interrupted");
+    CacheFixture::put(unrelated, "unrelated");
+    REQUIRE(fs::create_directory(folder));
+
+    REQUIRE(cache.manage(64, false, {live, live, stale, broken}));
+    CHECK(fs::exists(fixture.entry(live)));
+    CHECK_FALSE(fs::exists(fixture.entry(orphan)));
+    CHECK_FALSE(fs::exists(fixture.entry(stale)));
+    CHECK_FALSE(fs::exists(fixture.entry(broken)));
+    CHECK_FALSE(fs::exists(temp));
+    CHECK(fs::exists(orphan));
+    CHECK(fs::exists(stale));
+    REQUIRE(cache.manage(64, true, {live}));
+    CHECK_FALSE(fs::exists(fixture.entry(live)));
+    CHECK(fs::exists(live));
+    CHECK(fs::exists(unrelated));
+    CHECK(fs::is_directory(folder));
+    REQUIRE(cache.write(live, fixture.pixels.data(), fixture.cancel, false));
+}
+
+TEST_CASE("Artwork cache - reserve blocks writes and RAM-only mode clears the disk cache")
+{
+    CacheFixture fixture;
+    auto source = fixture.source("art");
+    auto missing = fixture.source("other");
+    constexpr std::uint64_t cluster = 32 * 1024;
+    available = {ArtworkCache::reserveBytes + 10 * cluster, cluster};
+    ArtworkCache cache(fixture.root, space);
+    REQUIRE(cache.manage(64, false, {source, missing}));
+    REQUIRE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+
+    --available.freeBytes;
+    CHECK_FALSE(cache.canWarm(missing));
+    CHECK_FALSE(cache.write(missing, fixture.pixels.data(), fixture.cancel, false));
+    CHECK(cache.read(source, fixture.restored.data(), fixture.cancel));
+    CHECK_FALSE(fs::exists(fixture.entry(missing)));
+
+    available = {1ULL << 30, cluster};
+    REQUIRE(cache.manage(0, false, {source}));
+    CHECK_FALSE(cache.canWarm(source));
+    CHECK_FALSE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+    CHECK_FALSE(cache.read(source, fixture.restored.data(), fixture.cancel));
+    CHECK_FALSE(fs::exists(fixture.entry(source)));
+    CHECK(fs::exists(source));
+}
+
+TEST_CASE("Artwork cache - unusable directory reports failure and can be reindexed after repair")
+{
+    CacheFixture fixture;
+    auto source = fixture.source("art");
+    REQUIRE(fs::create_directory(fixture.root + "/cache"));
+    CacheFixture::put(fixture.directory(), "unrelated");
+    ArtworkCache cache(fixture.root);
+    CHECK_FALSE(cache.manage(64, false, {source}));
+    CHECK_FALSE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+    CHECK(fs::is_regular_file(fixture.directory()));
+    REQUIRE(fs::remove(fixture.directory()));
+    REQUIRE(cache.manage(64, false, {source}));
+    CHECK(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+}
+
+TEST_CASE("Artwork cache - settings persist all limits and default for older or invalid values")
+{
+    CacheFixture fixture;
+    const auto path = fixture.root + "/test.cfg";
+    practice::Controls controls, restored;
+    CHECK(controls.cacheMiB == 64);
+    for (int limit : {0, 16, 32, 64, 128, 256}) {
+        controls.cacheMiB = limit;
+        REQUIRE(controls.save(path.c_str()));
+        REQUIRE(restored.load(path.c_str()));
+        CHECK(restored.cacheMiB == limit);
+    }
+    CacheFixture::put(path, "v1 1 0 1 0 0 0 0 70 100 40\n");
+    REQUIRE(restored.load(path.c_str()));
+    CHECK(restored.cacheMiB == 64);
+    CHECK(restored.hitVolume == 40);
+    for (const auto* invalid : {"48", "-16", "0bad", "100000000000000000000"}) {
+        CacheFixture::put(path, (std::string("v1 1 0 1 0 0 0 0 70 100 40 ") + invalid + "\n").c_str());
+        restored.cacheMiB = 0;
+        REQUIRE(restored.load(path.c_str()));
+        CHECK(restored.cacheMiB == 64);
+    }
 }

@@ -24,6 +24,8 @@ public:
     bool ready() const { return buffer != nullptr && skin.ready(); }
     void updateBackgrounds() { backgrounds.update(app); }
     bool artworkSettled() const;
+    void suspendArtwork() { backgrounds.suspend(); }
+    bool manageCache(int limitMiB, bool clear);
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
 
 private:

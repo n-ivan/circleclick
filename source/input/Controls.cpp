@@ -1,5 +1,6 @@
 #include "input/Controls.hpp"
 #include <cstdio>
+#include <cstdlib>
 
 namespace practice {
 
@@ -21,8 +22,9 @@ bool Controls::load(const char* path)
     unsigned selected, first, second;
     int savedOffset = 0, savedDim = defaultDim, music = 100, hits = 100;
     unsigned savedNoFail = 0, savedPause = 0, savedPerformance = 0;
-    int fields = std::fscanf(file, "v1 %3u %3u %3u %4d %1u %1u %1u %4d %4d %4d", &selected, &first, &second,
-                             &savedOffset, &savedNoFail, &savedPause, &savedPerformance, &savedDim, &music, &hits);
+    char cache[16]{};
+    int fields = std::fscanf(file, "v1 %3u %3u %3u %4d %1u %1u %1u %4d %4d %4d %15s", &selected, &first, &second,
+                             &savedOffset, &savedNoFail, &savedPause, &savedPerformance, &savedDim, &music, &hits, cache);
     std::fclose(file);
     if (fields < 3 || selected > 2 || first >= keyCount || second >= keyCount || first == second)
         return false;
@@ -33,6 +35,10 @@ bool Controls::load(const char* path)
     backgroundDim = savedDim >= 0 && savedDim <= 100 ? savedDim : defaultDim;
     musicVolume = music >= 0 && music <= 100 ? music : 100;
     hitVolume = hits >= 0 && hits <= 100 ? hits : 100;
+    char* end;
+    long limit = std::strtol(cache, &end, 10);
+    cacheMiB = end != cache && !*end && end < cache + sizeof(cache) - 1 &&
+               limit >= 0 && limit <= 256 && validCacheMiB(int(limit)) ? int(limit) : defaultCacheMiB;
     mode = static_cast<Mode>(selected);
     buttons[0] = first;
     buttons[1] = second;
@@ -44,9 +50,9 @@ bool Controls::save(const char* path) const
     auto file = std::fopen(path, "w");
     if (!file)
         return false;
-    int written = std::fprintf(file, "v1 %u %u %u %d %d %d %d %d %d %d\n", static_cast<unsigned>(mode),
+    int written = std::fprintf(file, "v1 %u %u %u %d %d %d %d %d %d %d %d\n", static_cast<unsigned>(mode),
                                buttons[0], buttons[1], offset, noFail, menuMusicPaused, performance, backgroundDim,
-                               musicVolume, hitVolume);
+                               musicVolume, hitVolume, validCacheMiB(cacheMiB) ? cacheMiB : defaultCacheMiB);
     return std::fclose(file) == 0 && written > 0;
 }
 

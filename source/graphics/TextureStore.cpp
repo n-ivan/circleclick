@@ -1,40 +1,40 @@
 #include "graphics/TextureStore.hpp"
 #include <cstdio>
+#include <fcntl.h>
+#include <limits>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <zlib.h>
-#ifdef __3DS__
-#include <3ds.h>
-#endif
 
 namespace practice {
 namespace {
 
-constexpr size_t pixelCount = Image::textureWidth * Image::textureHeight;
 constexpr size_t chunk = 16384;
 
 std::uint32_t checksum(const std::uint16_t* pixels)
 {
-    return crc32(0, reinterpret_cast<const Bytef*>(pixels), pixelCount * sizeof(*pixels));
+    return crc32(0, reinterpret_cast<const Bytef*>(pixels), TextureStore::pixelCount * sizeof(*pixels));
 }
 
-bool roomForTexture()
+std::uint32_t pathHash(std::string_view source)
 {
-#ifdef __3DS__
-    FS_ArchiveResource sd{};
-    if (R_FAILED(FSUSER_GetSdmcArchiveResource(&sd)))
-        return false;
-    return std::uint64_t(sd.freeClusters) * sd.clusterSize >= 17 * 1024 * 1024;
-#else
-    return true;
-#endif
+    return crc32(0, reinterpret_cast<const Bytef*>(source.data()), source.size());
 }
 
 }
 
-TextureStore::TextureStore(const std::string& root, const std::string& source)
+std::string TextureStore::name(std::string_view source)
+{
+    char basename[13];
+    std::snprintf(basename, sizeof(basename), "%08lx.bin", static_cast<unsigned long>(pathHash(source)));
+    return basename;
+}
+
+TextureStore::TextureStore(const std::string& directory, const std::string& source)
 {
     struct stat info{};
-    if (stat(source.c_str(), &info) || info.st_size <= 0)
+    if (stat(source.c_str(), &info) || !S_ISREG(info.st_mode) || info.st_size <= 0 ||
+        std::uint64_t(info.st_size) > std::numeric_limits<std::uint32_t>::max())
         return;
     // FAT timestamps can be coarse or unavailable. Sample the source as well.
     auto file = std::fopen(source.c_str(), "rb");
@@ -48,18 +48,34 @@ TextureStore::TextureStore(const std::string& root, const std::string& source)
     key.size = info.st_size;
     key.modified = info.st_mtime;
     key.sample = crc32(0, sample, count);
-    key.pathHash = crc32(0, reinterpret_cast<const Bytef*>(source.data()), source.size());
-    char name[24];
-    std::snprintf(name, sizeof(name), "/%08lx.bin", static_cast<unsigned long>(key.pathHash));
-    directory = root + "/cache/backgrounds";
-    filename = directory + name;
+    key.pathHash = pathHash(source);
+    filename = directory + "/" + name(source);
 }
 
-bool TextureStore::cached() const
+bool TextureStore::matches(const Header& header) const
 {
+    return header.version == key.version && header.pathHash == key.pathHash &&
+           header.size == key.size && header.modified == key.modified && header.sample == key.sample;
+}
+
+bool TextureStore::cached(std::uint64_t& used) const
+{
+    if (filename.empty())
+        return false;
+    auto file = std::fopen(filename.c_str(), "rb");
+    if (!file)
+        return false;
     struct stat info{};
-    return !filename.empty() && stat(filename.c_str(), &info) == 0 &&
-           info.st_size == sizeof(Header) + pixelCount * sizeof(std::uint16_t);
+    Header header;
+    bool valid = fstat(fileno(file), &info) == 0 && S_ISREG(info.st_mode) &&
+                 (info.st_size == legacyBytes || info.st_size == entryBytes) &&
+                 std::fread(&header, sizeof(header), 1, file) == 1 && matches(header);
+    used = 0;
+    if (valid && info.st_size == entryBytes)
+        valid = std::fseek(file, legacyBytes, SEEK_SET) == 0 &&
+                std::fread(&used, sizeof(used), 1, file) == 1;
+    std::fclose(file);
+    return valid;
 }
 
 bool TextureStore::read(std::uint16_t* pixels, const std::atomic<bool>& cancel) const
@@ -70,42 +86,52 @@ bool TextureStore::read(std::uint16_t* pixels, const std::atomic<bool>& cancel) 
     if (!file)
         return false;
     Header header;
-    bool valid = std::fread(&header, sizeof(header), 1, file) == 1 &&
-                 header.version == key.version && header.pathHash == key.pathHash &&
-                 header.size == key.size && header.modified == key.modified && header.sample == key.sample;
+    bool valid = std::fread(&header, sizeof(header), 1, file) == 1 && matches(header);
     for (size_t i = 0; valid && !cancel && i < pixelCount; i += chunk)
         valid = std::fread(pixels + i, sizeof(*pixels), chunk, file) == chunk;
     std::fclose(file);
     return valid && !cancel && checksum(pixels) == header.checksum;
 }
 
-bool TextureStore::write(const std::uint16_t* pixels, const std::atomic<bool>& cancel) const
+bool TextureStore::write(const std::uint16_t* pixels, const std::atomic<bool>& cancel, std::uint64_t used) const
 {
-    if (filename.empty() || cancel || !roomForTexture())
+    if (filename.empty() || cancel)
         return false;
     std::string temp = filename + ".tmp";
-    auto file = std::fopen(temp.c_str(), "wb");
-    if (!file) {
-        mkdir(directory.substr(0, directory.rfind('/')).c_str(), 0777);
-        mkdir(directory.c_str(), 0777);
-        file = std::fopen(temp.c_str(), "wb");
-    }
-    if (!file)
+    int fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (fd < 0)
         return false;
+    auto file = fdopen(fd, "wb");
+    if (!file) {
+        close(fd);
+        unlink(temp.c_str());
+        return false;
+    }
     Header header = key;
     header.checksum = checksum(pixels);
     bool valid = std::fwrite(&header, sizeof(header), 1, file) == 1;
     for (size_t i = 0; valid && !cancel && i < pixelCount; i += chunk)
         valid = std::fwrite(pixels + i, sizeof(*pixels), chunk, file) == chunk;
+    valid = valid && !cancel && std::fwrite(&used, sizeof(used), 1, file) == 1;
     if (std::fclose(file) == 0 && valid && !cancel) {
         // The SD filesystem may refuse to rename over a stale entry.
         if (std::rename(temp.c_str(), filename.c_str()) == 0)
             return true;
-        if (std::remove(filename.c_str()) == 0 && std::rename(temp.c_str(), filename.c_str()) == 0)
+        if (unlink(filename.c_str()) == 0 && std::rename(temp.c_str(), filename.c_str()) == 0)
             return true;
     }
-    std::remove(temp.c_str());
+    unlink(temp.c_str());
     return false;
+}
+
+bool TextureStore::touch(std::uint64_t used) const
+{
+    auto file = std::fopen(filename.c_str(), "r+b");
+    if (!file)
+        return false;
+    bool valid = std::fseek(file, legacyBytes, SEEK_SET) == 0 &&
+                 std::fwrite(&used, sizeof(used), 1, file) == 1;
+    return std::fclose(file) == 0 && valid;
 }
 
 }

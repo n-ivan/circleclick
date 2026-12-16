@@ -1,5 +1,7 @@
 #pragma once
 
+#include "graphics/CacheBudget.hpp"
+
 namespace practice {
 
 enum class Mode { Tablet, Touch, Hybrid };
@@ -15,6 +17,7 @@ struct Controls {
     bool performance = false;
     int musicVolume = 100;
     int hitVolume = 100;
+    int cacheMiB = defaultCacheMiB;
     unsigned buttons[2] = {0, 1};
 
     void cycle(bool forward);

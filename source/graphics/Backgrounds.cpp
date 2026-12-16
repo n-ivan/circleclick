@@ -1,61 +1,98 @@
 #include "graphics/Backgrounds.hpp"
-#include "graphics/TextureStore.hpp"
 #include "core/Application.hpp"
 #include <algorithm>
 #include <cstring>
+#include <memory>
+#include <new>
 
 namespace practice {
 
 Backgrounds::~Backgrounds()
 {
-    if (worker) {
-        cancel = true;
-        threadJoin(worker, UINT64_MAX);
-        threadFree(worker);
-    }
+    suspend();
     for (auto& slot : slots)
         if (slot.texture.data)
             C3D_TexDelete(&slot.texture);
 }
 
-void Backgrounds::load(const std::string& path, bool idle)
+void Backgrounds::suspend()
 {
-    pending = queue.reserve(path);
-    if (pending < 0)
+    if (worker) {
+        cancel = true;
+        threadJoin(worker, UINT64_MAX);
+        threadFree(worker);
+        worker = nullptr;
+    }
+    pending = -1;
+    queue = {};
+    for (auto& slot : slots)
+        slot.ready = false;
+    idleIndex = 0;
+    idleFrames = 0;
+}
+
+bool Backgrounds::manageCache(const std::vector<Beatmap>& songs, int limitMiB, bool clear)
+{
+    suspend();
+    std::vector<std::string_view> sources;
+    if (limitMiB && !clear) {
+        sources.reserve(songs.size());
+        for (const auto& song : songs)
+            if (!song.background.empty())
+                sources.push_back(song.background);
+    }
+    return disk.manage(limitMiB, clear, sources);
+}
+
+void Backgrounds::load(const std::string& path)
+{
+    int index = queue.reserve(path);
+    if (index < 0)
         return;
-    auto& slot = slots[pending];
+    auto& slot = slots[index];
     slot.ready = false;
     if (!slot.texture.data && !C3D_TexInit(&slot.texture, Image::textureWidth, Image::textureHeight, GPU_RGB565))
         return;
     C3D_TexSetFilter(&slot.texture, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&slot.texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    warming = idle;
-    skipped = false;
+    startWorker(path, index);
+}
+
+void Backgrounds::startWorker(const std::string& path, int slot)
+{
+    source = path;
+    pending = slot;
     cancel = false;
     decoded = false;
     worker = threadCreate([](void* context) {
-        auto& cache = *static_cast<Backgrounds*>(context);
-        auto pixels = static_cast<std::uint16_t*>(cache.slots[cache.pending].texture.data);
-        const auto& source = cache.queue.path(cache.pending);
-        TextureStore store("sdmc:/3ds/circleclick", source);
-        if (cache.warming && store.cached()) {
-            cache.skipped = true;
-            return;
-        }
-        if (store.read(pixels, cache.cancel)) {
-            cache.decoded = true;
-            return;
-        }
-        if (cache.cancel)
-            return;
-        std::memset(pixels, 0, Image::textureWidth * Image::textureHeight * sizeof(*pixels));
-        if (Image::decode(source.c_str(), pixels, &cache.cancel)) {
-            // After publication the worker only reads this texture. Drawing
-            // can start before the SD write finishes.
-            cache.decoded = true;
-            store.write(pixels, cache.cancel);
-        }
+        static_cast<Backgrounds*>(context)->decode();
     }, this, 128 * 1024, 0x32, -1, false);
+}
+
+void Backgrounds::decode()
+{
+    if (pending < 0) {
+        if (cancel || !disk.canWarm(source))
+            return;
+        std::unique_ptr<std::uint16_t[]> scratch(new (std::nothrow) std::uint16_t[TextureStore::pixelCount]{});
+        if (scratch && Image::decode(source.c_str(), scratch.get(), &cancel))
+            disk.write(source, scratch.get(), cancel, true);
+        return;
+    }
+
+    auto pixels = static_cast<std::uint16_t*>(slots[pending].texture.data);
+    if (disk.read(source, pixels, cancel)) {
+        decoded = true;
+        return;
+    }
+    if (cancel)
+        return;
+    std::memset(pixels, 0, TextureStore::pixelCount * sizeof(*pixels));
+    if (Image::decode(source.c_str(), pixels, &cancel)) {
+        // The worker only reads the texture after publishing it for drawing.
+        decoded = true;
+        disk.write(source, pixels, cancel, false);
+    }
 }
 
 void Backgrounds::update(const Application& app)
@@ -87,30 +124,28 @@ void Backgrounds::service(const Application& app)
         queue.plan(menu, app.songs);
     if (worker) {
         bool finished = threadJoin(worker, 0) == 0;
-        if (decoded && !slots[pending].ready) {
+        if (pending >= 0 && decoded && !slots[pending].ready) {
             C3D_TexFlush(&slots[pending].texture);
             slots[pending].ready = true;
         }
         if (!finished) {
-            if (warming && idle && !queue.next())
-                return;
-            if (queue.obsolete(pending) && (!decoded || queue.next()))
+            if (pending < 0 ? !idle || queue.next() : queue.obsolete(pending))
                 cancel = true;
             return;
         }
         threadFree(worker);
         worker = nullptr;
-        if (skipped || (!decoded && cancel))
+        if (pending >= 0 && !decoded && cancel)
             queue.discard(pending);
+        pending = -1;
     }
     if (auto path = queue.next()) {
         load(*path);
-    } else if (idleFrames >= 120 && idleIndex < app.songs.size()) {
+    } else if (idleFrames >= 120 && idleIndex < app.songs.size() && disk.hasWarmSpace()) {
         const auto& path = app.songs[idleIndex++].background;
-        if (!path.empty() && queue.find(path) < 0) {
-            idleFrames = 60;
-            load(path, true);
-        }
+        idleFrames = 60;
+        if (!path.empty())
+            startWorker(path, -1);
     }
 }
 

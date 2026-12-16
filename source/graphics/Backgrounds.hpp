@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graphics/ArtworkCache.hpp"
 #include "graphics/ArtworkQueue.hpp"
 #include <atomic>
 #include <citro2d.h>
@@ -16,6 +17,8 @@ public:
     Backgrounds& operator=(const Backgrounds&) = delete;
     ~Backgrounds();
     void update(const Application& app);
+    void suspend();
+    bool manageCache(const std::vector<Beatmap>& songs, int limitMiB, bool clear);
     bool settled(const std::string& path) const;
     C2D_Image get(const std::string& path);
     C2D_Image preview(bool previous);
@@ -23,6 +26,7 @@ public:
 
 private:
     ArtworkQueue queue;
+    ArtworkCache disk{"sdmc:/3ds/circleclick"};
     struct Slot {
         C3D_Tex texture{};
         bool ready = false;
@@ -32,11 +36,13 @@ private:
     int pending = -1;
     std::atomic<bool> cancel{false};
     std::atomic<bool> decoded{false};
-    bool warming = false, skipped = false;
+    std::string source;
     size_t idleIndex = 0;
     int idleFrames = 0;
     void service(const Application& app);
-    void load(const std::string& path, bool idle = false);
+    void load(const std::string& path);
+    void startWorker(const std::string& path, int slot);
+    void decode();
 };
 
 }

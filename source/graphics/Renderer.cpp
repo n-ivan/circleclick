@@ -25,6 +25,7 @@ Renderer::Renderer(const Application& application)
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
     rightEye = gameplayTarget(GFX_TOP, GFX_RIGHT);
+    manageCache(app.controls.cacheMiB, false);
 }
 
 Renderer::~Renderer()
@@ -42,6 +43,11 @@ Renderer::~Renderer()
 bool Renderer::artworkSettled() const
 {
     return backgrounds.settled(app.selected.background);
+}
+
+bool Renderer::manageCache(int limitMiB, bool clear)
+{
+    return backgrounds.manageCache(app.songs, limitMiB, clear);
 }
 
 void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
