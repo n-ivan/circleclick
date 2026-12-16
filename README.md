@@ -66,6 +66,11 @@ Overall Difficulty. Older charts without AR use OD instead. Circle stacks
 are offset together with their hit areas. Slider paths support linear,
 Bézier, perfect arc and Catmull curves, inherited speed changes and repeats.
 
+Follow the brightest rim to the next target. The approach ring meets the
+rim on the beat. The yellow cursor leaves a short trail and flashes mint
+on a successful judgment or red on a miss. Hit feedback appears behind
+the next targets so the numbers stay readable.
+
 For a slider, hit the numbered head and follow the moving ball. Keep the
 stylus down in Touch mode, or hold either hit button in Tablet or Hybrid.
 Reverse direction at arrows. The follow ring is green while tracking and

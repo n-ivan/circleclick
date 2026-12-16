@@ -3,6 +3,7 @@
 #include "gameplay/Coordinates.hpp"
 #include "graphics/Backgrounds.hpp"
 #include "graphics/HomeScene.hpp"
+#include "graphics/HitSkin.hpp"
 #include "graphics/FrameStats.hpp"
 #include <citro2d.h>
 
@@ -17,7 +18,7 @@ public:
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
-    bool ready() const { return buffer != nullptr; }
+    bool ready() const { return buffer != nullptr && skin.ready(); }
     void updateBackgrounds() { backgrounds.update(app); }
     bool artworkSettled() const;
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
@@ -29,7 +30,10 @@ private:
     FrameStats timing;
 
     void label(float center, float row, const char* message, u32 color, float size = .48f);
+    HitSkin skin;
     void cursor(bool top);
+    void judgments(bool top);
+    void hitCircle(Point center, float size, u32 color, int number, bool next);
     void approachRing(Point center, float size, u32 color);
     void notes(bool top);
     void spinner(bool top, int remaining, int duration);

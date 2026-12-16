@@ -79,32 +79,6 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
     C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
 }
 
-void Renderer::cursor(bool top)
-{
-    Point position = screen(app.cursor, top);
-    float outer = 6.f + app.flash * .45f;
-    C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer + 1, ink);
-    C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer, app.flash ? (app.feedback == Grade::Miss ? coral : mint) : white);
-    C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, outer - 2, ink);
-    C2D_DrawCircleSolid(position.horizontal, position.vertical, 0, 1.5f, white);
-}
-
-void Renderer::approachRing(Point center, float size, u32 color)
-{
-    static Point unit[33];
-    if (!unit[0].horizontal) {
-        for (int index = 0; index <= 32; ++index) {
-            float angle = index * (6.2831853f / 32);
-            unit[index] = {std::cos(angle), std::sin(angle)};
-        }
-    }
-    for (int index = 0; index < 32; ++index)
-        C2D_DrawLine(center.horizontal + size * unit[index].horizontal,
-                     center.vertical + size * unit[index].vertical, color,
-                     center.horizontal + size * unit[index + 1].horizontal,
-                     center.vertical + size * unit[index + 1].vertical, color, 1.5f, 0);
-}
-
 void Renderer::sliderBody(const Slider& path, int index, bool top, u32 color, float size)
 {
     Point origin = app.chart.target(index);
@@ -218,25 +192,7 @@ void Renderer::notes(bool top)
         float ring = size + size * 3 * progress;
         if (remaining > 0)
             approachRing(center, ring, color);
-        if (index == app.chart.next)
-            C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size + 1, white);
-        C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size, color);
-        C2D_DrawCircleSolid(center.horizontal, center.vertical, 0, size - 2, ink);
-        char digits[12];
-        int digitCount = std::snprintf(digits, sizeof(digits), "%d", number);
-        float font = std::min(.62f, size / (12.f * digitCount));
-        label(center.horizontal, center.vertical - 16 * font, digits, white, font);
-    }
-    float middle = top ? 200 : 160;
-    for (const auto& judgment : app.chart.recent) {
-        int age = app.chart.time - judgment.time;
-        if (judgment.grade == Grade::None || age >= 320)
-            continue;
-        const char* grades[] = {"", "300", "100", "50", "MISS"};
-        Point point = screen(judgment.point, top);
-        float row = std::clamp(point.vertical - 24 - age * .04f, 2.f, 218.f);
-        float center = std::clamp(point.horizontal, middle - 134, middle + 134);
-        label(center, row, grades[static_cast<int>(judgment.grade)], judgment.grade == Grade::Miss ? coral : mint);
+        hitCircle(center, size, color, number, index == app.chart.next);
     }
 }
 
@@ -245,6 +201,7 @@ void Renderer::playfield(bool top)
     backdrop(top, app.controls.backgroundDim);
     if (top)
         sideMeters();
+    judgments(top);
     notes(top);
     cursor(top);
 }
@@ -332,10 +289,6 @@ void Renderer::tablet()
         return;
     }
     dashboard(false);
-    for (int index = app.length - 1; index >= 0; --index) {
-        Point point = screen(app.trail[index], false);
-        C2D_DrawCircleSolid(point.horizontal, point.vertical, 0, 4 - index * .4f, mint);
-    }
     cursor(false);
 }
 
