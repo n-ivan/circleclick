@@ -163,6 +163,7 @@ void Menu::show(Page destination)
     bool returningFromMods = page == Page::Mods;
     page = destination;
     if (progression()) {
+        showMiis = true;
         progressionTab = progressionRow = progressionCount = 0;
         progressionConfirmation = Action::None;
     }
@@ -339,6 +340,8 @@ Action Menu::press(Button button)
     } else if (page == Page::Home) {
         if (button == Button::Previous || button == Button::Next)
             move(button == Button::Next ? 1 : -1);
+        if (button == Button::Favourite)
+            return Action::SwitchPlayer;
         if (button == Button::Toggle && !groups.empty())
             return Action::ToggleMusic;
         int previousFocus = focus;
@@ -445,6 +448,11 @@ Action Menu::progressionPress(Button button)
         switchProgressionTab((progressionTab + (button == Button::Next ? 1 : 2)) % 3);
         return Action::None;
     }
+    if (page == Page::Records && progressionTab == 0 && button == Button::Toggle) {
+        showMiis = !showMiis;
+        progressionRow = 0;
+        return Action::None;
+    }
     if (page == Page::Records && progressionTab == 2 && button == Button::Favourite)
         return Action::NewCollection;
     if (button == Button::Up || button == Button::Down) {
@@ -490,7 +498,7 @@ Action Menu::progressionTap(int column, int row)
         if (column >= 167 && column < 218)
             return progressionPress(Button::Right);
         if (column >= 218)
-            return progressionPress(Button::Favourite);
+            return progressionPress(progressionTab == 0 ? Button::Toggle : Button::Favourite);
     } else if (row >= progressionTop && row < progressionTop + progressionStep * progressionPageSize) {
         int index = progressionFirst() + (row - progressionTop) / progressionStep;
         if (index < progressionCount) {
@@ -520,6 +528,8 @@ Action Menu::tap(int column, int row)
             return press(Button::Confirm);
         }
     } else if (page == Page::Home) {
+        if (row >= 2 && row < 34 && column >= 15 && column < 305)
+            return press(Button::Favourite);
         if (std::abs(row - musicRow) <= 20) {
             if (std::abs(column - musicColumn) <= 21)
                 return press(Button::Toggle);

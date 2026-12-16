@@ -124,3 +124,21 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     menu.press(Button::Back);
     REQUIRE(tap(40, 222) == Action::Exit);
 }
+
+TEST_CASE("Home switches players and Records switches between Mii and personal scores")
+{
+    Menu menu;
+    CHECK(menu.press(Button::Favourite) == Action::SwitchPlayer);
+    menu.touch(true, 242, 17);
+    CHECK(menu.touch(false, 242, 17) == Action::SwitchPlayer);
+    menu.show(Page::Records);
+    REQUIRE(menu.showMiis);
+    menu.progressionRows(4);
+    menu.press(Button::Down);
+    menu.press(Button::Toggle);
+    CHECK_FALSE(menu.showMiis);
+    CHECK(menu.progressionRow == 0);
+    menu.touch(true, 270, 220);
+    menu.touch(false, 270, 220);
+    CHECK(menu.showMiis);
+}

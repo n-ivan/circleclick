@@ -4,6 +4,8 @@ From Home, open **Settings** and select **Storage**. Tap the tab or use
 L/R to reach it. Storage is unavailable from Pause. Menu music stops
 while Storage is open and follows the saved pause setting when you leave.
 
+Only saved Miis can open Storage. Scores and settings reflect the active Mii. Songs, archives and cached artwork are shared, so deleting a song affects all players.
+
 The top screen shows a usage bar for beatmaps, artwork, scores, settings and the Import folder, plus available SD space.
 File totals are the sum of file sizes, while free space comes from the
 SD filesystem. An unavailable reading is labelled explicitly.

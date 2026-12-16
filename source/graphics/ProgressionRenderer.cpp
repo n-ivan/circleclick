@@ -118,7 +118,7 @@ void statsDetail(const Canvas& canvas, const Application& app)
         canvas.text(line, 200, 173, 18, 320, white, true);
         return;
     }
-    panelHeader(canvas, "Lifetime stats", "Completed and failed attempts");
+    panelHeader(canvas, app.player.name.c_str(), app.player.guest ? "Guest session only" : "Lifetime stats");
     std::snprintf(line, sizeof(line), "%u", totals.plays);
     metric(canvas, 18, 82, line, "ATTEMPTS");
     std::snprintf(line, sizeof(line), "%u", totals.clears);
@@ -152,13 +152,22 @@ void recordsDetail(const Canvas& canvas, const Application& app)
     const auto& map = app.songs[index];
     panelHeader(canvas, map.title.c_str(), map.version.c_str());
     const auto& entry = app.libraryRecord();
+    if (menu.progressionTab == 0 && menu.showMiis) {
+        if (app.leaderboard.empty())
+            canvas.text("No Mii clears yet", 200, 134, 25, 352, lilac, true);
+        else {
+            const auto& row = app.leaderboard[menu.progressionRow];
+            scoreDetail(canvas, row.result, row.player.name.c_str());
+        }
+        return;
+    }
     const auto& scores = menu.progressionTab == 0 ? entry.top : entry.byMods;
     if (scores.empty()) {
         canvas.text(entry.plays ? "No clears recorded" : "This difficulty is unplayed", 200, 134, 25, 352, lilac, true);
         return;
     }
     const auto& score = scores[menu.progressionRow];
-    scoreDetail(canvas, score, menu.progressionTab == 0 ? "Local leaderboard" : "Best for this mod set");
+    scoreDetail(canvas, score, menu.progressionTab == 0 ? app.player.name.c_str() : "Best for this mod set");
 }
 
 void listRow(const Canvas& canvas, int y, bool selected, const char* title, const char* detail, const char* status)
@@ -252,6 +261,17 @@ void progressionRows(const Canvas& canvas, const Application& app)
                 listRow(canvas, y, focused, name, detail, active ? "Active" : "Open");
             }
         } else {
+            if (menu.progressionTab == 0 && menu.showMiis) {
+                const auto& row = app.leaderboard[index];
+                const auto& best = row.result;
+                std::snprintf(title, sizeof(title), "%d.  %s%s", index + 1, row.player.name.c_str(),
+                              row.player.id == app.player.id ? "  (you)" : "");
+                std::snprintf(detail, sizeof(detail), "%d pts   /   %.2f%%   /   %dx", best.score,
+                              best.accuracy / 100., best.combo);
+                std::snprintf(status, sizeof(status), "%s  %s", rankName(best.rank), modsName(best).c_str());
+                listRow(canvas, y, focused, title, detail, status);
+                continue;
+            }
             const auto& entry = app.libraryRecord();
             const auto& result = (menu.progressionTab == 0 ? entry.top : entry.byMods)[index];
             auto mods = modsName(result);
@@ -294,7 +314,7 @@ void Renderer::progressionScreen(bool top)
 
     if (menu.page != Page::Collection) {
         const char* statsTabs[] = {"Overview", "History", "Achievements"};
-        const char* recordTabs[] = {"Top scores", "By mods", "Collections"};
+        const char* recordTabs[] = {menu.showMiis ? "Miis" : "My scores", "By mods", "Collections"};
         auto labels = menu.page == Page::Stats ? statsTabs : recordTabs;
         for (int index = 0; index < 3; ++index) {
             int x = index * 320 / 3 + 4;
@@ -320,6 +340,8 @@ void Renderer::progressionScreen(bool top)
     } else if (menu.page != Page::Collection) {
         canvas.text("L / R  Tabs", 142, 220, 15, 124, lilac, true);
     }
+    if (menu.page == Page::Records && menu.progressionTab == 0)
+        compactButton(canvas, 220, 205, 93, menu.showMiis ? "X  Mine" : "X  Miis");
     if (menu.page == Page::Records && menu.progressionTab == 2)
         compactButton(canvas, 220, 205, 93, "Y  New");
     if (menu.progressionConfirmation != Action::None) {

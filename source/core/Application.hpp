@@ -4,6 +4,7 @@
 #include "core/ConsoleState.hpp"
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
+#include "storage/Players.hpp"
 #include "core/StorageView.hpp"
 #include "core/WirelessMode.hpp"
 #include "core/ImportMenu.hpp"
@@ -28,6 +29,12 @@ struct Application {
     Beatmap selected;
     Menu menu;
     Profile profile;
+    Player player;
+    std::vector<PlayerScore> leaderboard;
+    enum class PlayerPanel { Closed, Choose, Error };
+    PlayerPanel playerPanel = PlayerPanel::Closed;
+    int playerRow = 0;
+    const char* playerError = nullptr;
     Storage storage{"sdmc:/3ds/circleclick"};
     StorageView storageView;
     WirelessMode wireless;
@@ -63,6 +70,12 @@ struct Application {
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
+    Players players{"sdmc:/3ds/circleclick"};
+    std::string profilePath, configPath;
+    void loadPlayer(const Player& next);
+    void switchPlayer(const Player& next);
+    void chooseMii();
+    void playerInput(Button button, bool tapped, int x, int y);
     MenuPad menuPad;
     ConsoleLifecycle console;
     BatteryMonitor battery;

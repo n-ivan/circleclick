@@ -69,6 +69,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `mods.cpp`, `mod_controls.cpp` | Mod conflicts, scoring, gameplay and saved choices |
 | `progression.cpp` | Local scores, collections, history and save migration |
 | `console.cpp` | Sleep, wake, battery state and input handling |
+| `players.cpp` | Mii selection, isolation, identity recovery, per-difficulty rankings and resets |
 | `profile.cpp` | Grades, records, lifetime totals, save integrity and recovery |
 | `timing.cpp` | Results histogram, mean timing inputs and excluded judgments |
 | `local_charts.cpp` | Optional song selection and simulated perfect plays |

@@ -1,7 +1,11 @@
 # Local progression
 
 From the Library, select a difficulty and press **Y** or tap **Records**.
-**Top scores** shows the ten highest local clears for that difficulty, sorted
+**Miis** shows each player's highest saved clear on that difficulty.
+Rankings use score, then accuracy. Exact ties between players use Mii ID
+for consistent ordering. Guest runs never appear here. Press **X** or
+tap **Mine** to switch to **My scores**, the active player's ten highest
+clears for that difficulty, sorted
 by the score shown on Results and then by accuracy. Exact ties keep the
 earlier attempt ahead. **By mods** shows the best clear for each exact mod
 combination. NM means no mods. Results compares a run with both the previous
@@ -38,17 +42,18 @@ contribute to history and lifetime totals. Progression counts manual attempts wi
 ## SD card saves and reset
 
 Progression uses alternating checksummed profile slots under
-`sdmc:/3ds/circleclick/`. The app chooses the newest valid generation and can
+`sdmc:/3ds/circleclick/players/<id>/`. The app chooses the newest valid generation and can
 fall back after an interrupted write. Files have an 8 MiB payload limit.
 The Library keeps chart records by chart path and collection membership by
 audio path, so restoring a song at its previous path also restores the link
 to its progression.
 
-Existing CC1 profiles load with their favourites, lifetime totals and each
-chart's former best. A former best seeds both score views. Legacy No Fail
-records adopt the No Fail score multiplier. CC1 stores chart bests and totals, so History starts with new attempts. Legacy achievements for
-distinct, SS and modded clears derive from the retained chart bests. The next
-successful write upgrades that slot to CC2.
+Home shows the name returned by the system Mii picker. Select the same
+Mii again after a rename to refresh its name. The folder ID comes from
+the Mii's origin system and Mii ID. Each folder holds an identity file
+for the shared leaderboard. The last selected Mii is remembered separately
+in `last-player` at the app root. Guest sessions leave this choice alone.
+The old unlinked profile is ignored.
 
 **Settings → Storage → Reset scores** clears both score views, history,
 lifetime totals and achievements. It keeps favourites and named collections.

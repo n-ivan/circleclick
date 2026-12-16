@@ -24,6 +24,8 @@ void Application::updateProgressionRows()
     } else if (menu.page == Page::Records) {
         if (menu.progressionTab == 2)
             menu.progressionRows(profile.collections().size() + 2);
+        else if (menu.progressionTab == 0 && menu.showMiis)
+            menu.progressionRows(leaderboard.size());
         else {
             const auto& entry = libraryRecord();
             menu.progressionRows(menu.progressionTab == 0 ? entry.top.size() : entry.byMods.size());

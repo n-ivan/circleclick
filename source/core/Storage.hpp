@@ -32,7 +32,7 @@ struct StorageUsage {
 class Storage {
 public:
     explicit Storage(std::string root) : root(std::move(root)) {}
-    StorageUsage usage() const;
+    StorageUsage usage(const std::string& playerRoot = {}) const;
     bool scan();
     const StorageFolder* find(const std::string& name) const;
     bool removeChart(const std::string& folder, const std::string& file) const;

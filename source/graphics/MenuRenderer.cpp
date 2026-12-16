@@ -49,6 +49,32 @@ void skipIcon(float center, float row, float direction)
     C2D_DrawRectSolid(center + direction * 5 - 1, row - 6, 0, 2, 12, white);
 }
 
+void playerBadge(const Canvas& canvas, const Player& player)
+{
+    rounded(15, 4, 290, 28, 14, dark);
+    canvas.text(player.guest ? "Guest" : "Mii", 27, 17, 15, 46, cyan);
+    canvas.text(player.guest ? "Session only" : player.name.c_str(), 79, 17, 18, 141);
+    canvas.text("Y  Switch", 229, 17, 16, 67, cyan);
+}
+
+void playerDialog(const Canvas& canvas, const Application& app)
+{
+    C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(4, 6, 22, 232));
+    if (app.playerPanel == Application::PlayerPanel::Error) {
+        canvas.text(app.playerError, 160, 110, 18, 299, white, true);
+        canvas.text("A  OK", 160, 151, 17, 120, cyan, true);
+        return;
+    }
+    canvas.text("Switch player", 160, 32, 29, 270, white, true);
+    canvas.text("Guest progress only lasts for this session.", 160, 59, 15, 295, lilac, true);
+    for (int i = 0; i < 2; ++i) {
+        int y = 82 + 52 * i;
+        button(24, y, 272, 42, i ? slate : pink, i == app.playerRow);
+        canvas.text(i ? "Play as Guest" : "Choose a Mii", 160, y + 20, 21, 230, white, true);
+    }
+    canvas.text("B  Cancel", 160, 212, 17, 150, cyan, true);
+}
+
 void home(const Canvas& canvas, const Application& app)
 {
     const Menu& menu = app.menu;
@@ -66,9 +92,11 @@ void home(const Canvas& canvas, const Application& app)
             C2D_DrawRectSolid(column - 6, center - 6, 0, 4, 12, white);
             C2D_DrawRectSolid(column + 2, center - 6, 0, 4, 12, white);
         }
-        if (app.saveFailed)
-            canvas.text("Settings not saved", 157, 18, 15, 180, white, true);
     }
+    if (app.saveFailed)
+        canvas.text("Settings not saved", 157, 18, 15, 180, white, true);
+    else
+        playerBadge(canvas, app.player);
     float lift = 2 + menu.focusPulse * .25f;
     float row = 42 - (menu.focus == 0 ? lift : 0);
     button(18, row, 284, 77, pink, menu.focus == 0);
@@ -507,6 +535,8 @@ void Renderer::menuScreen(bool top, float eye)
             settings();
         }
     }
+    if (!top && app.playerPanel != Application::PlayerPanel::Closed)
+        playerDialog(canvas, app);
     if (!top && app.binding >= 0) {
         char line[64];
         C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(6, 9, 33, 190));

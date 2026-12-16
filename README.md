@@ -2,6 +2,10 @@
 
 See the [roadmap](ROADMAP.md) for milestone scope and hardware checks.
 
+On first launch, choose a Mii in the system picker. CircleClick remembers
+your last Mii. Tap the name above Play or press **Y** on Home to switch
+players or start a temporary Guest session.
+
 Tap **Play** to browse songs, **Settings** to adjust the input mode,
 offset and No Fail, or **Stats** to see lifetime totals, history and achievements. Navigate with
 the Circle Pad or D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
@@ -104,7 +108,7 @@ The suggested offset is the median signed error in milliseconds. A or a tap
 applies it, replacing the old offset. B or Cancel discards it. A positive
 value delays notes. Music stays paused during calibration.
 
-Settings save to `sdmc:/3ds/circleclick/controls.cfg`. Missing volume fields default to 100%.
+Settings save to `sdmc:/3ds/circleclick/players/<id>/controls.cfg`. Missing volume fields default to 100%.
 
 See [console controls and sleep](docs/console.md) for C-stick navigation,
 battery warnings and resuming a chart. For a HOME Menu install, see the
@@ -221,7 +225,7 @@ Positive values delay the chart relative to the audio. X/Y rebind the two
 hit buttons in Tablet and Hybrid. Check for sdmc:/3ds/dspfirm.cdc on the console
 if the audio system is unavailable.
 
-## Local profile
+## Mii profiles
 
 Stats counts clears and failures that reach Results, including their
 active playtime and accuracy weighted by judged objects. Quitting or
@@ -229,14 +233,20 @@ retrying partway through does not count. Only clears set personal bests.
 Higher scores win, with accuracy breaking ties. No Fail clears qualify
 and are marked. Autoplay stays out of local records and totals. Records follow each chart's SD path.
 
-Back up both profile files before trying this version. It reads existing
-CC1 saves and writes CC2 on the next save. Restore both backups together
-if you go back to a CC1 build. See [progression](docs/progression.md)
-for migration details.
+Each Mii has separate scores, collections, stats, achievements, controls,
+calibration and mods. Songs and cached artwork are shared. **Y → Records**
+in the Library ranks each Mii's best clear on the selected difficulty.
+Use **X** there to see your own top ten. See [progression](docs/progression.md).
 
-CircleClick alternates between checksummed `profile.a` and `profile.b`
-in `sdmc:/3ds/circleclick/`. Back up both together. If neither existing
-copy is readable, progress stays in memory to protect the originals.
+Guest progress lasts until switching players or quitting. Guest cannot open
+Storage. Cancelling the initial picker starts a Guest session. Cancelling
+during a switch keeps the current player.
+
+CircleClick ignores the previous unlinked save and settings. Back up the
+`players` directory and `last-player` files under `sdmc:/3ds/circleclick/`.
+Each Mii's directory includes alternating checksummed `profile.a` and
+`profile.b` slots. If neither existing copy is readable, progress stays
+in memory to protect the originals.
 
 ## Build
 

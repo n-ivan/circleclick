@@ -124,12 +124,12 @@ bool discard(const std::string& path)
 
 }
 
-StorageUsage Storage::usage() const
+StorageUsage Storage::usage(const std::string& playerRoot) const
 {
     StorageUsage result;
     auto countFile = [&](const char* name, std::uint64_t& bytes) {
         struct stat info{};
-        if (inspect(root + "/" + name, info))
+        if (inspect((playerRoot.empty() ? root : playerRoot) + "/" + name, info))
             return errno == ENOENT;
         if (!S_ISREG(info.st_mode))
             return false;

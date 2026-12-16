@@ -9,7 +9,7 @@ namespace practice {
 enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden, Mods, Records, Collection };
 class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
-                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Reset, Resume, Restart, Songs, Exit,
+                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Reset, Resume, Restart, Songs, Exit, SwitchPlayer,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
                     StartWireless, StopWireless, ResetSettings, ResetScores, DeleteChart, DeleteFolder,
                     ToggleMod, ClearMods,
@@ -74,6 +74,7 @@ struct Menu {
     int circles = 0, sliders = 0, spinners = 0;
 
     static constexpr int progressionTop = 41, progressionStep = 31, progressionPageSize = 5;
+    bool showMiis = true;
     int progressionTab = 0, progressionRow = 0, progressionCount = 0;
     int openedCollection = -1;
     Action progressionConfirmation = Action::None;

@@ -15,8 +15,6 @@ std::uint64_t monotonicMs()
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
-constexpr char profilePath[] = "sdmc:/3ds/circleclick/profile";
 constexpr char songsPath[] = "sdmc:/3ds/circleclick/Songs";
 
 void createAppDirectory()
@@ -131,6 +129,12 @@ bool Application::choose(u32 down, Renderer& renderer)
     else if (down & KEY_DDOWN) button = Button::Down;
     else if (down & KEY_DLEFT) button = Button::Left;
     else if (down & KEY_DRIGHT) button = Button::Right;
+    if (playerPanel != PlayerPanel::Closed) {
+        playerInput(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py);
+        waitForLift = touching;
+        updateMenuMusic();
+        return true;
+    }
     if (imports.active()) {
         if (imports.update(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py)) {
             refreshLibrary();
@@ -164,6 +168,12 @@ bool Application::choose(u32 down, Renderer& renderer)
         waitForLift = touching;
     if (menu.page != page || menu.progressionTab != progressionTab || menu.progressionRow != progressionRow)
         progressionMessage = nullptr;
+    if (page == Page::Library && menu.page == Page::Records) {
+        int selectedChart = menu.selected();
+        leaderboard.clear();
+        if (selectedChart >= 0)
+            leaderboard = players.leaderboard(songs[selectedChart].path);
+    }
     if (wasProgression && menu.page == Page::Library)
         menu.refresh(songs, profile);
     if (action != Action::MusicVolume && action != Action::HitVolume && action != Action::UiVolume &&
@@ -183,7 +193,19 @@ bool Application::choose(u32 down, Renderer& renderer)
     if (menu.selected() != previous || menu.page != Page::Library)
         loadFailed = false;
     switch (action) {
+    case Action::SwitchPlayer:
+        menu.cancelTouch();
+        playerPanel = PlayerPanel::Choose;
+        playerRow = 0;
+        waitForLift = touching;
+        break;
     case Action::OpenStorage:
+        if (player.guest) {
+            playerError = "Storage is unavailable in Guest mode.";
+            playerPanel = PlayerPanel::Error;
+            waitForLift = touching;
+            break;
+        }
         if (menu.page == Page::Settings && !menu.paused()) {
             menu.show(Page::Storage);
             music.pause(true);
@@ -355,7 +377,7 @@ bool Application::choose(u32 down, Renderer& renderer)
 
 void Application::refreshStorage()
 {
-    storageUsage = storage.usage();
+    storageUsage = storage.usage(players.directory(player));
     if (storageView.browsing()) {
         storageScanFailed = !storage.scan();
         storageView.refresh(storage);
@@ -428,7 +450,7 @@ void Application::serviceStorage(Renderer& renderer)
         audio.uiVolume(controls.uiVolume);
         music.volume(controls.musicVolume);
         bool ok = renderer.manageCache(controls.cacheMiB, false);
-        storageUsage = storage.usage();
+        storageUsage = storage.usage(players.directory(player));
         storageMessage = ok ? (action == Action::ResetSettings ? "Settings reset" : "Cache limit saved") :
                               "Settings saved. Cache cleanup failed.";
         break;
@@ -437,7 +459,7 @@ void Application::serviceStorage(Renderer& renderer)
     case Action::ClearCache: {
         bool clear = action == Action::ClearCache;
         bool ok = renderer.manageCache(controls.cacheMiB, clear);
-        storageUsage = storage.usage();
+        storageUsage = storage.usage(players.directory(player));
         storageMessage = ok ? (clear ? "Artwork cache cleared" : "Unused artwork cleaned") : "Cache cleanup failed";
         break;
     }
@@ -449,7 +471,7 @@ void Application::serviceStorage(Renderer& renderer)
             comparison = {};
             menu.refresh(songs, profile);
         }
-        storageUsage = storage.usage();
+        storageUsage = storage.usage(players.directory(player));
         profileSaveFailed = result == Profile::Reset::Failed;
         storageMessage = result == Profile::Reset::Complete ? "Scores reset" :
                          result == Profile::Reset::Saved ? "Scores reset. Backup update failed." : "Scores could not be reset";
@@ -477,12 +499,16 @@ void Application::serviceStorage(Renderer& renderer)
 
 void Application::saveControls()
 {
+    if (player.guest)
+        return;
     createAppDirectory();
     saveFailed = !saveSettings(controls, configPath);
 }
 
 void Application::saveProfile()
 {
+    if (player.guest)
+        return;
     createAppDirectory();
     profileSaveFailed = profileInvalid || !profile.save(profilePath);
 }
@@ -690,11 +716,13 @@ bool Application::input(Renderer& renderer)
 
 void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
-    loadSettings(controls, configPath);
-    audio.volume(controls.hitVolume);
-    audio.uiVolume(controls.uiVolume);
-    music.volume(controls.musicVolume);
-    profileInvalid = !profile.load(profilePath);
+    createAppDirectory();
+    Player remembered = players.last();
+    if (remembered.id.empty()) {
+        remembered.guest = true;
+        remembered.name = "Guest";
+    }
+    loadPlayer(remembered);
     refreshLibrary();
     Renderer renderer(*this);
     if (!renderer.ready())
@@ -706,6 +734,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)
             static_cast<Application*>(context)->interruptConsole();
     }, this);
+    bool firstLaunch = player.guest;
     while (aptMainLoop()) {
         bool returning = restoreConsole();
         if (returning)
@@ -727,6 +756,8 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         if (C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) {
             renderer.draw(top, bottom);
             C3D_FrameEnd(0);
+            if (std::exchange(firstLaunch, false))
+                chooseMii();
         }
     }
     aptUnhook(&lifecycleHook);

@@ -3,6 +3,7 @@
 #include "core/Storage.hpp"
 #include "graphics/ArtworkCache.hpp"
 #include "storage/Import.hpp"
+#include "storage/Players.hpp"
 
 #include <cerrno>
 #include <cstdio>
@@ -317,7 +318,8 @@ Response library(const std::string& root, const std::atomic<bool>& stop)
             first = false;
         }
     }
-    const auto usage = storage.usage();
+    practice::Players players(root);
+    const auto usage = storage.usage(players.directory(players.last()));
     json += "],\"usage\":{\"songs\":" + std::to_string(usage.songs) +
             ",\"cache\":" + std::to_string(usage.cache) + ",\"settings\":" + std::to_string(usage.settings) +
             ",\"scores\":" + std::to_string(usage.scores) + ",\"archives\":" + std::to_string(usage.archives) +
