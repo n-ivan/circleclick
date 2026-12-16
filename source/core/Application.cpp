@@ -28,7 +28,7 @@ void createAppDirectory()
 void Application::browse(Page page)
 {
     menuMusic.stop(music);
-    audio.clear();
+    audio.unload();
     binding = -1;
     menu.show(page);
     if (page == Page::Library)
@@ -50,12 +50,14 @@ void Application::bindKey(u32 down)
 {
     if (down & KEY_START) {
         binding = -1;
+        audio.menu(Sound::Back);
         return;
     }
     for (unsigned index = 0; index < Controls::keyCount; ++index) {
         if ((down & keys[index].mask) && index != controls.buttons[1 - binding]) {
             controls.buttons[binding] = index;
             binding = -1;
+            audio.menu(Sound::Confirm);
             saveControls();
             break;
         }
@@ -78,6 +80,7 @@ void Application::calibrate(u32 down)
             saveControls();
         }
         calibration.active = false;
+        audio.menu(cancel ? Sound::Back : Sound::Confirm);
         music.pause(menu.paused() || controls.menuMusicPaused);
         waitForLift = hidKeysHeld() & KEY_TOUCH;
         return;
@@ -91,11 +94,14 @@ bool Application::pauseShortcut(u32 down)
     if (down & KEY_START) {
         binding = -1;
         menu.startResume(monotonicMs());
+        audio.menu(Sound::Confirm);
     } else if (down & (KEY_L | KEY_R)) {
         controls.offset = std::clamp(controls.offset + (down & KEY_R ? 5 : -5), -250, 250);
+        audio.menu(Sound::Move);
         saveControls();
     } else if (controls.mode != Mode::Touch && (down & (KEY_X | KEY_Y))) {
         binding = (down & KEY_X) ? 0 : 1;
+        audio.menu(Sound::Confirm);
     } else {
         return false;
     }
@@ -133,6 +139,9 @@ bool Application::choose(u32 down, Renderer& renderer)
         return true;
     }
     int previous = menu.selected();
+    Page page = menu.page;
+    int focus = menu.focus, tab = menu.tab, expanded = menu.expanded;
+    bool difficulty = menu.onDifficulty;
     Action action;
     if (menu.page == Page::Storage) {
         if (button != Button::None) {
@@ -144,6 +153,17 @@ bool Application::choose(u32 down, Renderer& renderer)
     } else {
         action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
                                         : menu.press(button);
+    }
+    if (action != Action::MusicVolume && action != Action::HitVolume && action != Action::UiVolume &&
+        action != Action::Dim) {
+        if (action == Action::Songs || button == Button::Back ||
+            (page != menu.page && (menu.page == Page::Home || menu.page == Page::Pause)))
+            audio.menu(Sound::Back);
+        else if (action != Action::None || page != menu.page)
+            audio.menu(Sound::Confirm);
+        else if (focus != menu.focus || tab != menu.tab || expanded != menu.expanded ||
+                 difficulty != menu.onDifficulty || previous != menu.selected())
+            audio.menu(Sound::Move);
     }
     if (menu.selected() != previous || menu.page != Page::Library)
         loadFailed = false;
@@ -167,6 +187,7 @@ bool Application::choose(u32 down, Renderer& renderer)
         storage.folders.clear();
         break;
     case Action::Import:
+        createAppDirectory();
         storageMessage = nullptr;
         imports.open();
         waitForLift = touching;
@@ -261,16 +282,25 @@ bool Application::choose(u32 down, Renderer& renderer)
         break;
     case Action::MusicVolume:
     case Action::HitVolume:
+    case Action::UiVolume:
     case Action::Dim: {
         int& value = action == Action::Dim ? controls.backgroundDim :
-                     action == Action::MusicVolume ? controls.musicVolume : controls.hitVolume;
+                     action == Action::MusicVolume ? controls.musicVolume :
+                     action == Action::HitVolume ? controls.hitVolume : controls.uiVolume;
         int step = action == Action::Dim ? 10 : 5;
-        value = menu.sliderValue >= 0 ? menu.sliderValue : std::clamp(value + menu.direction * step, 0, 100);
+        int updated = menu.sliderValue >= 0 ? menu.sliderValue : std::clamp(value + menu.direction * step, 0, 100);
+        if (value == updated)
+            break;
+        value = updated;
         if (action == Action::MusicVolume)
             music.volume(value);
         if (action == Action::HitVolume) {
             audio.volume(value);
             audio.hit();
+        }
+        if (action == Action::UiVolume) {
+            audio.uiVolume(value);
+            audio.menu(Sound::Move);
         }
         sliderDirty = true;
         break;
@@ -340,6 +370,7 @@ void Application::serviceStorage(Renderer& renderer)
         controls = next;
         sliderDirty = false;
         audio.volume(controls.hitVolume);
+        audio.uiVolume(controls.uiVolume);
         music.volume(controls.musicVolume);
         bool ok = renderer.manageCache(controls.cacheMiB, false);
         storageUsage = storage.usage();
@@ -430,6 +461,7 @@ void Application::restart()
     length = flash = 0;
     audio.clear();
     chart.use(selected);
+    chart.sound = &audio;
     chart.noFail = controls.noFail;
     music.ogg = extension(selected.audio, ".ogg");
     music.start(audio.available(), selected.audio);
@@ -456,6 +488,7 @@ bool Application::input(Renderer& renderer)
     if (menu.page == Page::Countdown) {
         if (down & (KEY_START | KEY_B)) {
             menu.show(Page::Pause);
+            audio.menu(Sound::Back);
             waitForLift = hidKeysHeld() & KEY_TOUCH;
         } else if (menu.updateResume(monotonicMs())) {
             music.pause(false);
@@ -501,15 +534,20 @@ bool Application::input(Renderer& renderer)
         bool buttons = touch.py >= 187 && touch.py < 232;
         if ((down & KEY_B) || (buttons && touch.px >= 10 && touch.px < 155)) {
             browse();
+            audio.menu(Sound::Back);
             return true;
         }
-        if ((down & KEY_A) || (buttons && touch.px >= 165 && touch.px < 310))
+        if ((down & KEY_A) || (buttons && touch.px >= 165 && touch.px < 310)) {
             restart();
+            audio.menu(Sound::Confirm);
+        }
         return true;
     }
     if (down & KEY_START) {
         chart.interruptInput();
         music.pause(true);
+        audio.clear();
+        audio.menu(Sound::Confirm);
         menu.show(Page::Pause);
         waitForLift = hidKeysHeld() & KEY_TOUCH;
         length = 0;
@@ -565,8 +603,6 @@ bool Application::input(Renderer& renderer)
     int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
     bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;
     Grade grade = chart.update(adjusted, cursor, presses, held, touching);
-    if (chart.checkpoint || (grade != Grade::None && grade != Grade::Miss))
-        audio.hit();
     if (chart.finished())
         finishPlay();
     if (flash)
@@ -582,6 +618,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     loadSettings(controls, configPath);
     audio.volume(controls.hitVolume);
+    audio.uiVolume(controls.uiVolume);
     music.volume(controls.musicVolume);
     profileInvalid = !profile.load(profilePath);
     refreshLibrary();
@@ -596,6 +633,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             renderer.updateBackgrounds();
         if (loading && music.tryStop() && renderer.artworkSettled()) {
             loading = false;
+            audio.prepare(selected);
             restart();
         }
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);

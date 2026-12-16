@@ -59,7 +59,7 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     REQUIRE(tap(30, 90) == Action::BindFirst);
     REQUIRE(tap(30, 130) == Action::BindSecond);
     tap(120, 20);
-    REQUIRE((tap(30, 128) == Action::Offset && menu.direction == -1));
+    REQUIRE((tap(30, Menu::settingsTop + 3 * menu.settingStep() + 10) == Action::Offset && menu.direction == -1));
     REQUIRE(tap(60, 169) == Action::Calibrate);
     tap(160, 20);
     REQUIRE(tap(60, 57) == Action::NoFail);

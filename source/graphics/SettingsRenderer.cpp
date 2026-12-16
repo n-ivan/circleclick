@@ -50,8 +50,10 @@ void Renderer::settings()
         canvas.text(tabs[i], width * i + width / 2, 20, 16, width - 8, white, true);
     }
     for (int i = 0; i < menu.settingCount(); ++i) {
-        int y = Menu::settingsTop + Menu::settingsStep * i;
-        rounded(10, y, 300, 33, 8, menu.focus == i ? pink : slate);
+        int step = menu.settingStep();
+        int y = Menu::settingsTop + step * i;
+        int center = y + (step - 4) / 2;
+        rounded(10, y, 300, step - 4, 8, menu.focus == i ? pink : slate);
         char value[48]{};
         const char* label = "";
         int percent = -1;
@@ -69,6 +71,7 @@ void Renderer::settings()
         }
         case Action::MusicVolume: label = "Music"; percent = controls.musicVolume; break;
         case Action::HitVolume: label = "Hitsounds"; percent = controls.hitVolume; break;
+        case Action::UiVolume: label = "Menu sounds"; percent = controls.uiVolume; break;
         case Action::Dim: label = "BG dim"; percent = controls.backgroundDim; break;
         case Action::Offset:
             label = "Timing offset";
@@ -85,16 +88,16 @@ void Renderer::settings()
             break;
         default: break;
         }
-        canvas.text(label, 21, y + 16, 18, percent >= 0 ? 88 : 170, white);
+        canvas.text(label, 21, center, 18, percent >= 0 ? 88 : 170, white);
         if (percent >= 0) {
             float fill = Menu::sliderWidth * percent / 100.f;
-            rounded(Menu::sliderLeft - 4, y + 12, Menu::sliderWidth + 8, 8, 4, navy);
-            C2D_DrawRectSolid(Menu::sliderLeft, y + 14, 0, fill, 4, cyan);
-            C2D_DrawCircleSolid(Menu::sliderLeft + fill, y + 16, 0, 6, white);
+            rounded(Menu::sliderLeft - 4, center - 4, Menu::sliderWidth + 8, 8, 4, navy);
+            C2D_DrawRectSolid(Menu::sliderLeft, center - 2, 0, fill, 4, cyan);
+            C2D_DrawCircleSolid(Menu::sliderLeft + fill, center, 0, 6, white);
             std::snprintf(value, sizeof(value), "%d%%", percent);
         }
         if (value[0])
-            canvas.text(value, percent >= 0 ? 280 : 242, y + 16, 18, percent >= 0 ? 47 : 116, white, true);
+            canvas.text(value, percent >= 0 ? 280 : 242, center, 18, percent >= 0 ? 47 : 116, white, true);
     }
     rounded(10, Menu::settingsBack, 300, 32, 9, menu.focus == menu.settingCount() ? pink : slate);
     canvas.text("B   Back", 64, 213, 17, 91, white, true);

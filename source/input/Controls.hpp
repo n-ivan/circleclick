@@ -18,6 +18,7 @@ struct Controls {
     int musicVolume = 100;
     int hitVolume = 100;
     int cacheMiB = defaultCacheMiB;
+    int uiVolume = 100;
     unsigned buttons[2] = {0, 1};
 
     void cycle(bool forward);

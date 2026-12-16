@@ -8,7 +8,7 @@ namespace practice {
 
 enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden };
 class Profile;
-enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume,
+enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
                     NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
                     ResetSettings, ResetScores, DeleteChart, DeleteFolder };
@@ -51,6 +51,7 @@ struct Menu {
     int tab = 0;
     int sliderValue = -1;
     int settingCount() const;
+    int settingStep() const { return tab == 1 ? 30 : settingsStep; }
     Action setting(int row) const;
     bool adjustable() const;
     static constexpr int pauseTop = 8, pauseStep = 48, pauseHeight = 41, pauseCount = 4;

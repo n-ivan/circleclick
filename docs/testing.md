@@ -1,8 +1,10 @@
 # Testing CircleClick
 
 Run commands from the repository root. The default tests work offline
-with a native C++17 compiler and Make. See [dependencies](dependencies.md)
+with a native C++17 compiler, Make, POSIX threads and zlib. See [dependencies](dependencies.md)
 for the console toolchain and doctest version.
+
+See [test expectations](tests.md) for how to choose behavioral assertions.
 
 ## Logic tests
 
@@ -22,6 +24,10 @@ When using a filter, check the number of cases run. A typo can select zero.
 
 | File under `tests/` | What it checks |
 | --- | --- |
+| `import.cpp` | Archive extraction, skips, duplicate protection, cancellation and failed imports |
+| `storage.cpp` | Usage, shared files, confirmations and persistence after reset |
+| `sound.cpp` | Audible cues, bank selection, overlapping holds, volume, fallback and decoding |
+| `gameplay_flow.cpp` | Intro skipping, breaks, follow points and health drain |
 | `beatmap.cpp` | Parser input, long segmented sliders, line limits, paths, metadata, combo colours and sorting |
 | `circles.cpp` | Hit windows, approach rate, stacking, accuracy, health and No Fail |
 | `sliders.cpp` | Paths, ticks, repeats, speed, release and recovery |

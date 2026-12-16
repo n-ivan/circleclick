@@ -76,9 +76,9 @@ void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
 
 Action Menu::setting(int row) const
 {
-    static constexpr Action items[tabs][4] = {
+    static constexpr Action items[tabs][5] = {
         {Action::Mode, Action::BindFirst, Action::BindSecond},
-        {Action::MusicVolume, Action::HitVolume, Action::Offset, Action::Calibrate},
+        {Action::MusicVolume, Action::HitVolume, Action::UiVolume, Action::Offset, Action::Calibrate},
         {Action::NoFail},
         {Action::Dim, Action::Performance}
     };
@@ -88,7 +88,7 @@ Action Menu::setting(int row) const
 int Menu::settingCount() const
 {
     int count = 0;
-    while (count < 4 && setting(count) != Action::None)
+    while (count < 5 && setting(count) != Action::None)
         ++count;
     return count;
 }
@@ -99,7 +99,7 @@ bool Menu::adjustable() const
         return false;
     auto action = setting(focus);
     return action == Action::Dim || action == Action::Offset ||
-           action == Action::MusicVolume || action == Action::HitVolume;
+           action == Action::MusicVolume || action == Action::HitVolume || action == Action::UiVolume;
 }
 
 bool Menu::paused() const
@@ -431,8 +431,8 @@ Action Menu::tap(int column, int row)
             focus = 0;
         } else if (row >= settingsBack && row < settingsBack + 33) {
             return press(Button::Back);
-        } else if (row >= settingsTop && row < settingsTop + settingsStep * settingCount()) {
-            focus = (row - settingsTop) / settingsStep;
+        } else if (row >= settingsTop && row < settingsTop + settingStep() * settingCount()) {
+            focus = (row - settingsTop) / settingStep();
             if (setting(focus) == Action::Mode || setting(focus) == Action::Offset)
                 return press(column < 160 ? Button::Left : Button::Right);
             return press(Button::Confirm);
@@ -462,8 +462,8 @@ Action Menu::touch(bool contact, int column, int row)
     }
     touching = contact;
     if (contact && page == Page::Settings && startRow >= settingsTop &&
-        startRow < settingsTop + settingsStep * settingCount()) {
-        focus = (startRow - settingsTop) / settingsStep;
+        startRow < settingsTop + settingStep() * settingCount()) {
+        focus = (startRow - settingsTop) / settingStep();
         if (adjustable() && setting(focus) != Action::Offset) {
             int steps = setting(focus) == Action::Dim ? 10 : 20;
             int x = std::clamp(column - sliderLeft, 0, sliderWidth);

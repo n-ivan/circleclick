@@ -2,10 +2,10 @@
 
 Target the original 3DS at 60 FPS. Keep the physical 3D slider in charge
 of depth and preserve offline play, user beatmaps and existing saves.
-Shipping order for this cycle is 9.7, 10, 11 and 14. Hardware verification
+This cycle covers 9.7, 10, 11 and 14. Hardware verification
 is tracked separately from implementation.
 
-## Scheduled
+## Implemented · hardware checks pending
 
 - [x] **9.7.1 Storage budget**. Default to 64 MiB. Offer RAM only and
   16/32/64/128/256 MiB limits, least recently used eviction, orphan
@@ -14,14 +14,14 @@ is tracked separately from implementation.
   cleanup, settings reset and score reset. Allow changes only from Home.
 - [x] **9.7.3 Beatmap management**. Sort by size, identify broken charts,
   delete difficulties or song folders after confirmation and keep records.
-- [ ] **10.1–10.2 Hit samples**. Normal, whistle, finish and clap with
+- [x] **10.1–10.2 Hit samples**. Normal, whistle, finish and clap with
   normal, soft and drum banks, timing points and object overrides.
-- [ ] **10.3 Custom samples**. Resolve local beatmap audio with bounded
+- [x] **10.3 Custom samples**. Resolve local beatmap audio with bounded
   memory and built-in fallbacks.
-- [ ] **10.4 Sliders**. Ticks, repeat and endpoint sounds, held loops.
-- [ ] **10.5 Feedback**. Combo breaks, spinner completion and failure.
-- [ ] **10.6 Interface**. Menu sounds with independent volume.
-- [ ] **10.7 Audio performance**. Keep decoding and file I/O off the hit
+- [x] **10.4 Sliders**. Ticks, repeat and endpoint sounds, held loops.
+- [x] **10.5 Feedback**. Combo breaks, spinner completion and failure.
+- [x] **10.6 Interface**. Menu sounds with independent volume.
+- [x] **10.7 Audio performance**. Keep decoding and file I/O off the hit
   path, check overlap, playback gaps and timing.
 - [x] **11 Gameplay fidelity**. Check stacking, add follow points, breaks,
   intro skipping and countdowns, improve slider timing and health drain,

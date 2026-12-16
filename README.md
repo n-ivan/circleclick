@@ -86,9 +86,11 @@ Tap a tab or use L/R. Use Up/Down to choose a row and Left/Right to
 adjust a value. Press A to toggle, bind a button or start calibration.
 
 - **Controls** selects the mode and two distinct hit buttons. START cancels binding.
-- **Audio** adjusts music and hitsounds separately. Drag either bar or use
-  5% steps. Changing hitsounds previews the level. A setting of 100% keeps
-  the previous volume. Music covers menu playback, previews and gameplay.
+- **[Audio](docs/sound.md)** adjusts music, hitsounds and menu sounds
+  separately. Drag a bar or use 5% steps. Both effect sliders preview
+  the new level. Music covers menu playback, previews and gameplay.
+  Charts can use custom WAV, Ogg and MP3 samples. Missing samples fall
+  back to the built-in normal, soft and drum banks.
 - **Gameplay** toggles No Fail for new runs.
 - **Visuals** adjusts background dimming and performance stats. The physical
   slider alone controls 3D depth.
@@ -102,8 +104,7 @@ The suggested offset is the median signed error in milliseconds. A or a tap
 applies it, replacing the old offset. B or Cancel discards it. A positive
 value delays notes. Music stays paused during calibration.
 
-Settings save to `sdmc:/3ds/circleclick/controls.cfg`. Older files load with
-both volume levels at 100%.
+Settings save to `sdmc:/3ds/circleclick/controls.cfg`. Missing volume fields default to 100%.
 
 ## SD beatmaps
 
@@ -221,7 +222,7 @@ copy is readable, progress stays in memory to protect the originals.
 
 See [Dependencies](docs/dependencies.md) for the toolchain, library roles,
 host prerequisites and update procedure. To run just the logic tests, use
-`make test` with Make and a native C++17 compiler.
+`make test` with Make, a native C++17 compiler, threads and zlib.
 
 Install devkitPro's 3DS toolchain with libctru, Citro2D and Citro3D.
 Install the audio and image libraries with

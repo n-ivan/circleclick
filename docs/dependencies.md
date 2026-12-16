@@ -26,7 +26,7 @@ The build also uses Make, a shell, `seq` and standard file utilities.
 | devkitARM, libctru | ARM compiler, system services, input, threads and NDSP audio |
 | Citro2D, Citro3D | Drawing and GPU resources |
 | mpg123, Tremor (libvorbisidec), libogg | MP3 and Ogg Vorbis streaming |
-| libjpeg-turbo, libpng, zlib | Beatmap artwork decoding |
+| libjpeg-turbo, libpng, zlib | Artwork decoding and ZIP inflation and checksums for native imports |
 | tex3ds, mkbcfnt | Menu textures and font |
 | picasso, bin2s | Assemble the Home vertex shader and embed it in the app |
 | smdhtool, 3dsxtool | Icon, metadata and final `circleclick.3dsx` |
@@ -42,7 +42,7 @@ its DSP firmware for audio. See the [README](../README.md).
 ## Host
 
 `make test` needs Make and a native C++17 compiler such as Apple Clang
-or GCC. Set `CXX` to select a different compiler. Only `make test-images`
+or GCC, zlib development headers and POSIX threads. Set `CXX` to select a different compiler. Only `make test-images`
 needs native JPEG and PNG development libraries. See the
 [image test setup](testing.md#image-tests) for macOS.
 
