@@ -59,3 +59,51 @@ TEST_CASE("Artwork - selected difficulty comes first and prefetch wraps in both 
     queue.plan(menu, maps);
     CHECK(queue.find("0") >= 0);
 }
+
+TEST_CASE("Artwork - Home requests the playing song and adjacent music before entering Play")
+{
+    Menu menu;
+    std::vector<Beatmap> maps(5);
+    ArtworkQueue queue;
+    for (int i = 0; i < 5; ++i) {
+        menu.groups.push_back({i, 1});
+        maps[i].background = std::to_string(i);
+    }
+    queue.plan(menu, maps);
+    for (int wanted : {0, 1, 4}) {
+        REQUIRE(queue.next() == &maps[wanted].background);
+        queue.reserve(*queue.next());
+    }
+    CHECK_FALSE(queue.next());
+    menu.show(Page::Library);
+    queue.plan(menu, maps);
+    CHECK(queue.find(maps[0].background) >= 0);
+}
+
+TEST_CASE("Artwork - hold the last background during a load, reverse mid-fade and release it")
+{
+    ArtworkQueue queue;
+    int a = queue.reserve("a"), b = queue.reserve("b");
+    auto& fade = queue.fade;
+    fade.advance(a, false);
+    fade.advance(-1, true);
+    REQUIRE(fade.current == a);
+    for (int i = 0; i < 3; ++i)
+        fade.advance(b, false);
+    CHECK(fade.frame == 3);
+    CHECK(fade.previous == a);
+    for (int i = 0; i < 25; ++i)
+        queue.reserve(std::to_string(i));
+    CHECK(queue.find("a") == a);
+    CHECK(queue.find("b") == b);
+    fade.advance(a, false);
+    CHECK(fade.frame == ArtworkFade::duration - 2);
+    CHECK(fade.current == a);
+    CHECK(fade.previous == b);
+    fade.advance(a, false);
+    fade.advance(a, false);
+    CHECK(fade.previous == -1);
+    CHECK(fade.frame == ArtworkFade::duration);
+    fade.advance(-1, false);
+    CHECK(fade.current == -1);
+}

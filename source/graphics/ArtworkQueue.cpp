@@ -3,6 +3,25 @@
 
 namespace practice {
 
+void ArtworkFade::advance(int ready, bool loading)
+{
+    if (!loading && current != ready) {
+        if (ready == previous && previous >= 0) {
+            std::swap(current, previous);
+            frame = duration - frame;
+        } else {
+            if (frame * 2 >= duration)
+                previous = current;
+            current = ready;
+            frame = previous >= 0 && current >= 0 ? 0 : duration;
+        }
+    }
+    if (frame < duration)
+        ++frame;
+    if (frame == duration)
+        previous = -1;
+}
+
 bool ArtworkQueue::wanted(const std::string& path) const
 {
     return std::any_of(requests.begin(), requests.begin() + count,
@@ -24,7 +43,7 @@ void ArtworkQueue::select(const std::string& path)
 void ArtworkQueue::plan(const Menu& menu, const std::vector<Beatmap>& maps)
 {
     count = 0;
-    if (menu.page != Page::Library || menu.groups.empty())
+    if (menu.groups.empty() || (menu.page != Page::Library && menu.page != Page::Home))
         return;
     int size = menu.groups.size();
     int delta = menu.song - last;
@@ -36,6 +55,11 @@ void ArtworkQueue::plan(const Menu& menu, const std::vector<Beatmap>& maps)
         request(maps[group.first + group.difficulty].background);
     };
     add(menu.song);
+    if (menu.page == Page::Home) {
+        add(menu.song + 1);
+        add(menu.song - 1);
+        return;
+    }
     for (auto card : menu.cards())
         if (card.difficulty < 0)
             add(card.group);
@@ -74,6 +98,8 @@ int ArtworkQueue::reserve(const std::string& path)
 {
     int victim = -1;
     for (int i = 0; i < capacity; ++i) {
+        if (fade.holds(i))
+            continue;
         if (paths[i].empty()) {
             victim = i;
             break;

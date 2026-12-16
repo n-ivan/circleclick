@@ -5,9 +5,19 @@
 
 namespace practice {
 
+struct ArtworkFade {
+    static constexpr int duration = 9;
+    int current = -1, previous = -1;
+    int frame = duration;
+
+    void advance(int ready, bool loading);
+    bool holds(int slot) const { return current == slot || previous == slot; }
+};
+
 class ArtworkQueue {
 public:
     static constexpr int capacity = 16;
+    ArtworkFade fade;
     void plan(const Menu& menu, const std::vector<Beatmap>& maps);
     void select(const std::string& path);
     void request(const std::string& path);

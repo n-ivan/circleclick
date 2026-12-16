@@ -55,6 +55,13 @@ TextureStore::TextureStore(const std::string& root, const std::string& source)
     filename = directory + name;
 }
 
+bool TextureStore::cached() const
+{
+    struct stat info{};
+    return !filename.empty() && stat(filename.c_str(), &info) == 0 &&
+           info.st_size == sizeof(Header) + pixelCount * sizeof(std::uint16_t);
+}
+
 bool TextureStore::read(std::uint16_t* pixels, const std::atomic<bool>& cancel) const
 {
     if (filename.empty() || cancel)

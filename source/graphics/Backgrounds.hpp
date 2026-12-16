@@ -18,6 +18,8 @@ public:
     void update(const Application& app);
     bool settled(const std::string& path) const;
     C2D_Image get(const std::string& path);
+    C2D_Image preview(bool previous);
+    float opacity() const { return float(queue.fade.frame) / ArtworkFade::duration; }
 
 private:
     ArtworkQueue queue;
@@ -30,7 +32,11 @@ private:
     int pending = -1;
     std::atomic<bool> cancel{false};
     std::atomic<bool> decoded{false};
-    void load(const std::string& path);
+    bool warming = false, skipped = false;
+    size_t idleIndex = 0;
+    int idleFrames = 0;
+    void service(const Application& app);
+    void load(const std::string& path, bool idle = false);
 };
 
 }

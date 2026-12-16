@@ -16,7 +16,7 @@ struct Canvas {
     void text(const char* message, float column, float center, float height, float limit,
               u32 color = 0xffffffff, bool centered = false) const;
     void scene(int index) const;
-    void songBackground(const std::string& path, StereoView view) const;
+    void songBackground(const std::string& path, StereoView view, bool preview = false) const;
 };
 
 }

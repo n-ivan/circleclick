@@ -8,6 +8,7 @@ namespace practice {
 class TextureStore {
 public:
     explicit TextureStore(const std::string& root, const std::string& source);
+    bool cached() const;
     bool read(std::uint16_t* pixels, const std::atomic<bool>& cancel) const;
     bool write(const std::uint16_t* pixels, const std::atomic<bool>& cancel) const;
     const std::string& path() const { return filename; }

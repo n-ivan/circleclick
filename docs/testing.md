@@ -43,7 +43,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `profile.cpp` | Grades, records, lifetime totals, save integrity and recovery |
 | `timing.cpp` | Results histogram, mean timing inputs and excluded judgments |
 | `local_charts.cpp` | Optional song selection and simulated perfect plays |
-| `artwork_queue.cpp` | Selection priority, cancellation, prefetch and eviction |
+| `artwork_queue.cpp` | Selection priority, cancellation, Home preloading, eviction and fade reversal |
 | `images.cpp` | Texture addressing, cancellation, decoding, persistent cache integrity and invalidation |
 
 ### Local charts

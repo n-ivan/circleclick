@@ -98,7 +98,7 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
 {
     const auto& menu = app.menu;
     const auto& map = app.songs[menu.selected()];
-    canvas.songBackground(map.background, view);
+    canvas.songBackground(map.background, view, true);
     u32 shade = C2D_Color32(6, 12, 43, 220);
     u32 edge = C2D_Color32(6, 12, 43, 40);
     C2D_DrawRectangle(0, 0, 0, 400, 240, shade, edge, shade, edge);

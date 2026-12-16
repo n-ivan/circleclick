@@ -28,7 +28,13 @@ Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.
 The browser prioritizes selected artwork, then visible cards and nearby
 songs in the direction of travel. It keeps up to 16 textures (4 MiB) and
-reuses the least recently drawn slot outside that group.
+reuses the least recently drawn slot outside that group. The previous
+background stays visible until the new one is ready. Both eyes share
+the same nine-frame fade.
+
+Home preloads the playing song and its neighbors. After two seconds
+of idle time it starts preparing other artwork, at most one new job
+per second. This stops when you leave Home or audio runs short.
 
 Decoded artwork is cached in `/3ds/circleclick/cache/backgrounds/` as
 GPU-ready textures (about 256 KiB each, shared by difficulties that use
