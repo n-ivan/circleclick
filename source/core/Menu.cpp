@@ -103,12 +103,13 @@ Action Menu::press(Button button)
         }
     } else if (page == Page::Settings) {
         if (vertical)
-            focus = (focus + step + 4) % 4;
+            focus = (focus + step + settingsCount) % settingsCount;
         if (horizontal || button == Button::Confirm) {
             direction = step;
             if (focus == 0) return Action::Mode;
             if (focus == 1) return Action::Offset;
             if (focus == 2) return Action::NoFail;
+            if (focus == 3) return Action::Performance;
             if (button == Button::Confirm) show(Page::Home);
         }
     } else if (page == Page::Stats && button == Button::Confirm) {
@@ -156,9 +157,9 @@ Action Menu::tap(int column, int row)
             if (index < group.count)
                 group.difficulty = index;
         }
-    } else if (page == Page::Settings && row >= 20) {
-        focus = std::min(3, (row - 20) / 54);
-        return press(focus == 3 ? Button::Back : column < 160 ? Button::Left : Button::Right);
+    } else if (page == Page::Settings && row >= settingsTop && row < settingsTop + settingsStep * settingsCount) {
+        focus = (row - settingsTop) / settingsStep;
+        return press(focus == settingsCount - 1 ? Button::Back : column < 160 ? Button::Left : Button::Right);
     } else if (page == Page::Stats && row >= 180) {
         return press(Button::Back);
     }

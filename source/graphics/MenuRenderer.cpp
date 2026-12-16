@@ -256,11 +256,13 @@ void Renderer::menuScreen(bool top, float eye)
             char mode[64], offset[64];
             std::snprintf(mode, sizeof(mode), "<     Controls: %s     >", modeName());
             std::snprintf(offset, sizeof(offset), "<     Offset: %+d ms     >", app.controls.offset);
-            const char* labels[] = {mode, offset, app.controls.noFail ? "No Fail: ON" : "No Fail: OFF", "<  Back"};
-            for (int index = 0; index < 4; ++index) {
+            const char* labels[] = {mode, offset, app.controls.noFail ? "No Fail: ON" : "No Fail: OFF",
+                                    app.controls.performance ? "Performance stats: ON" : "Performance stats: OFF", "<  Back"};
+            for (int index = 0; index < Menu::settingsCount; ++index) {
                 bool active = menu.focus == index;
-                button(16, 22 + 54 * index, 288, 42, active ? pink : slate, active);
-                canvas.text(labels[index], 160, 41 + 54 * index, 21, 262, white, true);
+                int row = Menu::settingsTop + Menu::settingsStep * index;
+                button(16, row, 288, 36, active ? pink : slate, active);
+                canvas.text(labels[index], 160, row + 17, 20, 262, white, true);
             }
             if (app.saveFailed)
                 canvas.text("Settings not saved", 160, 231, 14, 256, cyan, true);
@@ -275,6 +277,10 @@ void Renderer::menuScreen(bool top, float eye)
             button(35, 185, 250, 40, pink);
             canvas.text("<  Back", 160, 203, 22, 200, white, true);
         }
+    }
+    if (top && app.controls.performance && stats[0]) {
+        rounded(177, 3, 219, 17, 5, dark);
+        canvas.text(stats, 287, 11, 13, 209, cyan, true);
     }
     if (menu.age < 10)
         C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, C2D_Color32(9, 10, 30, 180 - menu.age * 18));

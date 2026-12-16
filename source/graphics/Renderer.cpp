@@ -299,7 +299,7 @@ void Renderer::topScreen()
                           keys[app.controls.buttons[0]].name, keys[app.controls.buttons[1]].name);
             label(200, 140, summary, mint);
         }
-        label(200, 205, app.debug ? stats : "START   Pause      SELECT   Stats", white, .4f);
+        label(200, 205, app.debug || app.controls.performance ? stats : "START   Pause      SELECT   Stats", white, .4f);
         return;
     }
     char count[32];
@@ -361,7 +361,7 @@ void Renderer::tablet()
         C2D_DrawRectSolid(column, 0, 0, 1, 240, grid);
     for (int row = 0; row < 240; row += 20)
         C2D_DrawRectSolid(0, row, 0, 320, 1, grid);
-    label(160, 6, app.debug ? stats : message, mint, .4f);
+    label(160, 6, app.debug || app.controls.performance ? stats : message, mint, .4f);
     label(160, 218, "START   Pause      SELECT   Stats", white, .4f);
     for (int index = app.length - 1; index >= 0; --index) {
         Point point = screen(app.trail[index], false);

@@ -10,6 +10,7 @@ struct Controls {
     int offset = 0;
     bool noFail = false;
     bool menuMusicPaused = false;
+    bool performance = false;
     unsigned buttons[2] = {0, 1};
 
     void cycle(bool forward);

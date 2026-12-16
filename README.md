@@ -17,6 +17,10 @@ Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.
 X in the song browser still toggles No Fail.
 
+Enable **Settings → Performance stats** for FPS, average frame time and
+free linear memory, updated every 30 frames. During play the readout
+uses the screen opposite the playfield. SELECT still toggles hit timing.
+
 During gameplay, press START, then D-pad Left or Right
 to change modes without resetting the score. Press START again to resume.
 

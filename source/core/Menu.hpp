@@ -5,7 +5,7 @@
 namespace practice {
 
 enum class Page { Home, Library, Settings, Stats, Hidden };
-enum class Action { None, Play, Mode, Offset, NoFail, ToggleMusic, Exit };
+enum class Action { None, Play, Mode, Offset, NoFail, Performance, ToggleMusic, Exit };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next };
 
 struct SongGroup {
@@ -18,6 +18,7 @@ struct Menu {
     static constexpr int musicColumn = 242;
     static constexpr int musicRow = 216;
     static constexpr int musicSpacing = 48;
+    static constexpr int settingsTop = 9, settingsStep = 43, settingsCount = 5;
     Page page = Page::Home;
     std::vector<SongGroup> groups;
     int song = 0;

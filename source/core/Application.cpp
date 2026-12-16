@@ -81,6 +81,10 @@ bool Application::choose(u32 down)
         controls.noFail = !controls.noFail;
         saveControls();
         break;
+    case Action::Performance:
+        controls.performance = !controls.performance;
+        saveControls();
+        break;
     case Action::ToggleMusic:
         controls.menuMusicPaused = !controls.menuMusicPaused;
         music.pause(controls.menuMusicPaused);
