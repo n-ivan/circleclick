@@ -30,8 +30,9 @@ of the top screen. The lower screen shows score, combo and accuracy
 while keeping the entire tablet active. Touch and Hybrid put all five
 indicators on the upper screen so the lower playfield stays clear.
 
-Enable **Settings → Performance stats** for FPS, average frame time and
-free linear memory, updated every 30 frames. During play the readout
+Enable **Settings → Performance stats** for live FPS from the last frame,
+average FPS and frame time over the last 30 frames, and free linear
+memory. The display updates every frame. During play the readout
 uses the screen opposite the playfield. SELECT still toggles hit timing.
 
 During gameplay, press START, then tilt the Circle Pad or press D-pad Left or Right

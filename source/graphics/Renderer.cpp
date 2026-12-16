@@ -16,7 +16,7 @@ const u32 white = C2D_Color32(240, 246, 255, 255);
 }
 
 Renderer::Renderer(const Application& application)
-    : app(application), buffer(C2D_TextBufNew(2048)), start(svcGetSystemTick())
+    : app(application), buffer(C2D_TextBufNew(2048))
 {
     menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
@@ -43,14 +43,11 @@ bool Renderer::artworkSettled() const
 
 void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
-    if (++frames == 30) {
-        u64 now = svcGetSystemTick();
-        double elapsed = double(now - start) / SYSCLOCK_ARM11;
-        std::snprintf(stats, sizeof(stats), "%.1f fps   %.2f ms   %lu KiB linear free",
-                      frames / elapsed, elapsed * 1000 / frames, static_cast<unsigned long>(linearSpaceFree() / 1024));
-        frames = 0;
-        start = now;
-    }
+    timing.sample(svcGetSystemTick(), SYSCLOCK_ARM11);
+    if ((app.controls.performance || app.debug) && timing.fps > 0)
+        std::snprintf(stats, sizeof(stats), "%.1f fps  %.1f avg  %.2f ms  %lu KiB free",
+                      timing.fps, timing.averageFps, timing.averageMs,
+                      static_cast<unsigned long>(linearSpaceFree() / 1024));
     C2D_TextBufClear(buffer);
     float depth = rightEye && app.menu.page == Page::Home ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))

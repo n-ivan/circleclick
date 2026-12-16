@@ -429,8 +429,8 @@ void Renderer::menuScreen(bool top, float eye)
         }
     }
     if (top && app.controls.performance && stats[0]) {
-        rounded(177, 3, 219, 17, 5, dark);
-        canvas.text(stats, 287, 11, 13, 209, cyan, true);
+        rounded(135, 3, 261, 17, 5, dark);
+        canvas.text(stats, 265, 11, 13, 251, cyan, true);
     }
     if (menu.age < 10)
         C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, C2D_Color32(9, 10, 30, 180 - menu.age * 18));

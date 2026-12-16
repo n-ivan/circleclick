@@ -3,6 +3,7 @@
 #include "gameplay/Coordinates.hpp"
 #include "graphics/Backgrounds.hpp"
 #include "graphics/HomeScene.hpp"
+#include "graphics/FrameStats.hpp"
 #include <citro2d.h>
 
 namespace practice {
@@ -25,8 +26,7 @@ private:
     const Application& app;
     char stats[96]{};
     C2D_TextBuf buffer;
-    u64 start;
-    unsigned frames = 0;
+    FrameStats timing;
 
     void label(float center, float row, const char* message, u32 color, float size = .48f);
     void cursor(bool top);
