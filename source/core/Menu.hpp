@@ -7,7 +7,7 @@ namespace practice {
 
 enum class Page { Home, Library, Settings, Stats, Hidden };
 class Profile;
-enum class Action { None, Play, Mode, Offset, NoFail, Performance, ToggleMusic, Search, Sort, Filter, Favourite, Reset, Exit };
+enum class Action { None, Play, Mode, Offset, NoFail, Performance, Dim, ToggleMusic, Search, Sort, Filter, Favourite, Reset, Exit };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Order { Title, Artist, Difficulty, Recent };
 enum class Filter { All, Favourites, Played, Unplayed };
@@ -40,7 +40,7 @@ struct Menu {
     static constexpr int musicColumn = 242;
     static constexpr int musicRow = 216;
     static constexpr int musicSpacing = 48;
-    static constexpr int settingsTop = 9, settingsStep = 43, settingsCount = 5;
+    static constexpr int settingsTop = 5, settingsStep = 37, settingsCount = 6;
     Page page = Page::Home;
     std::vector<SongGroup> groups;
     Order order = Order::Title;

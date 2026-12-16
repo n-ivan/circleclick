@@ -14,6 +14,7 @@ public:
     Backgrounds& operator=(const Backgrounds&) = delete;
     ~Backgrounds();
     void update(const Application& app);
+    bool settled(const std::string& path) const;
     C2D_Image get(const std::string& path);
 
 private:

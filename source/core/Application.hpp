@@ -28,6 +28,7 @@ struct Application {
     bool profileSaveFailed = false;
     bool waitForLift = false;
     MenuMusic menuMusic;
+    bool loading = false;
     bool loadFailed = false;
     bool saveFailed = false;
     int binding = -1;

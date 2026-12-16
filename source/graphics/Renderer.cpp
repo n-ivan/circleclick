@@ -36,6 +36,11 @@ Renderer::~Renderer()
         C2D_TextBufDelete(buffer);
 }
 
+bool Renderer::artworkSettled() const
+{
+    return backgrounds.settled(app.selected.background);
+}
+
 void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     if (++frames == 30) {
@@ -47,7 +52,6 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         start = now;
     }
     C2D_TextBufClear(buffer);
-    backgrounds.update(app);
     float depth = rightEye && app.menu.page == Page::Home ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
@@ -237,20 +241,13 @@ void Renderer::notes(bool top)
         float center = std::clamp(point.horizontal, middle - 134, middle + 134);
         label(center, row, grades[static_cast<int>(judgment.grade)], judgment.grade == Grade::Miss ? coral : mint);
     }
-    if (app.debug && app.chart.next > app.chart.misses()) {
-        char timing[48];
-        std::snprintf(timing, sizeof(timing), "%+d ms  %s", app.chart.lastOffset,
-                      app.chart.lastOffset < 0 ? "early" : app.chart.lastOffset > 0 ? "late" : "on time");
-        label(middle, 219, timing, white, .42f);
-    }
-    C2D_DrawRectSolid(middle - 160, 0, 0, 320.f * app.chart.time / app.chart.end, 2, mint);
-    C2D_DrawRectSolid(middle - 160, 4, 0, 320, 4, grid);
-    C2D_DrawRectSolid(middle - 160, 4, 0, 3.2f * app.chart.health, 4,
-                      app.chart.health <= 25 ? coral : mint);
 }
 
 void Renderer::playfield(bool top)
 {
+    backdrop(top, app.controls.backgroundDim);
+    if (top)
+        sideMeters();
     notes(top);
     cursor(top);
 }
@@ -276,18 +273,7 @@ void Renderer::topScreen()
         return;
     }
     if (!app.paused && app.controls.mode != Mode::Tablet) {
-        char summary[80];
-        label(200, 26, modeName(), mint, .8f);
-        std::snprintf(summary, sizeof(summary), "%dx    /    %.1f%%", app.chart.combo, app.chart.accuracy());
-        label(200, 87, summary, white, .75f);
-        if (app.controls.mode == Mode::Touch)
-            label(200, 140, "Tap a target to hit", mint);
-        else {
-            std::snprintf(summary, sizeof(summary), "Aim and press %s or %s",
-                          keys[app.controls.buttons[0]].name, keys[app.controls.buttons[1]].name);
-            label(200, 140, summary, mint);
-        }
-        label(200, 205, app.debug || app.controls.performance ? stats : "START   Pause      SELECT   Stats", white, .4f);
+        dashboard(true);
         return;
     }
     char count[32];
@@ -345,16 +331,10 @@ void Renderer::tablet()
         return;
     }
     if (app.controls.mode != Mode::Tablet) {
-        C2D_DrawRectSolid(0, 0, 0, 320, 240, panel);
         playfield(false);
         return;
     }
-    for (int column = 0; column < 320; column += 20)
-        C2D_DrawRectSolid(column, 0, 0, 1, 240, grid);
-    for (int row = 0; row < 240; row += 20)
-        C2D_DrawRectSolid(0, row, 0, 320, 1, grid);
-    label(160, 6, app.debug || app.controls.performance ? stats : message, mint, .4f);
-    label(160, 218, "START   Pause      SELECT   Stats", white, .4f);
+    dashboard(false);
     for (int index = app.length - 1; index >= 0; --index) {
         Point point = screen(app.trail[index], false);
         C2D_DrawCircleSolid(point.horizontal, point.vertical, 0, 4 - index * .4f, mint);

@@ -17,6 +17,8 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
     bool ready() const { return buffer != nullptr; }
+    void updateBackgrounds() { backgrounds.update(app); }
+    bool artworkSettled() const;
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
 
 private:
@@ -32,6 +34,9 @@ private:
     void notes(bool top);
     void spinner(bool top, int remaining, int duration);
     void sliderBody(const Slider& path, int index, bool top, u32 color, float size);
+    void backdrop(bool top, int dim);
+    void sideMeters();
+    void dashboard(bool top);
     void playfield(bool top);
     const char* modeName() const;
     C2D_Font menuFont = nullptr;

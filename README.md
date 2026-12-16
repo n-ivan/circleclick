@@ -19,6 +19,17 @@ Play opens the library at the current song. Pausing music also silences
 browser previews and persists across launches without muting gameplay.
 X in the song browser still toggles No Fail.
 
+**Settings → Background dim** adjusts the playfield in 10% steps.
+The default is 70%. Use 0% for full artwork or 100% for a solid dark
+playfield. Play waits for artwork to load before starting the song.
+Press B or tap Back to cancel while loading. Missing or unreadable
+artwork falls back to the ocean scene.
+
+Tablet mode places health on the left and song progress on the right
+of the top screen. The lower screen shows score, combo and accuracy
+while keeping the entire tablet active. Touch and Hybrid put all five
+indicators on the upper screen so the lower playfield stays clear.
+
 Enable **Settings → Performance stats** for FPS, average frame time and
 free linear memory, updated every 30 frames. During play the readout
 uses the screen opposite the playfield. SELECT still toggles hit timing.

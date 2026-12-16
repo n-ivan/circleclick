@@ -10,6 +10,8 @@ struct Controls {
     int offset = 0;
     bool noFail = false;
     bool menuMusicPaused = false;
+    static constexpr int defaultDim = 70;
+    int backgroundDim = defaultDim;
     bool performance = false;
     unsigned buttons[2] = {0, 1};
 

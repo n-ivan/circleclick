@@ -250,6 +250,7 @@ Action Menu::press(Button button)
             if (focus == 1) return Action::Offset;
             if (focus == 2) return Action::NoFail;
             if (focus == 3) return Action::Performance;
+            if (focus == 4) return Action::Dim;
             if (button == Button::Confirm) show(Page::Home);
         }
     } else if (page == Page::Stats && button == Button::Confirm) {

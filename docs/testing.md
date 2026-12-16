@@ -26,7 +26,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `circles.cpp` | Hit windows, approach rate, stacking, accuracy, health and No Fail |
 | `sliders.cpp` | Paths, ticks, repeats, speed, release and recovery |
 | `spinners.cpp` | Rotation tracking, direction changes, lift and scoring |
-| `controls.cpp` | Input modes, hit filtering and saved settings |
+| `controls.cpp` | Input modes, hit filtering, background dimming and legacy settings |
 | `coordinates.cpp` | All 76,800 touch positions on both displays |
 | `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |

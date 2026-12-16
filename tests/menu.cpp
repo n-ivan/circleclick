@@ -51,12 +51,16 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     REQUIRE(menu.page == Page::Home);
     REQUIRE(tap(244, 216) == Action::None);
     tap(64, 154);
-    REQUIRE((menu.page == Page::Settings && tap(200, 45) == Action::Mode));
+    REQUIRE((menu.page == Page::Settings && tap(200, 20) == Action::Mode));
     REQUIRE((tap(30, 70) == Action::Offset && menu.direction == -1));
     REQUIRE(tap(60, 111) == Action::NoFail);
     menu.press(Button::Down);
     REQUIRE(menu.press(Button::Confirm) == Action::Performance);
-    REQUIRE(tap(60, 155) == Action::Performance);
+    REQUIRE(tap(60, 135) == Action::Performance);
+    REQUIRE(tap(60, 169) == Action::Dim);
+    CHECK(menu.direction == -1);
+    REQUIRE(menu.press(Button::Right) == Action::Dim);
+    CHECK(menu.direction == 1);
     tap(160, 204);
     menu.press(Button::Right);
     menu.press(Button::Confirm);

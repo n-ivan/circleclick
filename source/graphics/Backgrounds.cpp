@@ -47,7 +47,7 @@ void Backgrounds::update(const Application& app)
         }
     }
     const auto& menu = app.menu;
-    if (menu.page != Page::Library || menu.groups.empty() || menu.pulse > 4)
+    if (!app.loading && (menu.page != Page::Library || menu.groups.empty() || menu.pulse > 4))
         return;
     const std::string* visible[6]{};
     int count = 0;
@@ -57,10 +57,15 @@ void Backgrounds::update(const Application& app)
         if (!path.empty())
             visible[count++] = &path;
     };
-    add(menu.song);
-    for (auto card : menu.cards())
-        if (card.difficulty < 0 && card.group != menu.song)
-            add(card.group);
+    if (app.loading) {
+        if (!app.selected.background.empty())
+            visible[count++] = &app.selected.background;
+    } else {
+        add(menu.song);
+        for (auto card : menu.cards())
+            if (card.difficulty < 0 && card.group != menu.song)
+                add(card.group);
+    }
     for (int index = 0; index < count; ++index) {
         const auto& path = *visible[index];
         if (std::any_of(std::begin(slots), std::end(slots), [&](const Slot& slot) { return slot.path == path; }))
@@ -72,6 +77,14 @@ void Backgrounds::update(const Application& app)
             }
         }
     }
+}
+
+bool Backgrounds::settled(const std::string& path) const
+{
+    // A failed decode or allocation also completes the request so audio can start.
+    return path.empty() || std::any_of(std::begin(slots), std::end(slots), [&](const Slot& slot) {
+        return slot.path == path && !(worker && pending == &slot);
+    });
 }
 
 C2D_Image Backgrounds::get(const std::string& path)

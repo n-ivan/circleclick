@@ -68,8 +68,8 @@ bool Application::choose(u32 down)
         menuMusic = {};
         loadFailed = !selected.load(songs[menu.selected()].path, true);
         if (!loadFailed) {
-            menu.show(Page::Hidden);
-            restart();
+            loading = true;
+            return true;
         }
         break;
     case Action::Search: {
@@ -121,6 +121,10 @@ bool Application::choose(u32 down)
         break;
     case Action::Performance:
         controls.performance = !controls.performance;
+        saveControls();
+        break;
+    case Action::Dim:
+        controls.backgroundDim = std::clamp(controls.backgroundDim + menu.direction * 10, 0, 100);
         saveControls();
         break;
     case Action::ToggleMusic:
@@ -189,6 +193,14 @@ bool Application::input()
     case Button::Left: down |= KEY_DLEFT; break;
     case Button::Right: down |= KEY_DRIGHT; break;
     default: break;
+    }
+    if (loading) {
+        touchPosition touch{};
+        if (down & KEY_TOUCH)
+            hidTouchRead(&touch);
+        if ((down & KEY_B) || (touch.px >= 7 && touch.px < 123 && touch.py >= 195 && touch.py < 232))
+            loading = false;
+        return true;
     }
     if (menu.page != Page::Hidden)
         return choose(down);
@@ -296,6 +308,12 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     while (aptMainLoop()) {
         if (!input())
             break;
+        renderer.updateBackgrounds();
+        if (loading && renderer.artworkSettled()) {
+            loading = false;
+            menu.show(Page::Hidden);
+            restart();
+        }
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         renderer.draw(top, bottom);
         C3D_FrameEnd(0);

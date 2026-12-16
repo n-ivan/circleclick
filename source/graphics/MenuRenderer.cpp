@@ -1,4 +1,5 @@
 #include "graphics/Renderer.hpp"
+#include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
 #include <cmath>
 #include <cstdio>
@@ -14,15 +15,6 @@ const u32 lilac = C2D_Color32(182, 187, 243, 255);
 const u32 pink = C2D_Color32(248, 10, 100, 255);
 const u32 cyan = C2D_Color32(23, 239, 246, 255);
 const u32 white = C2D_Color32(255, 255, 255, 255);
-
-void rounded(float left, float row, float width, float height, float radius, u32 color)
-{
-    C2D_DrawRectSolid(left + radius, row, 0, width - radius * 2, height, color);
-    C2D_DrawRectSolid(left, row + radius, 0, width, height - radius * 2, color);
-    for (float column : {left + radius, left + width - radius})
-        for (float center : {row + radius, row + height - radius})
-            C2D_DrawCircleSolid(column, center, 0, radius, color);
-}
 
 void button(float left, float row, float width, float height, u32 color, bool focused = false)
 {
@@ -46,39 +38,6 @@ void bars(float left, float baseline, u32 color, int age)
         C2D_DrawRectSolid(left + index * 5, baseline - height, 0, 3, height, color);
     }
 }
-
-struct Canvas {
-    C2D_TextBuf buffer;
-    C2D_Font font;
-    C2D_SpriteSheet art;
-    Backgrounds& backgrounds;
-
-    void text(const char* message, float column, float center, float height, float limit,
-              u32 color = white, bool centered = false) const
-    {
-        C2D_Text parsed;
-        if (font && std::all_of(message, message + std::strlen(message),
-            [](unsigned char value) { return value >= 32 && value < 127; }))
-            C2D_TextFontParse(&parsed, font, buffer, message);
-        else
-            C2D_TextParse(&parsed, buffer, message);
-        float width, rows;
-        C2D_TextGetDimensions(&parsed, 1, 1, &width, &rows);
-        if (width <= 0 || rows <= 0)
-            return;
-        float factor = std::min(height / rows, limit / width);
-        C2D_DrawText(&parsed, C2D_WithColor, column - (centered ? width * factor / 2 : 0),
-                     center - rows * factor / 2, 0, factor, factor, color);
-    }
-
-    void scene(int index) const
-    {
-        if (art)
-            C2D_DrawImageAt(C2D_SpriteSheetGetImage(art, index), 0, 0, 0);
-        else
-            text("CircleClick", 200, 122, 64, 365, pink, true);
-    }
-};
 
 void skipIcon(float center, float row, float direction)
 {
@@ -313,7 +272,7 @@ void songList(const Canvas& canvas, const Application& app)
     canvas.text("<  Back", 65, 212, 21, 104, white, true);
     button(132, 194, 181, 39, pink);
     playIcon(154, 214, 9);
-    canvas.text("Play", 234, 211, 28, 118, white, true);
+    canvas.text(app.loading ? "Loading..." : "Play", 234, 211, 28, 118, white, true);
     if (app.loadFailed || app.saveFailed || (app.profileSaveFailed && menu.pulse)) {
         rounded(24, 63, 272, 44, 8, dark);
         canvas.text(app.loadFailed ? "Cannot read chart" : app.saveFailed ? "Settings not saved" : "Profile not saved",
@@ -433,16 +392,18 @@ void Renderer::menuScreen(bool top, float eye)
         } else if (menu.page == Page::Library) {
             songList(canvas, app);
         } else if (menu.page == Page::Settings) {
-            char mode[64], offset[64];
+            char mode[64], offset[64], dim[64];
             std::snprintf(mode, sizeof(mode), "<     Controls: %s     >", modeName());
             std::snprintf(offset, sizeof(offset), "<     Offset: %+d ms     >", app.controls.offset);
+            std::snprintf(dim, sizeof(dim), "<     Background dim: %d%%     >", app.controls.backgroundDim);
             const char* labels[] = {mode, offset, app.controls.noFail ? "No Fail: ON" : "No Fail: OFF",
-                                    app.controls.performance ? "Performance stats: ON" : "Performance stats: OFF", "<  Back"};
+                                    app.controls.performance ? "Performance stats: ON" : "Performance stats: OFF",
+                                    dim, "<  Back"};
             for (int index = 0; index < Menu::settingsCount; ++index) {
                 bool active = menu.focus == index;
                 int row = Menu::settingsTop + Menu::settingsStep * index;
-                button(16, row, 288, 36, active ? pink : slate, active);
-                canvas.text(labels[index], 160, row + 17, 20, 262, white, true);
+                button(16, row, 288, 30, active ? pink : slate, active);
+                canvas.text(labels[index], 160, row + 14, 18, 262, white, true);
             }
             if (app.saveFailed)
                 canvas.text("Settings not saved", 160, 231, 14, 256, cyan, true);
