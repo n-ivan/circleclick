@@ -8,10 +8,10 @@ the Circle Pad or D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
 Hold the Circle Pad to accelerate through a list. Return it to center
 after confirming a menu choice. Settings toggles change once per tilt.
 
-Raise the 3D slider on Home to bring the white lettering forward from
-the record. The railway and water recede toward the horizon while the
-song bar stays at screen depth. Lower the slider fully to see the same
-scene in 2D. Settings and Stats keep the same scene and depth as Home.
+Raise the 3D slider on Home to look past the cherry blossoms and train
+toward Orbital City and its ringed planet. The stylus handle projects
+toward you while the tip rests on the tilted record. The song bar stays
+at screen depth. Home, Settings and Stats share the same scene in 2D and 3D.
 
 Song select and results place the beatmap artwork behind the screen.
 Song details and the final score sit slightly forward, with the grade
@@ -251,10 +251,10 @@ filters, optional local charts, image library flags and how to add cases.
 
 ## Hardware playtest
 
-On Home, move the 3D slider from off to full. Check the wires above the
-train for doubling, the lettering for a raised edge and the song bar
-for a steady position. The mountains should stay visible when crossing
-zero. Visit Settings and Stats with the slider up. Only the bottom bar
+On Home, move the 3D slider slowly from off to full. Check that the
+stylus touches the same spot, the train clears the skyline, the planet
+stays behind the city and the song bar stays still. Watch the blossoms
+and the right edge of the bridge for gaps when crossing zero. Visit Settings and Stats with the slider up. Only the bottom bar
 title and touch controls should change. In Play, switch songs and check
 the artwork edges. On results, lower the slider and check that the grade
 settles into the badge and the score returns to its flat position.

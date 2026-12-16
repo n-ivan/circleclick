@@ -39,7 +39,8 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `frame_stats.cpp` | Live FPS, rolling frame time and recovery after a slow frame |
 | `gameplay_stereo.cpp` | Fixed aim, layer order, ring convergence, background coverage and flat lower screen |
 | `menu_stereo.cpp` | Song information, score, badge and grade depth order and flat positions |
-| `home_stereo.cpp` | Mesh coverage, wire alignment, depth order and lettering mask |
+| `record_mesh.cpp` | Logo bounds in both eyes, tilt and stylus contact |
+| `home_stereo.cpp` | Screen coverage and depth order from the planet to the foreground |
 | `pause.cpp` | Pause actions, Settings return path and timed resume |
 | `menu.cpp` | Touch and button navigation, settings and difficulties |
 | `library.cpp` | Search, filters, manual expansion, vertical navigation, double taps and scrolling long lists |
@@ -66,7 +67,7 @@ build/gameplay-test '--test-case=External*' "/path/to/song folder/"*.osu
 ## Image tests
 
 Run `make test-images` with native libjpeg and libpng development files
-installed. It checks the title, ocean, sunset and logo. To include
+installed. It checks the title, ocean and Orbital City layers. To include
 additional artwork use `IMAGE_FILES`. On macOS with Homebrew, run
 
 ```sh
@@ -103,11 +104,19 @@ fixtures in `build/` and remove them after use. Keep cases independent so
 each can run alone. If a new production source is needed, include it in
 `HOST_SOURCES` in the Makefile.
 
-The Home scene uses one 400×240 sunset texture. The shader moves each
-vertex horizontally by its signed eye offset. Keep the mesh columns in
-`HomeStereo.hpp` aligned with wire supports when changing the art. The
-lettering mask in `HomeStereo.cpp` is specific to the 400×240 logo.
-Check both eye views after replacing either asset.
+Home uses a single 512×512 RGBA8 atlas (1 MiB). Keep the order of
+`HOME_LAYERS` in the Makefile aligned with `HomeStereo.hpp`. The sky,
+city, railway and blossoms share a draw call. Their meshes extend
+past the screen edges to cover the maximum horizontal eye shifts.
+The sky mesh rounds the planet and the rail mesh brings the nearer
+end of the train forward. The white wordmark sits above a navy shadow.
+
+`RecordMesh.cpp` builds the tilted vinyl and stylus once. The vertex
+shader shifts each vertex by its own depth times the signed slider
+value. The same geometry is drawn at zero depth. `vinyl.png` is the
+fallback if the model cannot be allocated. `assets/title.png` covers
+failure of the entire scene. The launcher uses `assets/icon.png`.
+Check both eye views after changing artwork or geometry.
 
 For a slider stress check, compare the same chart with six and sixteen
 visible curved paths at full depth. The renderer keeps one screen-space
