@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graphics/VinylModel.hpp"
 #include <citro2d.h>
 
 namespace practice {
@@ -14,6 +15,7 @@ public:
     void draw(float eye);
 
 private:
+    VinylModel record;
     struct Mesh;
     Mesh* mesh = nullptr;
     C2D_SpriteSheet art = nullptr;
