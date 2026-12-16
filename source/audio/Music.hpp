@@ -21,7 +21,8 @@ class Music : public MenuStream {
     Thread worker = nullptr;
     std::string path;
     bool preview = false;
-    int previewTime = -1;
+    int startTime = -1;
+    std::uint64_t startFrame = 0;
     std::atomic<bool> stopping{false};
     std::atomic<bool> ended{false};
     std::atomic<bool> failed{false};

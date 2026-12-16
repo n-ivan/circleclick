@@ -24,16 +24,23 @@ struct Color {
 struct Timing {
     double time;
     double length;
+    bool uninherited = true;
+};
+
+struct BreakPeriod {
+    int start, end;
 };
 
 struct Beatmap {
     std::string path, title, artist, version, audio, background;
     std::string creator;
     int previewTime = -1;
+    int countdown = 1, countdownOffset = 0;
     float difficulty = 5, size = 5, approach = -1;
     int circles = 0, sliders = 0, spinners = 0;
     std::vector<Note> notes;
     std::vector<Timing> timing;
+    std::vector<BreakPeriod> breaks;
     std::vector<Slider> paths;
     double sliderMultiplier = 1.4, tickRate = 1;
     std::vector<Color> palette;
@@ -41,6 +48,7 @@ struct Beatmap {
     float drain = 5;
 
     Color color(int index) const;
+    int endTime(const Note& note) const;
     void stackCircles(int format);
     void fitPlayfield();
     bool load(const std::string& filename, bool full);

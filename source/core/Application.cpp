@@ -406,9 +406,14 @@ void Application::finishPlay()
 {
     music.tryStop();
     previousBest = profile.record(selected.path).best;
-    newRecord = profile.finish(selected.path, chart, music.clock.elapsed);
+    newRecord = profile.finish(selected.path, chart, playedBeforeSkip + music.clock.played());
     saveProfile();
     waitForLift = hidKeysHeld() & KEY_TOUCH;
+}
+
+int Application::introSkipTarget() const
+{
+    return !introSkipped && music.clock.running ? chart.skipTarget() : 0;
 }
 
 void Application::restart()
@@ -419,7 +424,9 @@ void Application::restart()
     menuMusic = {};
     cursor = {256, 192};
     menu.show(Page::Hidden);
-    chart = {};
+    introSkipped = introSeeking = false;
+    seekAt = playedBeforeSkip = 0;
+    waitForLift = hidKeysHeld() & KEY_TOUCH;
     length = flash = 0;
     audio.clear();
     chart.use(selected);
@@ -478,6 +485,13 @@ bool Application::input(Renderer& renderer)
         return true;
     if (menu.page != Page::Hidden)
         return choose(down, renderer);
+    if (seekAt) {
+        if (music.tryStop()) {
+            music.start(audio.available(), selected.audio, false, seekAt);
+            seekAt = 0;
+        }
+        return true;
+    }
     if (music.error() || chart.finished()) {
         if (!(hidKeysHeld() & KEY_TOUCH))
             waitForLift = false;
@@ -494,16 +508,35 @@ bool Application::input(Renderer& renderer)
         return true;
     }
     if (down & KEY_START) {
-        chart.spinner.tracking = false;
+        chart.interruptInput();
         music.pause(true);
         menu.show(Page::Pause);
         waitForLift = hidKeysHeld() & KEY_TOUCH;
         length = 0;
         return true;
     }
+    music.update();
+    if (music.clock.running || music.error() || music.finished)
+        introSeeking = false;
+    int skipTarget = introSkipTarget();
+    bool skipTap = false;
+    if (skipTarget && (down & KEY_TOUCH)) {
+        touchPosition touch{};
+        hidTouchRead(&touch);
+        skipTap = touch.px >= Chart::skipLeft && touch.py >= Chart::skipTop;
+    }
+    if (skipTarget && ((down & KEY_SELECT) || skipTap)) {
+        introSkipped = introSeeking = true;
+        playedBeforeSkip = music.clock.played();
+        seekAt = skipTarget + controls.offset;
+        waitForLift = hidKeysHeld() & KEY_TOUCH;
+        chart.interruptInput();
+        length = 0;
+        return true;
+    }
     if (down & KEY_SELECT)
         debug = !debug;
-    music.update();
+
     if (music.finished && !music.error()) {
         chart.update(chart.end, cursor, 0);
         finishPlay();
@@ -512,6 +545,9 @@ bool Application::input(Renderer& renderer)
         return true;
 
     bool touching = hidKeysHeld() & KEY_TOUCH;
+    if (!touching)
+        waitForLift = false;
+    touching = touching && !waitForLift;
     touchPosition touch{};
     if (touching) {
         hidTouchRead(&touch);
@@ -524,7 +560,7 @@ bool Application::input(Renderer& renderer)
         length = 0;
     }
     u32 hitMask = keys[controls.buttons[0]].mask | keys[controls.buttons[1]].mask;
-    bool pressed = controls.hit(down & KEY_TOUCH, down & hitMask);
+    bool pressed = controls.hit(touching && (down & KEY_TOUCH), down & hitMask);
     int adjusted = adjustedTime(music.clock.elapsed, controls.offset, chart.end);
     int presses = controls.mode == Mode::Touch ? int(pressed) : __builtin_popcount(down & hitMask);
     bool held = controls.mode == Mode::Touch ? touching : (hidKeysHeld() & hitMask) != 0;

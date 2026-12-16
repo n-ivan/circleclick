@@ -22,16 +22,15 @@ const auto markers = [] {
 }();
 }
 
-void Renderer::spinner(GameplayView view, int remaining, int duration)
+void Renderer::spinner(GameplayView view, int remaining, int duration, const Spinner* spin)
 {
     Point center = view.target(Spinner::center);
-    const auto& spin = app.chart.spinner;
     Canvas canvas{buffer, menuFont, art, backgrounds};
-    bool active = remaining <= 0;
-    bool clear = active && spin.turns >= spin.required;
-    u32 color = clear ? mint : active && spin.tracking ? cyan : pink;
-    float angle = active ? spin.angle() : -turn / 4;
-    float progress = active ? spin.progress() : 0;
+    bool active = spin != nullptr;
+    bool clear = active && spin->turns >= spin->required;
+    u32 color = clear ? mint : active && spin->tracking ? cyan : pink;
+    float angle = active ? spin->angle() : -turn / 4;
+    float progress = active ? spin->progress() : 0;
     skin.draw(hit::Disc, center, 88, C2D_Color32(8, 11, 35, 224));
     approachRing(center, 86, color);
     for (unsigned i = 0; i < markers.size(); ++i) {
@@ -52,10 +51,10 @@ void Renderer::spinner(GameplayView view, int remaining, int duration)
     skin.draw(hit::Disc, center, 37, navy);
     char text[32];
     if (active) {
-        std::snprintf(text, sizeof(text), "%d / %d", spin.turns, spin.required);
+        std::snprintf(text, sizeof(text), "%d / %d", spin->turns, spin->required);
         canvas.text(text, center.horizontal, 109, 24, 60, white, true);
-        if (spin.bonus())
-            std::snprintf(text, sizeof(text), "+%d", spin.bonus());
+        if (spin->bonus())
+            std::snprintf(text, sizeof(text), "+%d", spin->bonus());
         else
             std::snprintf(text, sizeof(text), "%s", clear ? "CLEAR" : "SPIN");
         canvas.text(text, center.horizontal, 132, 17, 58, color, true);

@@ -52,12 +52,16 @@ struct Application {
     void refreshLibrary();
     bool storageIncomplete() const { return storageScanFailed; }
     bool storageBusy() const { return storagePending != Action::None; }
+    int introSkipTarget() const;
+    bool seekingIntro() const { return introSeeking; }
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
     MenuPad menuPad;
     bool sliderDirty = false;
     bool restarting = false;
+    bool introSkipped = false, introSeeking = false;
+    int seekAt = 0, playedBeforeSkip = 0;
     void calibrate(u32 down);
     void bindKey(u32 down);
     void browse(Page page = Page::Library);

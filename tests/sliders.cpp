@@ -91,3 +91,75 @@ TEST_CASE("Sliders - speed changes in legacy and modern beatmaps")
     }
     std::remove(fixture);
 }
+
+TEST_CASE("Sliders - inherited timing flags override redlines at the same time and can suppress ticks")
+{
+    const char* fixture = "build/timing-flags.osu";
+    auto file = std::fopen(fixture, "w");
+    REQUIRE(file);
+    std::fputs("osu file format v14\n[General]\nAudioFilename: song.mp3\n"
+               "[Difficulty]\nSliderMultiplier:1\nSliderTickRate:2\n"
+               "[TimingPoints]\n2000,NaN,4,0,0,100,0\n3000,400,4,0,0,100,1\n"
+               "0,500,4,0,0,100,1\n1000,-50,4,0,0,100,0\n1000,600,4,0,0,100,1\n"
+               "2100,250,4,0,0,100,0\n"
+               "[HitObjects]\n100,100,1000,2,0,L|400:100,1,300\n"
+               "100,100,2000,2,0,L|400:100,1,300\n"
+               "100,100,2100,2,0,L|400:100,1,300\n"
+               "100,100,3000,2,0,L|400:100,1,300\n", file);
+    std::fclose(file);
+    Beatmap map;
+    bool loaded = map.load(fixture, true);
+    std::remove(fixture);
+    REQUIRE(loaded);
+    REQUIRE(map.paths.size() == 4);
+    CHECK(map.paths[0].duration() == 900);
+    CHECK(map.paths[0].events.front().elapsed == 300);
+    CHECK(map.paths[1].duration() == 1800);
+    CHECK(map.paths[1].events.size() == 1);
+    CHECK(map.paths[2].duration() == 1800);
+    CHECK(map.paths[2].events.front().elapsed == 300);
+    CHECK(map.paths[3].duration() == 1200);
+}
+
+TEST_CASE("Sliders - checkpoints use their own frame sample and survive overlapping circle heads")
+{
+    Beatmap map;
+    map.notes = {{{100, 100}, 1000, 1, 0, 0, 0}, {{300, 100}, 1208, 2}};
+    REQUIRE(map.paths.emplace_back().build({100, 100}, "L|400:100", 1, 300, 1, 100));
+    Chart chart;
+    chart.use(map);
+    chart.update(1000, {100, 100}, 1, true, true);
+    chart.update(1090, {190, 100}, 0, true, true);
+    chart.update(1112, {212, 100}, 0, true, true);
+    CHECK(chart.combo == 2);
+    chart.update(1192, {292, 100}, 0, true, true);
+    CHECK(chart.update(1208, {300, 100}, 1, true, true) == Grade::Perfect);
+    CHECK(chart.combo == 4);
+    chart.update(1280, {380, 100}, 0, true, true);
+    CHECK(chart.update(1300, {380, 100}, 0, false, false) == Grade::Perfect);
+    CHECK(chart.perfect == 2);
+    CHECK(chart.best == 5);
+    CHECK(chart.end == 1800);
+
+    chart.use(map);
+    chart.update(1000, {100, 100}, 1, true, true);
+    chart.update(1200, {300, 100}, 0, true, true);
+    CHECK(chart.combo == 1);
+    CHECK(chart.update(1300, {400, 100}, 0, true, true) == Grade::Good);
+    CHECK(chart.perfect == 0);
+}
+
+TEST_CASE("Sliders - an expired short slider cannot block or score twice behind an earlier circle")
+{
+    Beatmap map;
+    map.notes = {{{300, 100}, 1000}, {{100, 100}, 1010, 1, 0, 0, 0}, {{300, 100}, 1200}};
+    REQUIRE(map.paths.emplace_back().build({100, 100}, "L|120:100", 1, 20, 1, 100));
+    Chart chart;
+    chart.use(map);
+    CHECK(chart.update(1030, {}, 0) == Grade::Miss);
+    CHECK(chart.update(1040, {300, 100}, 1) == Grade::Perfect);
+    CHECK(chart.update(1200, {300, 100}, 1) == Grade::Perfect);
+    CHECK(chart.update(chart.end, {}, 0) == Grade::None);
+    CHECK(chart.next == 3);
+    CHECK(chart.misses() == 1);
+}

@@ -110,7 +110,7 @@ bool Slider::build(Point origin, const char* curve, int repeats, double length,
                    double velocity, double tickDistance)
 {
     if (!(length > 0 && length <= 8192 && velocity > 0 && tickDistance > 0) ||
-        !std::isfinite(velocity) || !std::isfinite(tickDistance) ||
+        !std::isfinite(velocity) ||
         repeats < 1 || repeats > 256 || length / velocity * repeats > 600000 ||
         length / tickDistance * repeats > 8192)
         return false;
@@ -138,6 +138,7 @@ bool Slider::build(Point origin, const char* curve, int repeats, double length,
         path.push_back(interpolate(vertices[segment - 1], vertices[segment],
                                    (distance - start) / (distances[segment] - start)));
     }
+    // Odd spans reverse the tick positions as well as the slider ball.
     spans = repeats;
     spanTime = length / velocity;
     for (int span = 0; span < spans; ++span) {
@@ -158,6 +159,8 @@ int Slider::duration() const { return events.back().elapsed; }
 
 float Slider::progress(int elapsed) const
 {
+    if (elapsed >= duration())
+        return float(spans % 2);
     double position = std::clamp(elapsed / spanTime, 0.0, double(spans));
     return float(1 - std::abs(std::fmod(position, 2.0) - 1));
 }

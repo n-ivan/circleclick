@@ -66,7 +66,7 @@ Enable **Settings → Visuals → Performance stats** for live FPS from the last
 average FPS and frame time over the last 30 frames, free linear
 memory in KiB and audio underruns for the current stream. U0 means
 the audio queue has never run dry during playback. The display updates every frame. During play the readout
-uses the screen opposite the playfield. SELECT still toggles hit timing.
+uses the screen opposite the playfield. SELECT toggles hit timing when intro skip is unavailable.
 
 Press START during play to see the song, score, combo, accuracy and progress.
 Tap a pause option or use Up/Down and A. Settings returns to Pause and
@@ -124,7 +124,9 @@ illustration. Opening the library keeps the current full song playing.
 Selecting a different song starts a looping 15-second preview after a short delay at
 reduced volume from PreviewTime (or 40% into the song if unspecified).
 Difficulty changes on the same song don't restart audio. Play always
-starts the full song from the beginning.
+starts the full song from the beginning. For long intros, tap **Skip intro**
+or press SELECT to jump to the countdown. [Gameplay](docs/gameplay.md)
+covers follow points, slider timing and health drain during play and breaks.
 
 Supported formats include
 `.osu` difficulties with circles, sliders and spinners and MP3 or Ogg

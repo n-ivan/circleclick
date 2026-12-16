@@ -14,44 +14,43 @@ class Decoder {
     OggVorbis_File ogg{};
     bool vorbis = false;
     bool initialized = false;
-    std::FILE* previewFile = nullptr;
+    std::FILE* seekFile = nullptr;
     const std::atomic<bool>& stopping;
 
     // Seeking an unindexed MP3 can scan most of the file. Let a song change
     // interrupt that scan between SD reads, before the decoder returns.
-    static mpg123_ssize_t readPreview(void* handle, void* output, size_t bytes)
+    static mpg123_ssize_t readSeekable(void* handle, void* output, size_t bytes)
     {
         auto& decoder = *static_cast<Decoder*>(handle);
         if (decoder.stopping)
             return 0;
-        auto count = std::fread(output, 1, bytes, decoder.previewFile);
-        if (!count && std::ferror(decoder.previewFile))
+        auto count = std::fread(output, 1, bytes, decoder.seekFile);
+        if (!count && std::ferror(decoder.seekFile))
             return -1;
         return count;
     }
 
-    static off_t seekPreview(void* handle, off_t offset, int origin)
+    static off_t seekMp3(void* handle, off_t offset, int origin)
     {
         auto& decoder = *static_cast<Decoder*>(handle);
         if (decoder.stopping)
             return -1;
-        if (fseeko(decoder.previewFile, offset, origin))
+        if (fseeko(decoder.seekFile, offset, origin))
             return -1;
-        return ftello(decoder.previewFile);
+        return ftello(decoder.seekFile);
     }
 
-    bool openMp3(const char* path, bool preview)
+    bool openMp3(const char* path, bool preview, bool seeking)
     {
-        if (!preview)
+        if (!preview && !seeking)
             return mpg123_open(mp3, path) == MPG123_OK;
-        previewFile = std::fopen(path, "rb");
-        if (!previewFile)
+        seekFile = std::fopen(path, "rb");
+        if (!seekFile)
             return false;
-        std::setvbuf(previewFile, nullptr, _IOFBF, 32 * 1024);
-        // A short menu preview can start near the timestamp. Gameplay uses
-        // the normal reader from sample zero and never enables fuzzy seeking.
-        mpg123_param(mp3, MPG123_ADD_FLAGS, MPG123_FUZZY, 0);
-        return mpg123_replace_reader_handle(mp3, readPreview, seekPreview, nullptr) == MPG123_OK &&
+        std::setvbuf(seekFile, nullptr, _IOFBF, 32 * 1024);
+        if (preview)
+            mpg123_param(mp3, MPG123_ADD_FLAGS, MPG123_FUZZY, 0);
+        return mpg123_replace_reader_handle(mp3, readSeekable, seekMp3, nullptr) == MPG123_OK &&
                mpg123_open_handle(mp3, this) == MPG123_OK;
     }
 
@@ -61,7 +60,7 @@ public:
     long rate = 0;
     int channels = 0;
 
-    bool open(bool useOgg, const char* path, bool preview)
+    bool open(bool useOgg, const char* path, bool preview, bool seeking)
     {
         if (useOgg) {
             auto file = std::fopen(path, "rb");
@@ -83,11 +82,20 @@ public:
                 return false;
             mp3 = mpg123_new(nullptr, nullptr);
             int format = 0;
-            if (!mp3 || !openMp3(path, preview) ||
+            if (!mp3 || !openMp3(path, preview, seeking) ||
                 mpg123_getformat(mp3, &rate, &channels, &format) != MPG123_OK || format != MPG123_ENC_SIGNED_16)
                 return false;
         }
         return rate >= 8000 && rate <= 48000 && (channels == 1 || channels == 2);
+    }
+
+    std::int64_t seekTo(int timestamp)
+    {
+        const auto frame = std::int64_t(timestamp) * rate / 1000;
+        if (vorbis)
+            return ov_pcm_seek(&ogg, frame) == 0 ? frame : ov_pcm_seek(&ogg, 0) == 0 ? 0 : -1;
+        auto actual = mpg123_seek(mp3, frame, SEEK_SET);
+        return actual == frame ? actual : mpg123_seek(mp3, 0, SEEK_SET);
     }
 
     int previewLength(int timestamp)
@@ -140,8 +148,8 @@ public:
             mpg123_close(mp3);
             mpg123_delete(mp3);
         }
-        if (previewFile)
-            std::fclose(previewFile);
+        if (seekFile)
+            std::fclose(seekFile);
         if (initialized)
             mpg123_exit();
     }
@@ -152,7 +160,7 @@ public:
 void Music::decode()
 {
     Decoder decoder(stopping);
-    if (!decoder.open(ogg, path.c_str(), preview)) {
+    if (!decoder.open(ogg, path.c_str(), preview, startTime > 0)) {
         if (!stopping)
             failed = true;
         return;
@@ -161,7 +169,16 @@ void Music::decode()
         return;
     rate = decoder.rate;
     channels = decoder.channels;
-    int length = preview ? decoder.previewLength(previewTime) : 0;
+    int length = preview ? decoder.previewLength(startTime) : 0;
+    if (!preview && startTime > 0) {
+        auto position = decoder.seekTo(startTime);
+        if (position < 0) {
+            if (!stopping)
+                failed = true;
+            return;
+        }
+        startFrame = position;
+    }
     int decoded = 0;
     int index = 0;
     while (!stopping) {
@@ -225,7 +242,7 @@ bool Music::stop(u64 timeout)
 void Music::play(const Beatmap& map, bool previewOnly)
 {
     ogg = extension(map.audio, ".ogg");
-    start(true, map.audio, previewOnly, map.previewTime);
+    start(true, map.audio, previewOnly, previewOnly ? map.previewTime : -1);
 }
 
 Music::~Music()
@@ -237,7 +254,8 @@ void Music::start(bool enabled, const std::string& filename, bool previewOnly, i
 {
     stop();
     preview = previewOnly;
-    previewTime = timestamp;
+    startTime = timestamp;
+    startFrame = 0;
     path = filename;
     clock = {};
     head = queued = 0;
@@ -292,6 +310,7 @@ void Music::update()
             return;
         }
         clock.rate = rate;
+        clock.completed = clock.origin = startFrame;
         ndspChnSetRate(channel, rate);
         ndspChnSetFormat(channel, channels == 1 ? NDSP_FORMAT_MONO_PCM16 : NDSP_FORMAT_STEREO_PCM16);
         float mix[12] = {gain, gain};

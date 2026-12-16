@@ -46,3 +46,16 @@ TEST_CASE("Playback - timing offsets respect track bounds")
     REQUIRE(adjustedTime(29950, -100, 30000) == 29999);
     REQUIRE(adjustedTime(30000, 250, 30000) == 30000);
 }
+
+TEST_CASE("Playback - a seek changes song time without counting the skipped time as played")
+{
+    PlaybackClock clock;
+    clock.rate = 44100;
+    clock.origin = clock.completed = 220500;
+    clock.update(0, true, false);
+    CHECK(clock.elapsed == 5000);
+    CHECK(clock.played() == 0);
+    clock.update(2205, true, false);
+    CHECK(clock.elapsed == 5050);
+    CHECK(clock.played() == 50);
+}

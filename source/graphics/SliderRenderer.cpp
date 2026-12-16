@@ -20,7 +20,7 @@ void chevron(Point tip, Point axis, float offset, float radius)
 }
 }
 
-void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size)
+void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil)
 {
     Point origin = app.chart.target(index);
     Point trackOrigin{origin.horizontal + view.trackShift() / scale, origin.vertical};
@@ -42,7 +42,7 @@ void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 
     // Paint from the inside out once per pixel, including joins and self-crossings.
     // The stencil clears each frame and each of the 16 visible notes gets its own reference.
     C2D_Flush();
-    C3D_StencilTest(true, GPU_NOTEQUAL, index - app.chart.next + 1, 255, 255);
+    C3D_StencilTest(true, GPU_NOTEQUAL, stencil, 255, 255);
     C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
     C3D_AlphaTest(true, GPU_GREATER, 55);
     float rim = std::clamp(size * .12f, 1.4f, 2.6f);
@@ -79,10 +79,11 @@ void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 
         skin.draw(hit::Disc, tip, size * .34f, ink);
         skin.draw(hit::Disc, tip, size * .17f, white);
     }
-    if (app.chart.tracking.index != index && elapsed < 0)
+    if (elapsed < 0)
         return;
+    auto object = app.chart.activeObject(index);
     Point ball = view.target(path.at(origin, path.progress(elapsed)));
-    bool following = app.chart.tracking.index == index && app.chart.tracking.following;
+    bool following = object && object->following;
     u32 feedback = following ? mint : coral;
     float reach = size * 2.4f;
     skin.draw(hit::Disc, ball, reach, (feedback & 0xffffff) | 0x24000000);

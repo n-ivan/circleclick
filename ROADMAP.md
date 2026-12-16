@@ -23,7 +23,7 @@ is tracked separately from implementation.
 - [ ] **10.6 Interface**. Menu sounds with independent volume.
 - [ ] **10.7 Audio performance**. Keep decoding and file I/O off the hit
   path, check overlap, playback gaps and timing.
-- [ ] **11 Gameplay fidelity**. Check stacking, add follow points, breaks,
+- [x] **11 Gameplay fidelity**. Check stacking, add follow points, breaks,
   intro skipping and countdowns, improve slider timing and health drain,
   diagnose incompatibilities and regression-test real charts.
 - [x] **14 Native import**. Read .osz files from the SD Import directory.

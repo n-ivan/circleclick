@@ -85,3 +85,21 @@ TEST_CASE("Circles - No Fail permits recovery at zero health")
     safe.update(3500, {100, 100}, 1);
     REQUIRE((safe.health == 5 && safe.combo == 1));
 }
+
+TEST_CASE("Stacking - legacy repeat path ends and modern repeat tails")
+{
+    for (int format : {5, 14}) {
+        Beatmap map;
+        map.notes = {{{100, 100}, 1000, 1, 0, 0, 0}, {{250, 100}, 3030, 2}, {{250, 100}, 3100, 3}};
+        REQUIRE(map.paths.emplace_back().build({100, 100}, "L|250:100", 2, 150, .15, 150));
+        map.stackCircles(format);
+        CHECK(map.notes.front().stack == 0);
+        if (format == 5) {
+            CHECK(map.notes[1].stack == -1);
+            CHECK(map.notes[2].stack == -2);
+        } else {
+            CHECK(map.notes[1].stack == 1);
+            CHECK(map.notes[2].stack == 0);
+        }
+    }
+}

@@ -45,6 +45,11 @@ void Beatmap::fitPlayfield()
         }
 }
 
+int Beatmap::endTime(const Note& note) const
+{
+    return note.time + (note.slider < 0 ? note.spinDuration : paths[note.slider].duration());
+}
+
 void Beatmap::stackCircles(int format)
 {
     auto rules = Difficulty::from(size, approach, difficulty);
@@ -56,9 +61,6 @@ void Beatmap::stackCircles(int format)
         const Slider& path = paths[note.slider];
         return path.at(note.point, path.events.back().progress);
     };
-    auto endTime = [&](const Note& note) {
-        return note.time + (note.slider < 0 ? 0 : paths[note.slider].duration());
-    };
     if (format < 6) {
         for (int index = 0; index < count; ++index) {
             Note& anchor = notes[index];
@@ -66,7 +68,7 @@ void Beatmap::stackCircles(int format)
                 continue;
             int last = endTime(anchor);
             int below = 0;
-            Point tail = endPoint(anchor);
+            Point tail = anchor.slider < 0 ? anchor.point : paths[anchor.slider].at(anchor.point, 1);
             for (int later = index + 1; later < count && notes[later].time - last <= threshold; ++later) {
                 if (notes[later].spinDuration)
                     continue;

@@ -24,6 +24,11 @@ int adjustedTime(int elapsed, int offset, int duration)
     return std::clamp(elapsed - offset, 0, duration - 1);
 }
 
+int PlaybackClock::played() const
+{
+    return rate ? elapsed - int(origin * 1000 / rate) : 0;
+}
+
 void PlaybackClock::update(unsigned position, bool queued, bool ended)
 {
     if (running && !queued && !ended)

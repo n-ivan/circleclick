@@ -12,6 +12,7 @@ namespace practice {
 
 struct Application;
 struct Slider;
+struct Spinner;
 
 C3D_RenderTarget* gameplayTarget(gfxScreen_t screen, gfx3dSide_t side = GFX_LEFT);
 
@@ -42,8 +43,10 @@ private:
     void hitCircle(Point center, float size, u32 color, int number, bool next);
     void approachRing(Point center, float size, u32 color);
     void notes(GameplayView view);
-    void spinner(GameplayView view, int remaining, int duration);
-    void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size);
+    void followPoints(GameplayView view, int first, int last);
+    void spinner(GameplayView view, int remaining, int duration, const Spinner* spin);
+    void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil);
+    void gameplayPrompt(bool top);
     void backdrop(GameplayView view, int dim);
     void sideMeters(float shift);
     void dashboard(bool top);

@@ -1,4 +1,5 @@
 #include "graphics/Renderer.hpp"
+#include <functional>
 #include "core/Application.hpp"
 #include <cstdio>
 
@@ -85,6 +86,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             topScreen();
         if (counting && playingTop)
             countdown(true);
+        else if (playingTop)
+            gameplayPrompt(true);
     };
     drawEye(top, -depth);
     if (depth > 0)
@@ -97,6 +100,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         tablet();
     if (counting && !playingTop)
         countdown(false);
+    else if (!menu && !counting && !showingResults && !app.music.error())
+        gameplayPrompt(false);
 }
 
 void Renderer::label(float center, float row, const char* message, u32 color, float size)
@@ -108,31 +113,46 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
 
 void Renderer::notes(GameplayView view)
 {
-    for (int index = std::min(app.chart.next + hit::StrokeCache::capacity - 1, app.chart.count - 1); index >= app.chart.next; --index) {
-        int remaining = app.chart.noteTime(index) - app.chart.time;
-        if (remaining > app.chart.rules.preempt)
-            continue;
-        Point center = view.target(app.chart.target(index));
+    const Chart& chart = app.chart;
+    std::array<int, hit::StrokeCache::capacity> visible;
+    int shown = 0;
+    for (const auto& object : chart.active) {
+        if (shown == int(visible.size()))
+            break;
+        visible[shown++] = object.index;
+    }
+    int first = chart.upcoming(), last = std::min(first + int(visible.size()), chart.count);
+    followPoints(view, first, last);
+    for (int index = first; index < last && shown < int(visible.size()); ++index) {
+        if (chart.noteTime(index) - chart.time > chart.rules.preempt)
+            break;
+        if (!chart.headJudged(index) && !chart.activeObject(index))
+            visible[shown++] = index;
+    }
+    std::sort(visible.begin(), visible.begin() + shown, std::greater<int>{});
+    for (int slot = 0; slot < shown; ++slot) {
+        int index = visible[slot];
+        int remaining = chart.noteTime(index) - chart.time;
+        Point center = view.target(chart.target(index));
         const Note& note = app.selected.notes[index];
         if (note.spinDuration) {
-            if (index == app.chart.next)
-                spinner(view, remaining, note.spinDuration);
+            auto object = chart.activeObject(index);
+            if (object || index == first)
+                spinner(view, remaining, note.spinDuration, object ? &object->spinner : nullptr);
             continue;
         }
         Color combo = app.selected.color(note.color);
         u32 color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
-        int number = note.number;
-        float size = app.chart.rules.hitRadius * scale;
-        if (auto slider = app.chart.slider(index)) {
-            sliderBody(*slider, index, view, color, size);
-            if (app.chart.tracking.index == index)
+        float size = chart.rules.hitRadius * scale;
+        if (auto slider = chart.slider(index)) {
+            sliderBody(*slider, index, view, color, size, slot + 1);
+            if (chart.headJudged(index))
                 continue;
         }
-        float progress = float(std::max(0, remaining)) / app.chart.rules.preempt;
-        float ring = size + size * 3 * progress;
+        float progress = float(std::max(0, remaining)) / chart.rules.preempt;
         if (remaining > 0)
-            approachRing(view.approach(center, progress), ring, color);
-        hitCircle(center, size, color, number, index == app.chart.next);
+            approachRing(view.approach(center, progress), size + size * 3 * progress, color);
+        hitCircle(center, size, color, note.number, index == chart.pending);
     }
 }
 

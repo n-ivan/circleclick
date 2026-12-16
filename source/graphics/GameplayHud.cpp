@@ -4,6 +4,7 @@
 #include "input/Keys.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 
 namespace practice {
 namespace {
@@ -33,6 +34,62 @@ void Renderer::backdrop(GameplayView view, int dim)
     if (dim < 100)
         Canvas{buffer, menuFont, art, backgrounds}.songBackground(app.selected.background, view);
     C2D_DrawRectSolid(0, 0, 0, width, 240, C2D_Color32(7, 9, 29, dim * 255 / 100));
+}
+
+void Renderer::followPoints(GameplayView view, int first, int last)
+{
+    const Chart& chart = app.chart;
+    for (int index = first; index < last && chart.noteTime(index) - chart.time <= chart.rules.preempt; ++index) {
+        auto points = chart.followPoints(index);
+        if (!points.count)
+            continue;
+        float length = std::sqrt(distanceSquared(points.from, points.to));
+        float inset = chart.rules.hitRadius / length;
+        for (int dot = 1; dot <= points.count; ++dot) {
+            float fraction = inset + (1 - 2 * inset) * dot / (points.count + 1);
+            int pass = points.start + int((points.end - points.start) * fraction);
+            float fadeIn = (chart.time - points.end + chart.rules.preempt) / 160.f;
+            float fadeOut = (pass - chart.time) / 180.f;
+            int alpha = int(160 * std::clamp(std::min(fadeIn, fadeOut), 0.f, 1.f));
+            if (alpha) {
+                Point point{points.from.horizontal + (points.to.horizontal - points.from.horizontal) * fraction,
+                            points.from.vertical + (points.to.vertical - points.from.vertical) * fraction};
+                skin.draw(hit::Disc, view.target(point), 2.7f, C2D_Color32(203, 209, 252, alpha));
+            }
+        }
+    }
+}
+
+void Renderer::gameplayPrompt(bool top)
+{
+    Canvas canvas{buffer, menuFont, art, backgrounds};
+    int center = top ? 200 : 160;
+    if (!top && app.seekingIntro()) {
+        rounded(72, 94, 176, 44, 12, navy);
+        canvas.text("Skipping intro", center, 115, 21, 164, white, true);
+        return;
+    }
+    if (!top && app.introSkipTarget()) {
+        rounded(Chart::skipLeft, Chart::skipTop, 320 - Chart::skipLeft, 40, 9, navy);
+        canvas.text("Skip intro", 256, 213, 19, 116, white, true);
+        canvas.text("SELECT", 256, 230, 13, 116, cyan, true);
+    }
+    if (top != (app.controls.mode == Mode::Tablet) || !app.music.clock.running)
+        return;
+    if (int count = app.chart.countdown()) {
+        char digit[] = {char('0' + count), 0};
+        C2D_DrawCircleSolid(center, 45, 0, 24, navy);
+        canvas.text(digit, center, 45, 37, 45, white, true);
+    } else if (const auto* period = app.chart.currentBreak()) {
+        char line[32];
+        int remaining = period->end - app.chart.time;
+        std::snprintf(line, sizeof(line), "Break  %ds", (remaining + 999) / 1000);
+        rounded(center - 67, 16, 134, 37, 9, navy);
+        canvas.text(line, center, 30, 19, 120, white, true);
+        float fraction = float(remaining) / (period->end - period->start);
+        C2D_DrawRectSolid(center - 54, 43, 0, 108, 3, track);
+        C2D_DrawRectSolid(center - 54, 43, 0, 108 * fraction, 3, cyan);
+    }
 }
 
 void Renderer::sideMeters(float shift)

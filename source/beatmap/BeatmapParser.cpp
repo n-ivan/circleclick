@@ -10,7 +10,41 @@
 
 namespace practice {
 
-static bool loadSlider(Beatmap& map, Note& note, char* line, int format)
+struct SliderTiming {
+    double time = 0, beat = 500, speed = 1;
+    bool ticks = true;
+};
+
+static std::vector<SliderTiming> sliderTimings(std::vector<Timing>& timing)
+{
+    std::stable_sort(timing.begin(), timing.end(), [](const Timing& left, const Timing& right) {
+        return left.time < right.time;
+    });
+    std::vector<SliderTiming> result;
+    SliderTiming state;
+    for (auto point = timing.begin(); point != timing.end();) {
+        const Timing* inherited = nullptr;
+        bool hasBeat = false;
+        state.time = point->time;
+        do {
+            if (!point->uninherited)
+                inherited = &*point;
+            else if (!hasBeat && point->length > 0) {
+                state.beat = point->length;
+                hasBeat = true;
+            }
+            ++point;
+        } while (point != timing.end() && point->time == state.time);
+        const double length = inherited ? inherited->length : 0;
+        state.speed = length < 0 ? std::clamp(-100 / length, .1, 10.) : 1;
+        state.ticks = !std::isnan(length);
+        result.push_back(state);
+    }
+    return result;
+}
+
+static bool loadSlider(Beatmap& map, Note& note, char* line, int format,
+                       const std::vector<SliderTiming>& timings)
 {
     char* curve = line;
     for (int field = 0; field < 5; ++field) {
@@ -25,22 +59,16 @@ static bool loadSlider(Beatmap& map, Note& note, char* line, int format)
     if (!end || std::sscanf(end, ",%d,%lf", &spans, &length) != 2)
         return false;
     *end = 0;
-    double beat = 500, speed = 1;
-    for (const auto& point : map.timing) {
-        if (point.time > note.time)
-            break;
-        if (point.length > 0) {
-            beat = point.length;
-            speed = 1;
-        } else if (point.length < 0) {
-            speed = std::clamp(-100 / point.length, .1, 10.0);
-        }
-    }
+    auto upper = std::upper_bound(timings.begin(), timings.end(), note.time,
+                                  [](int time, const SliderTiming& timing) { return time < timing.time; });
+    SliderTiming timing = upper == timings.begin() ? SliderTiming{} : *std::prev(upper);
     double distance = 100 * map.sliderMultiplier;
-    double spacing = distance * (format < 8 ? 1 : speed) / map.tickRate;
+    double spacing = timing.ticks ? distance * (format < 8 ? 1 : timing.speed) / map.tickRate : INFINITY;
+    if (!(map.tickRate > 0 && std::isfinite(map.tickRate)))
+        return false;
     note.slider = map.paths.size();
     map.paths.emplace_back();
-    return map.paths.back().build(note.point, curve, spans, length, distance * speed / beat, spacing);
+    return map.paths.back().build(note.point, curve, spans, length, distance * timing.speed / timing.beat, spacing);
 }
 
 bool extension(const std::string& path, const char* suffix)
@@ -67,6 +95,8 @@ bool Beatmap::load(const std::string& filename, bool full)
     path = filename;
     std::string folder = path.substr(0, path.find_last_of('/'));
     std::string section;
+    std::vector<SliderTiming> tempos;
+    bool timingDirty = true;
     int format = 0, mode = 0;
     int number = 0, comboColor = -1;
     bool afterSpinner = false;
@@ -110,9 +140,15 @@ bool Beatmap::load(const std::string& filename, bool full)
                     ++sliders;
                 if (full) {
                     Note note{{float(column), float(row)}, time + (format < 5 ? 24 : 0), number, comboColor};
-                    if ((type & 2) && !loadSlider(*this, note, text, format)) {
-                        valid = false;
-                        break;
+                    if (type & 2) {
+                        if (timingDirty) {
+                            tempos = sliderTimings(timing);
+                            timingDirty = false;
+                        }
+                        if (!loadSlider(*this, note, text, format, tempos)) {
+                            valid = false;
+                            break;
+                        }
                     }
                     notes.push_back(note);
                 }
@@ -141,12 +177,23 @@ bool Beatmap::load(const std::string& filename, bool full)
                 palette[index - 1] = value;
             }
         } else if (section == "[TimingPoints]" && full) {
-            Timing point;
-            if (std::sscanf(text, "%lf,%lf", &point.time, &point.length) == 2 && timing.size() < 8192) {
+            Timing point{};
+            int flag = -1;
+            int fields = std::sscanf(text, "%lf,%lf,%*d,%*d,%*d,%*d,%d", &point.time, &point.length, &flag);
+            if (fields >= 2 && std::isfinite(point.time) && !std::isinf(point.length) && timing.size() < 8192) {
+                point.uninherited = fields == 3 ? flag != 0 : point.length > 0;
                 point.time += format < 5 ? 24 : 0;
                 timing.push_back(point);
+                timingDirty = true;
             }
         } else if (section == "[Events]") {
+            BreakPeriod period{};
+            if (full && (std::sscanf(text, "2 ,%d ,%d", &period.start, &period.end) == 2 ||
+                         std::sscanf(text, "Break ,%d ,%d", &period.start, &period.end) == 2) &&
+                period.start >= 0 && period.end > period.start && period.end <= 86400000 && breaks.size() < 8192) {
+                int shift = format < 5 ? 24 : 0;
+                breaks.push_back({period.start + shift, period.end + shift});
+            }
             char name[512];
             if (background.empty() && (std::sscanf(text, "0, %*d, \"%511[^\"]", name) == 1 ||
                 std::sscanf(text, "Background, %*d, \"%511[^\"]", name) == 1))
@@ -156,6 +203,8 @@ bool Beatmap::load(const std::string& filename, bool full)
             colon += std::strspn(colon, " \t");
             if (!std::strcmp(text, "AudioFilename")) audio = relativeFile(folder, colon);
             else if (!std::strcmp(text, "PreviewTime")) previewTime = std::atoi(colon);
+            else if (!std::strcmp(text, "Countdown")) countdown = std::atoi(colon);
+            else if (!std::strcmp(text, "CountdownOffset")) countdownOffset = std::atoi(colon);
             else if (!std::strcmp(text, "Mode")) mode = std::atoi(colon);
             else if (!std::strcmp(text, "Title")) title = colon;
             else if (!std::strcmp(text, "Artist")) artist = colon;
@@ -181,6 +230,17 @@ bool Beatmap::load(const std::string& filename, bool full)
         return false;
     drain = std::clamp(drain, 0.f, 10.f);
     if (full) {
+        if (timingDirty)
+            sliderTimings(timing);
+        std::sort(breaks.begin(), breaks.end(), [](BreakPeriod left, BreakPeriod right) { return left.start < right.start; });
+        size_t merged = 0;
+        for (BreakPeriod item : breaks) {
+            if (merged && item.start <= breaks[merged - 1].end)
+                breaks[merged - 1].end = std::max(breaks[merged - 1].end, item.end);
+            else
+                breaks[merged++] = item;
+        }
+        breaks.resize(merged);
         std::stable_sort(notes.begin(), notes.end(), [](const Note& left, const Note& right) {
             return left.time < right.time;
         });
