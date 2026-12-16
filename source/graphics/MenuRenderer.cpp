@@ -412,6 +412,10 @@ void Renderer::results(StereoView view)
 
 void Renderer::menuScreen(bool top, float eye)
 {
+    if (app.menu.page == Page::Storage) {
+        storageScreen(top);
+        return;
+    }
     Canvas canvas{buffer, menuFont, art, backgrounds};
     const Menu& menu = app.menu;
     if (top && menu.paused()) {

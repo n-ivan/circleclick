@@ -3,6 +3,7 @@
 #include "audio/Audio.hpp"
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
+#include "core/StorageView.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "input/Controls.hpp"
@@ -11,6 +12,8 @@
 #include <citro3d.h>
 
 namespace practice {
+
+class Renderer;
 
 struct Application {
     Point cursor{256, 192};
@@ -22,6 +25,10 @@ struct Application {
     Beatmap selected;
     Menu menu;
     Profile profile;
+    Storage storage{"sdmc:/3ds/circleclick"};
+    StorageView storageView;
+    StorageUsage storageUsage;
+    const char* storageMessage = nullptr;
     Result previousBest;
     bool newRecord = false;
     bool profileInvalid = false;
@@ -40,6 +47,9 @@ struct Application {
     Grade feedback = Grade::None;
 
     void run(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
+    void refreshLibrary();
+    bool storageIncomplete() const { return storageScanFailed; }
+    bool storageBusy() const { return storagePending != Action::None; }
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
@@ -49,14 +59,18 @@ private:
     void calibrate(u32 down);
     void bindKey(u32 down);
     void browse(Page page = Page::Library);
-    bool choose(u32 down);
+    bool choose(u32 down, Renderer& renderer);
+    void serviceStorage(Renderer& renderer);
+    void refreshStorage();
     bool pauseShortcut(u32 down);
     void updateMenuMusic();
     void saveControls();
     void saveProfile();
     void finishPlay();
     void restart();
-    bool input();
+    bool input(Renderer& renderer);
+    Action storagePending = Action::None;
+    bool storageScanFailed = false;
 };
 
 }

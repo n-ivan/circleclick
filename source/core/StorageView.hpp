@@ -1,0 +1,40 @@
+#pragma once
+
+#include "core/Menu.hpp"
+#include "core/Storage.hpp"
+
+namespace practice {
+
+struct StorageView {
+    enum class Screen { Overview, Cache, Folders, Charts };
+    static constexpr int top = 24, step = 28, rows = 6, bottom = top + step * rows;
+    static constexpr int footer = 197;
+    static constexpr Action overview[] = {Action::None, Action::ManageBeatmaps, Action::Import,
+                                          Action::ResetSettings, Action::ResetScores};
+    static constexpr Action cache[] = {Action::StorageBudget, Action::CleanCache, Action::ClearCache};
+    Screen screen = Screen::Overview;
+    std::string folder;
+    int focus = 0;
+    int first = 0;
+    int direction = 1;
+    Action confirmation = Action::None;
+    bool confirmYes = false;
+
+    void showFolders(const Storage& storage);
+    void refresh(const Storage& storage);
+    Action press(const Storage& storage, Button button);
+    Action touch(const Storage& storage, bool contact, int column, int row);
+    void cancelTouch() { touching = false; }
+    int count(const Storage& storage) const;
+    bool browsing() const { return screen == Screen::Folders || screen == Screen::Charts; }
+
+private:
+    int folderFocus = 0;
+    bool touching = false, dragged = false;
+    int touchColumn = 0, touchRow = 0, touchFirst = 0;
+    void reveal(int count);
+    Action confirm(Action action);
+    Action tap(const Storage& storage, int column, int row);
+};
+
+}

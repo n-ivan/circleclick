@@ -44,6 +44,8 @@ public:
     void toggleFavourite(const std::string& audio);
     bool load(const std::string& base);
     bool save(const std::string& base);
+    enum class Reset { Failed, Saved, Complete };
+    Reset resetScores(const std::string& base);
 
 private:
     std::map<std::string, Record> records;

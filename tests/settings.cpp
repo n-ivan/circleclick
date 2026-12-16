@@ -19,8 +19,8 @@ TEST_CASE("Settings - drag across a full volume range without activating adjacen
     menu.press(Button::Down);
     CHECK(menu.press(Button::Left) == Action::HitVolume);
     CHECK(menu.sliderValue == -1);
-    menu.press(Button::Previous);
-    menu.press(Button::Previous);
+    menu.press(Button::Next);
+    menu.press(Button::Next);
     CHECK(menu.touch(true, 184, 60) == Action::Dim);
     CHECK(menu.sliderValue == 50);
 }

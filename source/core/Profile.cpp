@@ -1,4 +1,5 @@
 #include "core/Profile.hpp"
+#include <sys/stat.h>
 #include <cerrno>
 #include <cstdio>
 #include <iomanip>
@@ -121,6 +122,29 @@ bool Profile::save(const std::string& base)
         return false;
     ++generation;
     return true;
+}
+
+Profile::Reset Profile::resetScores(const std::string& base)
+{
+    for (const auto* extension : {".a", ".b"}) {
+        struct stat info{};
+        auto path = base + extension;
+#ifdef __3DS__
+        int result = stat(path.c_str(), &info);
+#else
+        int result = lstat(path.c_str(), &info);
+#endif
+        if (result ? errno != ENOENT : !S_ISREG(info.st_mode))
+            return Reset::Failed;
+    }
+    Profile cleared;
+    cleared.favourites = favourites;
+    cleared.generation = generation;
+    if (!cleared.save(base))
+        return Reset::Failed;
+    *this = std::move(cleared);
+    // A later fallback to the other slot must not restore the scores.
+    return save(base) ? Reset::Complete : Reset::Saved;
 }
 
 bool Profile::readSlot(const std::string& path)

@@ -66,7 +66,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
                       && !app.music.error() && !app.chart.finished();
     bool showingResults = !menu && !app.music.error() && app.chart.finished();
     bool songInfo = app.menu.page == Page::Library && !app.menu.groups.empty();
-    bool stereo = playingTop || showingResults || (menu && (app.menu.paused() || songInfo || homeScene.ready()));
+    bool stereo = playingTop || showingResults ||
+                  (menu && app.menu.page != Page::Storage && (app.menu.paused() || songInfo || homeScene.ready()));
     float depth = rightEye && stereo ? osGet3DSliderState() : 0;
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);

@@ -6,10 +6,12 @@
 
 namespace practice {
 
-enum class Page { Home, Library, Settings, Stats, Pause, Countdown, Hidden };
+enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden };
 class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume,
-                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit };
+                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Favourite, Reset, Resume, Restart, Songs, Exit,
+                    OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
+                    ResetSettings, ResetScores, DeleteChart, DeleteFolder };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 
@@ -44,6 +46,8 @@ struct Menu {
     static constexpr int settingsTop = 44, settingsStep = 37, settingsBack = 198;
     static constexpr int sliderLeft = 121, sliderWidth = 126;
     static constexpr int tabs = 4;
+    int visibleTabs() const { return tabs + (settingsOrigin == Page::Home); }
+    int tabWidth() const { return 320 / visibleTabs(); }
     int tab = 0;
     int sliderValue = -1;
     int settingCount() const;

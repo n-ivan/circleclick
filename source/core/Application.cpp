@@ -16,6 +16,13 @@ std::uint64_t monotonicMs()
 
 constexpr char configPath[] = "sdmc:/3ds/circleclick/controls.cfg";
 constexpr char profilePath[] = "sdmc:/3ds/circleclick/profile";
+constexpr char songsPath[] = "sdmc:/3ds/circleclick/Songs";
+
+void createAppDirectory()
+{
+    mkdir("sdmc:/3ds", 0777);
+    mkdir("sdmc:/3ds/circleclick", 0777);
+}
 }
 
 void Application::browse(Page page)
@@ -32,7 +39,7 @@ void Application::browse(Page page)
 
 void Application::updateMenuMusic()
 {
-    if (songs.empty() || !audio.available())
+    if (!audio.available())
         return;
     menuMusic.update(menu, songs, controls.menuMusicPaused, music);
     if (!controls.menuMusicPaused)
@@ -95,7 +102,7 @@ bool Application::pauseShortcut(u32 down)
     return true;
 }
 
-bool Application::choose(u32 down)
+bool Application::choose(u32 down, Renderer& renderer)
 {
     menu.tick();
     bool touching = hidKeysHeld() & KEY_TOUCH;
@@ -117,11 +124,54 @@ bool Application::choose(u32 down)
     else if (down & KEY_DLEFT) button = Button::Left;
     else if (down & KEY_DRIGHT) button = Button::Right;
     int previous = menu.selected();
-    Action action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
-                                          : menu.press(button);
+    Action action;
+    if (menu.page == Page::Storage) {
+        if (button != Button::None) {
+            storageView.cancelTouch();
+            waitForLift = touching;
+        }
+        action = button == Button::None ? storageView.touch(storage, touching && !waitForLift, touch.px, touch.py)
+                                        : storageView.press(storage, button);
+    } else {
+        action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
+                                        : menu.press(button);
+    }
     if (menu.selected() != previous || menu.page != Page::Library)
         loadFailed = false;
     switch (action) {
+    case Action::OpenStorage:
+        if (menu.page == Page::Settings && !menu.paused()) {
+            menu.show(Page::Storage);
+            music.pause(true);
+            menuMusic.stop(music);
+            audio.clear();
+            renderer.suspendArtwork();
+            storageView = {};
+            waitForLift = touching;
+            storageMessage = nullptr;
+            storageScanFailed = false;
+            storagePending = action;
+        }
+        break;
+    case Action::CloseStorage:
+        menu.show(Page::Settings);
+        storage.folders.clear();
+        break;
+    case Action::Import:
+        break;
+    case Action::StorageBudget:
+    case Action::ManageBeatmaps:
+    case Action::CleanCache:
+    case Action::ClearCache:
+    case Action::ResetSettings:
+    case Action::ResetScores:
+    case Action::DeleteChart:
+    case Action::DeleteFolder:
+        if (menu.page == Page::Storage) {
+            storageMessage = nullptr;
+            storagePending = action;
+        }
+        break;
     case Action::BindFirst:
     case Action::BindSecond:
         binding = action == Action::BindFirst ? 0 : 1;
@@ -225,22 +275,118 @@ bool Application::choose(u32 down)
         saveControls();
         sliderDirty = false;
     }
-    if (menu.page != Page::Hidden && !menu.paused())
+    if (menu.page != Page::Hidden && menu.page != Page::Storage && !menu.paused())
         updateMenuMusic();
     return true;
 }
 
+void Application::refreshStorage()
+{
+    storageUsage = storage.usage();
+    if (storageView.browsing()) {
+        storageScanFailed = !storage.scan();
+        storageView.refresh(storage);
+    }
+}
+
+void Application::refreshLibrary()
+{
+    menuMusic.stop(music);
+    songs = scanSongs(songsPath);
+    menu.group(songs);
+    menu.refresh(songs, profile);
+    loadFailed = false;
+    if (menu.page == Page::Storage)
+        refreshStorage();
+}
+
+void Application::serviceStorage(Renderer& renderer)
+{
+    if (!storageBusy() || !music.tryStop())
+        return;
+    const auto action = storagePending;
+    storagePending = Action::None;
+    switch (action) {
+    case Action::OpenStorage:
+        refreshStorage();
+        break;
+    case Action::ManageBeatmaps:
+        storageScanFailed = !storage.scan();
+        storageView.showFolders(storage);
+        break;
+    case Action::StorageBudget:
+    case Action::ResetSettings: {
+        Controls next = action == Action::ResetSettings ? Controls{} : controls;
+        if (action == Action::StorageBudget)
+            next.cacheMiB = stepCacheLimit(controls.cacheMiB, storageView.direction);
+        createAppDirectory();
+        saveFailed = !saveSettings(next, configPath);
+        if (saveFailed) {
+            storageMessage = "Settings could not be saved";
+            break;
+        }
+        controls = next;
+        sliderDirty = false;
+        audio.volume(controls.hitVolume);
+        music.volume(controls.musicVolume);
+        bool ok = renderer.manageCache(controls.cacheMiB, false);
+        storageUsage = storage.usage();
+        storageMessage = ok ? (action == Action::ResetSettings ? "Settings reset" : "Cache limit saved") :
+                              "Settings saved. Cache cleanup failed.";
+        break;
+    }
+    case Action::CleanCache:
+    case Action::ClearCache: {
+        bool clear = action == Action::ClearCache;
+        bool ok = renderer.manageCache(controls.cacheMiB, clear);
+        storageUsage = storage.usage();
+        storageMessage = ok ? (clear ? "Artwork cache cleared" : "Unused artwork cleaned") : "Cache cleanup failed";
+        break;
+    }
+    case Action::ResetScores: {
+        createAppDirectory();
+        auto result = profile.resetScores(profilePath);
+        if (result != Profile::Reset::Failed) {
+            profileInvalid = false;
+            previousBest = {};
+            newRecord = false;
+            menu.refresh(songs, profile);
+        }
+        storageUsage = storage.usage();
+        profileSaveFailed = result == Profile::Reset::Failed;
+        storageMessage = result == Profile::Reset::Complete ? "Scores reset" :
+                         result == Profile::Reset::Saved ? "Scores reset. Backup update failed." : "Scores could not be reset";
+        break;
+    }
+    case Action::DeleteChart:
+    case Action::DeleteFolder: {
+        bool removed = false;
+        if (action == Action::DeleteFolder) {
+            removed = storage.removeFolder(storage.folders[storageView.focus].name);
+        } else if (auto folder = storage.find(storageView.folder)) {
+            removed = storage.removeChart(folder->name, folder->charts[storageView.focus].file);
+        }
+        refreshLibrary();
+        bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
+        storageUsage = storage.usage();
+        storageMessage = !removed ? "Delete incomplete. Library refreshed." :
+                         !cacheOk ? "Deleted. Cache cleanup failed." : "Deleted. Records kept.";
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 void Application::saveControls()
 {
-    mkdir("sdmc:/3ds", 0777);
-    mkdir("sdmc:/3ds/circleclick", 0777);
-    saveFailed = !controls.save(configPath);
+    createAppDirectory();
+    saveFailed = !saveSettings(controls, configPath);
 }
 
 void Application::saveProfile()
 {
-    mkdir("sdmc:/3ds", 0777);
-    mkdir("sdmc:/3ds/circleclick", 0777);
+    createAppDirectory();
     profileSaveFailed = profileInvalid || !profile.save(profilePath);
 }
 
@@ -270,7 +416,7 @@ void Application::restart()
     music.start(audio.available(), selected.audio);
 }
 
-bool Application::input()
+bool Application::input(Renderer& renderer)
 {
     hidScanInput();
     u32 down = hidKeysDown();
@@ -298,7 +444,7 @@ bool Application::input()
         return true;
     }
     bool navigating = menu.page != Page::Hidden;
-    bool repeat = menu.page == Page::Library || menu.adjustable();
+    bool repeat = menu.page == Page::Library || (menu.page == Page::Storage && storageView.browsing()) || menu.adjustable();
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN;
     bool otherInput = (down & ~padKeys) || (hidKeysHeld() & KEY_TOUCH);
     switch (menuPad.update(pad.dx, pad.dy, navigating && !otherInput, repeat)) {
@@ -319,7 +465,7 @@ bool Application::input()
     if (menu.page == Page::Pause && pauseShortcut(down))
         return true;
     if (menu.page != Page::Hidden)
-        return choose(down);
+        return choose(down, renderer);
     if (music.error() || chart.finished()) {
         if (!(hidKeysHeld() & KEY_TOUCH))
             waitForLift = false;
@@ -386,19 +532,20 @@ bool Application::input()
 
 void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
-    controls.load(configPath);
+    loadSettings(controls, configPath);
     audio.volume(controls.hitVolume);
     music.volume(controls.musicVolume);
     profileInvalid = !profile.load(profilePath);
-    songs = scanSongs("sdmc:/3ds/circleclick/Songs");
-    menu.group(songs);
+    refreshLibrary();
     Renderer renderer(*this);
     if (!renderer.ready())
         return;
     while (aptMainLoop()) {
-        if (!input())
+        serviceStorage(renderer);
+        if (!storageBusy() && !input(renderer))
             break;
-        renderer.updateBackgrounds();
+        if (menu.page != Page::Storage)
+            renderer.updateBackgrounds();
         if (loading && music.tryStop() && renderer.artworkSettled()) {
             loading = false;
             restart();

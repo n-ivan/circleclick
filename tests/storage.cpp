@@ -1,0 +1,264 @@
+#include <doctest/doctest.h>
+#include "beatmap/BeatmapParser.hpp"
+#include "core/Profile.hpp"
+#include "core/StorageView.hpp"
+#include "input/Controls.hpp"
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
+
+using namespace practice;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct Fixture {
+    fs::path root;
+
+    Fixture()
+    {
+        static int fixture = 0;
+        root = "build/storage-test." + std::to_string(getpid()) + "." + std::to_string(++fixture);
+        REQUIRE(fs::create_directory(root));
+    }
+
+    ~Fixture()
+    {
+        std::error_code error;
+        fs::remove_all(root, error);
+    }
+
+    void write(const fs::path& path, const std::string& data)
+    {
+        auto target = root / path;
+        fs::create_directories(target.parent_path());
+        std::ofstream file(target, std::ios::binary);
+        file << data;
+        file.close();
+        REQUIRE(file.good());
+    }
+};
+
+const std::string chart = "osu file format v14\n[General]\nAudioFilename: song.ogg\n"
+                          "[Metadata]\nTitle: First song\nVersion: Easy\n"
+                          "[HitObjects]\n256,192,1000,1,0,0:0:0:0:\n";
+
+}
+
+TEST_CASE("Storage - report usage and sort folders and difficulties with broken chart warnings")
+{
+    Fixture fixture;
+    fixture.write("Songs/Large/effects/hit.wav", std::string(2048, 'x'));
+    fixture.write("Songs/Large/song.ogg", "audio");
+    fixture.write("Songs/Large/easy.osu", chart);
+    fixture.write("Songs/Large/slider.osu", chart + "0,0,1500,2,0,invalid\n");
+    fixture.write("Songs/Small/missing.OSU", chart);
+    fixture.write("cache/backgrounds/texture.bin", "texture");
+    Storage storage(fixture.root.string());
+
+    fixture.write("profile.a", "first");
+    fixture.write("profile.b", "second");
+    fixture.write("controls.cfg", "settings");
+    fixture.write("Import/song.osz", "zip");
+    auto usage = storage.usage();
+    CHECK(usage.scores == 11);
+    CHECK(usage.settings == 8);
+    CHECK(usage.archives == 3);
+    CHECK(usage.songsKnown);
+    CHECK(usage.songs == 2048 + 5 + chart.size() * 3 + std::string("0,0,1500,2,0,invalid\n").size());
+    CHECK(usage.cacheKnown);
+    CHECK(usage.cache == 7);
+    CHECK(usage.freeKnown);
+    REQUIRE(storage.scan());
+    REQUIRE(storage.folders.size() == 2);
+    CHECK(storage.folders[0].name == "Large");
+    CHECK(storage.folders[0].broken == 1);
+    REQUIRE(storage.folders[0].charts.size() == 2);
+    CHECK(storage.folders[0].charts[0].file == "slider.osu");
+    CHECK(storage.folders[0].charts[0].issue == StorageChart::Issue::Invalid);
+    CHECK(storage.folders[0].charts[1].name == "Easy");
+    REQUIRE(storage.folders[1].charts.size() == 1);
+    CHECK(storage.folders[1].charts[0].issue == StorageChart::Issue::MissingAudio);
+}
+
+TEST_CASE("Storage - refresh an empty library and delete only the confirmed files while keeping records")
+{
+    Fixture fixture;
+    Storage storage(fixture.root.string());
+    const auto songsPath = (fixture.root / "Songs").string();
+    const auto profilePath = (fixture.root / "profile").string();
+    const auto easy = songsPath + "/One/easy.osu";
+    Profile profile;
+    Menu menu;
+    auto refresh = [&] {
+        auto maps = scanSongs(songsPath.c_str());
+        menu.group(maps);
+        menu.refresh(maps, profile);
+        return maps;
+    };
+    CHECK(refresh().empty());
+    CHECK(menu.selected() == -1);
+    CHECK(storage.scan());
+
+    fixture.write("Songs/One/song.ogg", "audio");
+    fixture.write("Songs/One/easy.osu", chart);
+    fixture.write("Songs/One/hard.osu", chart);
+    fixture.write("Songs/One/effects/hit.wav", "audio");
+    fixture.write("Songs/outside.osu", "untouchable");
+    fs::create_symlink("../outside.osu", fixture.root / "Songs/One/linked.osu");
+    fs::create_directory_symlink("One", fixture.root / "Songs/Alias");
+    const auto added = refresh();
+    REQUIRE(added.size() == 2);
+    REQUIRE(menu.selected() == 0);
+    CHECK(added[menu.selected()].title == "First song");
+
+    Chart run;
+    run.next = run.perfect = 1;
+    REQUIRE(profile.finish(easy, run, 1000));
+    profile.toggleFavourite(added[menu.selected()].audio);
+    REQUIRE(profile.save(profilePath));
+
+    CHECK_FALSE(storage.removeChart("One", "../outside.osu"));
+    CHECK_FALSE(storage.removeChart("One", "linked.osu"));
+    CHECK_FALSE(storage.removeFolder("Alias"));
+    CHECK_FALSE(storage.removeFolder(".."));
+    CHECK_FALSE(storage.removeChart("One", "song.ogg"));
+    REQUIRE(storage.removeChart("One", "easy.osu"));
+    CHECK(fs::is_regular_file(fixture.root / "Songs/One/song.ogg"));
+    CHECK(refresh().size() == 1);
+    REQUIRE(storage.removeFolder("One"));
+    CHECK(refresh().empty());
+    CHECK(menu.selected() == -1);
+    CHECK(fs::is_regular_file(fixture.root / "Songs/outside.osu"));
+    Profile restored;
+    REQUIRE(restored.load(profilePath));
+    CHECK(restored.record(easy).plays == 1);
+    CHECK(restored.totals.plays == 1);
+    CHECK(restored.favourite(songsPath + "/One/song.ogg"));
+}
+
+TEST_CASE("Storage - settings recover an interrupted replacement and only apply a written reset")
+{
+    Fixture fixture;
+    const auto path = (fixture.root / "controls.cfg").string();
+    Controls modified;
+    modified.offset = 38;
+    modified.musicVolume = 25;
+    REQUIRE(saveSettings(modified, path));
+    fs::rename(path, path + ".backup");
+    fixture.write("controls.cfg.new", "incomplete");
+    Controls loaded;
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 38);
+    CHECK(loaded.musicVolume == 25);
+
+    fs::remove(path + ".new");
+    fs::create_directory(path + ".new");
+    CHECK_FALSE(saveSettings(Controls{}, path));
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 38);
+
+    fs::remove(path + ".new");
+    REQUIRE(saveSettings(Controls{}, path));
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 0);
+    CHECK(loaded.musicVolume == 100);
+    CHECK_FALSE(fs::exists(path + ".backup"));
+    CHECK(stepCacheLimit(64, -1) == 32);
+    CHECK(stepCacheLimit(0, -1) == 256);
+    CHECK(stepCacheLimit(256, 1) == 0);
+}
+
+TEST_CASE("Storage - score reset preserves favourites and neither slot restores removed scores")
+{
+    Fixture fixture;
+    const auto base = (fixture.root / "profile").string();
+    Profile profile;
+    Chart run;
+    run.next = run.perfect = 1;
+    REQUIRE(profile.finish("deleted difficulty", run, 500));
+    profile.toggleFavourite("music.ogg");
+    REQUIRE(profile.save(base));
+    fs::create_directory(base + ".b");
+    CHECK(profile.resetScores(base) == Profile::Reset::Failed);
+    CHECK(profile.record("deleted difficulty").plays == 1);
+    fs::remove(base + ".b");
+    REQUIRE(profile.save(base));
+    REQUIRE(profile.resetScores(base) == Profile::Reset::Complete);
+    CHECK(profile.totals.plays == 0);
+    for (auto slot : {".a", ".b"}) {
+        const auto file = base + slot;
+        fs::rename(file, file + ".held");
+        Profile restored;
+        REQUIRE(restored.load(base));
+        CHECK(restored.record("deleted difficulty").plays == 0);
+        CHECK(restored.totals.milliseconds == 0);
+        CHECK(restored.favourite("music.ogg"));
+        fs::rename(file + ".held", file);
+    }
+    fixture.write("profile.a", "corrupt");
+    fixture.write("profile.b", "corrupt");
+    Profile damaged;
+    CHECK_FALSE(damaged.load(base));
+    REQUIRE(damaged.resetScores(base) == Profile::Reset::Complete);
+    CHECK(damaged.load(base));
+}
+
+TEST_CASE("Storage - Home-only settings, import action and explicit destructive confirmations")
+{
+    Menu menu;
+    menu.show(Page::Pause);
+    menu.show(Page::Settings);
+    CHECK(menu.visibleTabs() == 4);
+    CHECK(menu.press(Button::Previous) == Action::None);
+    menu.show(Page::Storage);
+    CHECK(menu.page == Page::Settings);
+    menu.press(Button::Back);
+    CHECK(menu.page == Page::Pause);
+
+    menu.show(Page::Home);
+    menu.show(Page::Settings);
+    CHECK(menu.visibleTabs() == 5);
+    REQUIRE(menu.press(Button::Previous) == Action::OpenStorage);
+    menu.show(Page::Storage);
+    REQUIRE(menu.page == Page::Storage);
+
+    Storage storage("unused");
+    StorageView view;
+    auto tap = [&](int column, int row) {
+        REQUIRE(view.touch(storage, true, column, row) == Action::None);
+        return view.touch(storage, false, 0, 0);
+    };
+    CHECK(tap(80, StorageView::top + 2 * StorageView::step + 5) == Action::Import);
+    CHECK(tap(80, StorageView::top + 5) == Action::None);
+    REQUIRE(view.screen == StorageView::Screen::Cache);
+    CHECK(tap(290, StorageView::top + 5) == Action::StorageBudget);
+    CHECK(tap(30, StorageView::top + 5) == Action::StorageBudget);
+    CHECK(view.direction == -1);
+    CHECK(tap(80, StorageView::top + StorageView::step + 5) == Action::None);
+    REQUIRE(view.confirmation == Action::CleanCache);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(view.confirmation == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(tap(230, 160) == Action::CleanCache);
+    CHECK(view.press(storage, Button::Down) == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    REQUIRE(view.confirmation == Action::ClearCache);
+    CHECK(view.press(storage, Button::Right) == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::ClearCache);
+
+    storage.folders = {{"Example", 100, {{"hard.osu", "Hard", 100}}}};
+    view.showFolders(storage);
+    CHECK(tap(240, StorageView::footer + 5) == Action::None);
+    CHECK(view.confirmation == Action::DeleteFolder);
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    REQUIRE(view.screen == StorageView::Screen::Charts);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(view.confirmation == Action::DeleteChart);
+    CHECK(tap(230, 160) == Action::DeleteChart);
+    menu.show(Page::Settings);
+    CHECK(menu.page == Page::Settings);
+    CHECK(menu.press(Button::Back) == Action::None);
+    CHECK(menu.page == Page::Home);
+}

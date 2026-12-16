@@ -43,10 +43,11 @@ void Renderer::settings()
     }
     const auto& menu = app.menu;
     const auto& controls = app.controls;
-    const char* tabs[Menu::tabs] = {"Controls", "Audio", "Gameplay", "Visuals"};
-    for (int i = 0; i < Menu::tabs; ++i) {
-        rounded(80 * i + 2, 5, 76, 31, 8, menu.tab == i ? pink : slate);
-        canvas.text(tabs[i], 80 * i + 40, 20, 16, 69, white, true);
+    const char* tabs[] = {"Controls", "Audio", "Gameplay", "Visuals", "Storage"};
+    int width = menu.tabWidth();
+    for (int i = 0; i < menu.visibleTabs(); ++i) {
+        rounded(width * i + 2, 5, width - 4, 31, 8, menu.tab == i ? pink : slate);
+        canvas.text(tabs[i], width * i + width / 2, 20, 16, width - 8, white, true);
     }
     for (int i = 0; i < menu.settingCount(); ++i) {
         int y = Menu::settingsTop + Menu::settingsStep * i;

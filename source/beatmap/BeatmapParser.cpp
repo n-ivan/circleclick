@@ -6,6 +6,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <strings.h>
+#include <sys/stat.h>
 
 namespace practice {
 
@@ -192,20 +193,31 @@ bool Beatmap::load(const std::string& filename, bool full)
 
 std::vector<Beatmap> scanSongs(const char* root)
 {
+    auto type = [](const std::string& path) {
+        struct stat info{};
+#ifdef __3DS__
+        return stat(path.c_str(), &info) ? 0 : int(info.st_mode);
+#else
+        return lstat(path.c_str(), &info) ? 0 : int(info.st_mode);
+#endif
+    };
     std::vector<Beatmap> songs;
-    auto parent = opendir(root);
+    auto parent = S_ISDIR(type(root)) ? opendir(root) : nullptr;
     if (!parent)
         return songs;
     while (auto entry = readdir(parent)) {
         if (entry->d_name[0] == '.')
             continue;
         std::string folder = std::string(root) + "/" + entry->d_name;
-        auto directory = opendir(folder.c_str());
+        auto directory = S_ISDIR(type(folder)) ? opendir(folder.c_str()) : nullptr;
         if (!directory)
             continue;
         while (auto item = readdir(directory)) {
+            if (!extension(item->d_name, ".osu"))
+                continue;
             Beatmap map;
-            if (extension(item->d_name, ".osu") && map.load(folder + "/" + item->d_name, false))
+            auto path = folder + "/" + item->d_name;
+            if (S_ISREG(type(path)) && map.load(path, false))
                 songs.push_back(std::move(map));
         }
         closedir(directory);

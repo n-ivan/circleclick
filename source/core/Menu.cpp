@@ -131,7 +131,9 @@ bool Menu::updateResume(std::uint64_t nowMs)
 
 void Menu::show(Page destination)
 {
-    if (destination == Page::Settings) {
+    if (destination == Page::Storage && (page != Page::Settings || settingsOrigin != Page::Home))
+        return;
+    if (destination == Page::Settings && page != Page::Storage) {
         tab = 0;
         settingsOrigin = page == Page::Pause ? Page::Pause : Page::Home;
     }
@@ -339,7 +341,10 @@ Action Menu::press(Button button)
         }
     } else if (page == Page::Settings) {
         if (button == Button::Previous || button == Button::Next) {
-            tab = (tab + (button == Button::Next ? 1 : -1) + tabs) % tabs;
+            int next = (tab + (button == Button::Next ? 1 : -1) + visibleTabs()) % visibleTabs();
+            if (next == tabs)
+                return Action::OpenStorage;
+            tab = next;
             focus = 0;
         }
         if (vertical)
@@ -419,7 +424,10 @@ Action Menu::tap(int column, int row)
         }
     } else if (page == Page::Settings) {
         if (row >= 5 && row < 37) {
-            tab = std::clamp(column / 80, 0, tabs - 1);
+            int next = std::clamp(column / tabWidth(), 0, visibleTabs() - 1);
+            if (next == tabs)
+                return Action::OpenStorage;
+            tab = next;
             focus = 0;
         } else if (row >= settingsBack && row < settingsBack + 33) {
             return press(Button::Back);

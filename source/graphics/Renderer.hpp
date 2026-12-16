@@ -56,6 +56,7 @@ private:
     Backgrounds backgrounds;
     void menuScreen(bool top, float eye = 0);
     void settings();
+    void storageScreen(bool top);
     void countdown(bool top);
     void results(StereoView view);
     void topScreen();
