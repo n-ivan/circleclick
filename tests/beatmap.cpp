@@ -41,6 +41,44 @@ TEST_CASE("Beatmap - invalid inputs, path validation and sorting")
     std::remove(path);
 }
 
+TEST_CASE("Beatmap - long segmented sliders load without relaxing individual curve limits")
+{
+    const char* path = "build/long-slider.osu";
+    auto writeSlider = [&](const std::string& curve) {
+        auto file = std::fopen(path, "wb");
+        REQUIRE(file);
+        std::fprintf(file, "osu file format v14\n[General]\nAudioFilename: song.mp3\n"
+                           "[HitObjects]\n100,100,500,2,0,B%s,1,720\n", curve.c_str());
+        std::fclose(file);
+    };
+    std::string joined;
+    for (int i = 1; i <= 720; ++i) {
+        int x = i % 360;
+        auto anchor = "|" + std::to_string(100 + (x <= 180 ? x : 360 - x)) + ":100";
+        joined += anchor + anchor;
+    }
+    REQUIRE(joined.size() > 4096);
+    writeSlider(joined);
+    Beatmap map;
+    REQUIRE(map.load(path, false));
+    REQUIRE(map.sliders == 1);
+    REQUIRE(map.load(path, true));
+    REQUIRE(map.paths.size() == 1);
+    CHECK(map.paths[0].duration() > 0);
+    CHECK(map.paths[0].at(map.notes[0].point, .25f).horizontal == doctest::Approx(280));
+    CHECK(map.paths[0].at(map.notes[0].point, 1).horizontal == doctest::Approx(100));
+
+    writeSlider(joined + joined);
+    CHECK_FALSE(map.load(path, false));
+    CHECK_FALSE(map.load(path, true));
+    std::string single;
+    for (int i = 1; i <= 256; ++i)
+        single += "|" + std::to_string(100 + i) + ":100";
+    writeSlider(single);
+    CHECK_FALSE(map.load(path, true));
+    std::remove(path);
+}
+
 TEST_CASE("Beatmap - summary, combo colours and spinner metadata")
 {
     const char* fixture = "build/combo-test.osu";

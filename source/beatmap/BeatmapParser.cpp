@@ -69,9 +69,10 @@ bool Beatmap::load(const std::string& filename, bool full)
     int format = 0, mode = 0;
     int number = 0, comboColor = -1;
     bool afterSpinner = false;
-    char line[4096];
+    std::vector<char> buffer(16 * 1024);
+    char* line = buffer.data();
     bool valid = true;
-    while (std::fgets(line, sizeof(line), file)) {
+    while (std::fgets(line, buffer.size(), file)) {
         if (!std::strchr(line, '\n') && !std::feof(file)) {
             valid = false;
             break;

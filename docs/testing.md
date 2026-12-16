@@ -22,7 +22,7 @@ When using a filter, check the number of cases run. A typo can select zero.
 
 | File under `tests/` | What it checks |
 | --- | --- |
-| `beatmap.cpp` | Parser input, paths, metadata, combo colours and sorting |
+| `beatmap.cpp` | Parser input, long segmented sliders, line limits, paths, metadata, combo colours and sorting |
 | `circles.cpp` | Hit windows, approach rate, stacking, accuracy, health and No Fail |
 | `sliders.cpp` | Paths, ticks, repeats, speed, release and recovery |
 | `spinners.cpp` | Rotation tracking, direction changes, lift and scoring |

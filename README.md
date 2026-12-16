@@ -65,6 +65,9 @@ Vorbis audio. Mapped notes use the chart's Circle Size, Approach Rate and
 Overall Difficulty. Older charts without AR use OD instead. Circle stacks
 are offset together with their hit areas. Slider paths support linear,
 Bézier, perfect arc and Catmull curves, inherited speed changes and repeats.
+The parser accepts lines shorter than 16 KiB. A slider can contain many
+joined Bézier segments, each with up to 256 control points including
+its start. Linear and Catmull paths retain the 256-point limit.
 
 If circles or slider paths would reach the screen edge, the game moves
 the whole pattern inward uniformly, leaving four pixels beyond the hit

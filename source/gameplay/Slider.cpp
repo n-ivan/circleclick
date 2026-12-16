@@ -65,11 +65,21 @@ bool flatten(Point origin, const char* curve, std::vector<Point>& output)
     if (!*curve || curve[1] != '|')
         return false;
     std::vector<Point> points{{}};
+    bool segmented = false;
     for (auto token = curve + 1; token; token = std::strchr(token + 1, '|')) {
         int column, row;
-        if (std::sscanf(token, "|%d:%d", &column, &row) != 2 || points.size() >= 256)
+        if (std::sscanf(token, "|%d:%d", &column, &row) != 2)
             return false;
-        points.push_back({column - origin.horizontal, row - origin.vertical});
+        Point next{column - origin.horizontal, row - origin.vertical};
+        // A repeated Bézier anchor ends one segment and starts the next.
+        if ((*curve == 'B' || *curve == 'P') && distanceSquared(points.back(), next) == 0) {
+            bezier(points.data(), points.size(), output);
+            points.clear();
+            segmented = true;
+        }
+        if (points.size() >= 256)
+            return false;
+        points.push_back(next);
     }
     if (*curve == 'L') {
         output = std::move(points);
@@ -84,16 +94,10 @@ bool flatten(Point origin, const char* curve, std::vector<Point>& output)
                                   catmull(before.vertical, start.vertical, end.vertical, after.vertical, amount)});
             }
         }
-    } else if (*curve == 'P' && points.size() == 3 && arc(points[1], points[2], output)) {
+    } else if (*curve == 'P' && !segmented && points.size() == 3 && arc(points[1], points[2], output)) {
         return true;
     } else if (*curve == 'B' || *curve == 'P') {
-        size_t first = 0;
-        for (size_t index = 1; index <= points.size(); ++index) {
-            if (index == points.size() || distanceSquared(points[index - 1], points[index]) == 0) {
-                bezier(points.data() + first, index - first, output);
-                first = index;
-            }
-        }
+        bezier(points.data(), points.size(), output);
     } else {
         return false;
     }
