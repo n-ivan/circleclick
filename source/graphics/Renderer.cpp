@@ -326,7 +326,7 @@ void Renderer::tablet()
     if (app.paused) {
         if (app.binding < 0)
             label(160, 184, "Tap screen for songs", mint, .44f);
-        label(160, 12, "D-pad Left / Right   Change mode", white, .43f);
+        label(160, 12, "Circle Pad or D-pad   Left / Right   Change mode", white, .38f);
         label(160, 35, modeName(), mint, .72f);
         if (app.saveFailed)
             label(160, 205, "Could not save controls to SD", coral, .42f);

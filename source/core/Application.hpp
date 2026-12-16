@@ -6,6 +6,7 @@
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "input/Controls.hpp"
+#include "input/MenuPad.hpp"
 #include <citro3d.h>
 
 namespace practice {
@@ -40,6 +41,7 @@ struct Application {
     bool menuPlaying() const { return !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
+    MenuPad menuPad;
     void browse(Page page = Page::Library);
     bool choose(u32 down);
     void updateMenuMusic();

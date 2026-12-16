@@ -2,7 +2,9 @@
 
 Tap **Play** to browse songs, **Settings** to adjust the input mode,
 offset and No Fail, or **Stats** to see library totals. Navigate with
-the D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
+the Circle Pad or D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
+Hold the Circle Pad to accelerate through a list. Return it to center
+after confirming a menu choice. Settings toggles change once per tilt.
 
 Raise the 3D slider on Home to bring the white lettering forward from
 the record. The railway and water recede toward the horizon while the
@@ -21,7 +23,7 @@ Enable **Settings → Performance stats** for FPS, average frame time and
 free linear memory, updated every 30 frames. During play the readout
 uses the screen opposite the playfield. SELECT still toggles hit timing.
 
-During gameplay, press START, then D-pad Left or Right
+During gameplay, press START, then tilt the Circle Pad or press D-pad Left or Right
 to change modes without resetting the score. Press START again to resume.
 
 | Mode | Target screen | Hit action |

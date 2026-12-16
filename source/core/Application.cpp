@@ -177,6 +177,19 @@ bool Application::input()
 {
     hidScanInput();
     u32 down = hidKeysDown();
+    circlePosition pad{};
+    hidCircleRead(&pad);
+    bool navigating = menu.page != Page::Hidden || (paused && binding < 0);
+    bool repeat = menu.page == Page::Library || (menu.page == Page::Settings && menu.focus == 1);
+    constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN;
+    bool otherInput = (down & ~padKeys) || (hidKeysHeld() & KEY_TOUCH);
+    switch (menuPad.update(pad.dx, pad.dy, navigating && !otherInput, repeat)) {
+    case Button::Up: down |= KEY_DUP; break;
+    case Button::Down: down |= KEY_DDOWN; break;
+    case Button::Left: down |= KEY_DLEFT; break;
+    case Button::Right: down |= KEY_DRIGHT; break;
+    default: break;
+    }
     if (menu.page != Page::Hidden)
         return choose(down);
     if (music.error() || chart.finished()) {
