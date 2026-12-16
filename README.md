@@ -30,6 +30,17 @@ The browser prioritizes selected artwork, then visible cards and nearby
 songs in the direction of travel. It keeps up to 16 textures (4 MiB) and
 reuses the least recently drawn slot outside that group.
 
+Decoded artwork is cached in `/3ds/circleclick/cache/backgrounds/` as
+GPU-ready textures (about 256 KiB each, shared by difficulties that use
+the same file). The game checks size, modification time and the first
+KiB of the source, plus a checksum of the cached pixels. Missing or
+damaged entries rebuild from the original. Writes stop below 17 MiB
+free. If caching fails, songs and artwork can still load normally.
+
+To reclaim space after removing songs or to force a refresh, close the
+app and delete only the `cache/backgrounds` directory. It is safe to
+leave this directory out of backups.
+
 X in the song browser still toggles No Fail. MP3 previews can start near
 the requested timestamp to avoid scanning the entire track. Gameplay
 always starts at the beginning with normal decoding.

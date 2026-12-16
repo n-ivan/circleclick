@@ -29,7 +29,7 @@ private:
     Thread worker = nullptr;
     int pending = -1;
     std::atomic<bool> cancel{false};
-    bool decoded = false;
+    std::atomic<bool> decoded{false};
     void load(const std::string& path);
 };
 

@@ -73,9 +73,9 @@ test: build/gameplay-test
 test-images: build/image-test
 	./build/image-test $(TEST_ARGS) assets/title.png assets/ocean.png $(HOME_LAYERS) $(IMAGE_FILES)
 
-build/image-test: build/host/tests/main.o build/host/tests/images.o source/graphics/Image.cpp source/graphics/Image.hpp Makefile
+build/image-test: build/host/tests/main.o build/host/tests/images.o source/graphics/Image.cpp source/graphics/Image.hpp source/graphics/TextureStore.cpp source/graphics/TextureStore.hpp Makefile
 	mkdir -p build
-	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp %.o,$^) -o $@ -ljpeg -lpng
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp %.o,$^) -o $@ -ljpeg -lpng -lz
 
 build/gameplay-test: $(HOST_OBJECTS)
 	$(CXX) $^ -o $@

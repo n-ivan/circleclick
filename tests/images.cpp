@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 #include "inputs.hpp"
 #include "graphics/Image.hpp"
+#include "graphics/TextureStore.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -45,4 +46,45 @@ TEST_CASE("Images - cancelled requests skip decoding")
     std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight, 42);
     CHECK_FALSE(Image::decode("assets/ocean.png", pixels.data(), &cancel));
     CHECK(std::all_of(pixels.begin(), pixels.end(), [](auto value) { return value == 42; }));
+}
+
+TEST_CASE("Texture cache - exact round trip, invalidation, cancellation and damaged data")
+{
+    std::atomic<bool> cancel{false};
+    std::vector<std::uint16_t> pixels(Image::textureWidth * Image::textureHeight), restored(pixels.size());
+    REQUIRE(Image::decode("assets/ocean.png", pixels.data()));
+    const char* source = "build/cache-source.test";
+    auto replace = [&](const char* bytes) {
+        auto file = std::fopen(source, "wb");
+        REQUIRE(file);
+        std::fputs(bytes, file);
+        std::fclose(file);
+    };
+    replace("first");
+    practice::TextureStore store("build", source);
+    REQUIRE(store.write(pixels.data(), cancel));
+    REQUIRE(store.read(restored.data(), cancel));
+    CHECK(pixels == restored);
+    cancel = true;
+    CHECK_FALSE(store.write(restored.data(), cancel));
+    CHECK_FALSE(store.read(restored.data(), cancel));
+    cancel = false;
+    REQUIRE(store.read(restored.data(), cancel));
+    replace("other");
+    practice::TextureStore changed("build", source);
+    CHECK_FALSE(changed.read(restored.data(), cancel));
+    REQUIRE(changed.write(pixels.data(), cancel));
+    auto file = std::fopen(changed.path().c_str(), "r+b");
+    REQUIRE(file);
+    REQUIRE(std::fseek(file, -1, SEEK_END) == 0);
+    std::fputc(42, file);
+    std::fclose(file);
+    CHECK_FALSE(changed.read(restored.data(), cancel));
+    file = std::fopen(changed.path().c_str(), "wb");
+    REQUIRE(file);
+    std::fclose(file);
+    CHECK_FALSE(changed.read(restored.data(), cancel));
+    std::remove(changed.path().c_str());
+    std::remove(source);
+    CHECK_FALSE(practice::TextureStore("build", source).read(restored.data(), cancel));
 }

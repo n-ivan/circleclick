@@ -1,5 +1,5 @@
 #include "graphics/Backgrounds.hpp"
-#include "graphics/Image.hpp"
+#include "graphics/TextureStore.hpp"
 #include "core/Application.hpp"
 #include <cstring>
 
@@ -29,11 +29,25 @@ void Backgrounds::load(const std::string& path)
     C3D_TexSetFilter(&slot.texture, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&slot.texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     cancel = false;
+    decoded = false;
     worker = threadCreate([](void* context) {
         auto& cache = *static_cast<Backgrounds*>(context);
         auto pixels = static_cast<std::uint16_t*>(cache.slots[cache.pending].texture.data);
+        const auto& source = cache.queue.path(cache.pending);
+        TextureStore store("sdmc:/3ds/circleclick", source);
+        if (store.read(pixels, cache.cancel)) {
+            cache.decoded = true;
+            return;
+        }
+        if (cache.cancel)
+            return;
         std::memset(pixels, 0, Image::textureWidth * Image::textureHeight * sizeof(*pixels));
-        cache.decoded = Image::decode(cache.queue.path(cache.pending).c_str(), pixels, &cache.cancel);
+        if (Image::decode(source.c_str(), pixels, &cache.cancel)) {
+            // After publication the worker only reads this texture. Drawing
+            // can start before the SD write finishes.
+            cache.decoded = true;
+            store.write(pixels, cache.cancel);
+        }
     }, this, 128 * 1024, 0x32, -1, false);
 }
 
@@ -44,19 +58,20 @@ void Backgrounds::update(const Application& app)
     else
         queue.plan(app.menu, app.songs);
     if (worker) {
-        if (threadJoin(worker, 0) != 0) {
-            if (queue.obsolete(pending))
+        bool finished = threadJoin(worker, 0) == 0;
+        if (decoded && !slots[pending].ready) {
+            C3D_TexFlush(&slots[pending].texture);
+            slots[pending].ready = true;
+        }
+        if (!finished) {
+            if (queue.obsolete(pending) && (!decoded || queue.next()))
                 cancel = true;
             return;
         }
         threadFree(worker);
         worker = nullptr;
-        if (decoded) {
-            C3D_TexFlush(&slots[pending].texture);
-            slots[pending].ready = true;
-        } else if (cancel) {
+        if (!decoded && cancel)
             queue.discard(pending);
-        }
     }
     if (auto path = queue.next())
         load(*path);
@@ -65,7 +80,7 @@ void Backgrounds::update(const Application& app)
 bool Backgrounds::settled(const std::string& path) const
 {
     int index = queue.find(path);
-    return path.empty() || (index >= 0 && !(worker && pending == index));
+    return path.empty() || (index >= 0 && (slots[index].ready || !worker || pending != index));
 }
 
 C2D_Image Backgrounds::get(const std::string& path)
