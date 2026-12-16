@@ -1,5 +1,7 @@
 # CircleClick
 
+See the [roadmap](ROADMAP.md) for milestone scope and hardware checks.
+
 Tap **Play** to browse songs, **Settings** to adjust the input mode,
 offset and No Fail, or **Stats** to see library totals. Navigate with
 the Circle Pad or D-pad and A, or use the stylus. B goes back. Tap Exit to quit.
@@ -40,12 +42,10 @@ Decoded artwork is cached in `/3ds/circleclick/cache/backgrounds/` as
 GPU-ready textures (about 256 KiB each, shared by difficulties that use
 the same file). The game checks size, modification time and the first
 KiB of the source, plus a checksum of the cached pixels. Missing or
-damaged entries rebuild from the original. Writes stop below 17 MiB
-free. If caching fails, songs and artwork can still load normally.
-
-To reclaim space after removing songs or to force a refresh, close the
-app and delete only the `cache/backgrounds` directory. It is safe to
-leave this directory out of backups.
+damaged entries rebuild from the original. The [disk cache](docs/cache.md)
+defaults to 64 MiB, leaves 16 MiB free and evicts the least recently
+used textures. Home stops idle preloading when the cache fills.
+Choose RAM only to remove generated textures and disable disk writes.
 
 X in the song browser still toggles No Fail. MP3 previews can start near
 the requested timestamp to avoid scanning the entire track. Gameplay
@@ -92,6 +92,9 @@ adjust a value. Press A to toggle, bind a button or start calibration.
 - **Gameplay** toggles No Fail for new runs.
 - **Visuals** adjusts background dimming and performance stats. The physical
   slider alone controls 3D depth.
+- **[Storage](docs/storage.md)** is available from Home. View SD usage,
+  manage beatmaps, import archives, change the cache limit, clean unused
+  artwork, clear all artwork or reset settings and scores separately.
 
 For **Audio → Calibrate timing**, listen to two clicks, then tap or press
 A, L or R in time with eight beats. Use audible hitsounds for audio timing.
@@ -104,7 +107,15 @@ both volume levels at 100%.
 
 ## SD beatmaps
 
-Extract each song into its own folder under `/3ds/circleclick/Songs/`.
+Copy one or more `.osz` files to `/3ds/circleclick/Import/`. From Home,
+open **Settings → Storage → Import songs**. Use Left/Right or the arrows
+to pick one archive or the entire folder. Videos and storyboards are
+skipped by default. Select **Start import** to extract. B cancels the
+remaining work. Completed songs stay in the library, and the original
+archives stay in Import. Check the results for skipped files and errors.
+See [archive support](docs/import.md) for limits.
+
+You can also extract each song into its own folder under `/3ds/circleclick/Songs/`.
 Keep the original relative audio filenames. The browser lists standard
 charts and loads the selected difficulty's JPEG or non-interlaced PNG
 background for the top screen and thumbnail. Keep artwork in the relative

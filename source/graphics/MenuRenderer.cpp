@@ -413,7 +413,12 @@ void Renderer::results(StereoView view)
 void Renderer::menuScreen(bool top, float eye)
 {
     if (app.menu.page == Page::Storage) {
-        storageScreen(top);
+        if (!top && app.imports.active()) {
+            C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
+            app.imports.draw(Canvas{buffer, menuFont, art, backgrounds});
+        } else {
+            storageScreen(top);
+        }
         return;
     }
     Canvas canvas{buffer, menuFont, art, backgrounds};

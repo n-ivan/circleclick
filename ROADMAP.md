@@ -7,12 +7,12 @@ is tracked separately from implementation.
 
 ## Scheduled
 
-- [ ] **9.7.1 Storage budget**. Default to 64 MiB. Offer RAM only and
+- [x] **9.7.1 Storage budget**. Default to 64 MiB. Offer RAM only and
   16/32/64/128/256 MiB limits, least recently used eviction, orphan
   cleanup, an SD reserve and bounded idle preloading.
-- [ ] **9.7.2 Storage settings**. Show usage and free space. Confirm cache
+- [x] **9.7.2 Storage settings**. Show usage and free space. Confirm cache
   cleanup, settings reset and score reset. Allow changes only from Home.
-- [ ] **9.7.3 Beatmap management**. Sort by size, identify broken charts,
+- [x] **9.7.3 Beatmap management**. Sort by size, identify broken charts,
   delete difficulties or song folders after confirmation and keep records.
 - [ ] **10.1–10.2 Hit samples**. Normal, whistle, finish and clap with
   normal, soft and drum banks, timing points and object overrides.
@@ -26,7 +26,7 @@ is tracked separately from implementation.
 - [ ] **11 Gameplay fidelity**. Check stacking, add follow points, breaks,
   intro skipping and countdowns, improve slider timing and health drain,
   diagnose incompatibilities and regression-test real charts.
-- [ ] **14 Native import**. Read .osz files from the SD Import directory.
+- [x] **14 Native import**. Read .osz files from the SD Import directory.
   Show extraction progress, skip duplicates, optionally omit video and
   storyboards, report failures, refresh the library and prepare artwork.
 

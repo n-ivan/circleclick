@@ -123,6 +123,15 @@ bool Application::choose(u32 down, Renderer& renderer)
     else if (down & KEY_DDOWN) button = Button::Down;
     else if (down & KEY_DLEFT) button = Button::Left;
     else if (down & KEY_DRIGHT) button = Button::Right;
+    if (imports.active()) {
+        if (imports.update(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py)) {
+            refreshLibrary();
+            if (!renderer.manageCache(controls.cacheMiB, false))
+                storageMessage = "Library updated. Cache cleanup failed";
+        }
+        waitForLift = touching;
+        return true;
+    }
     int previous = menu.selected();
     Action action;
     if (menu.page == Page::Storage) {
@@ -158,6 +167,9 @@ bool Application::choose(u32 down, Renderer& renderer)
         storage.folders.clear();
         break;
     case Action::Import:
+        storageMessage = nullptr;
+        imports.open();
+        waitForLift = touching;
         break;
     case Action::StorageBudget:
     case Action::ManageBeatmaps:

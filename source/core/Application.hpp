@@ -4,6 +4,7 @@
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
 #include "core/StorageView.hpp"
+#include "core/ImportMenu.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "input/Controls.hpp"
@@ -27,6 +28,7 @@ struct Application {
     Profile profile;
     Storage storage{"sdmc:/3ds/circleclick"};
     StorageView storageView;
+    ImportMenu imports;
     StorageUsage storageUsage;
     const char* storageMessage = nullptr;
     Result previousBest;
