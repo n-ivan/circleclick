@@ -1,5 +1,6 @@
 #include "beatmap/Beatmap.hpp"
 #include "gameplay/Difficulty.hpp"
+#include <cmath>
 
 namespace practice {
 
@@ -7,6 +8,41 @@ Color Beatmap::color(int index) const
 {
     constexpr Color defaults[] = {{77, 246, 200}, {255, 167, 88}, {120, 173, 255}, {255, 125, 174}};
     return palette.empty() ? defaults[index % 4] : palette[index % palette.size()];
+}
+
+void Beatmap::fitPlayfield()
+{
+    constexpr Point center = playfieldCenter;
+    constexpr float padding = 4.f / scale;
+    float margin = Difficulty::from(size, approach, difficulty).hitRadius + padding;
+    float factor = 1;
+    auto include = [&](Point point) {
+        float x = std::abs(point.horizontal - center.horizontal);
+        float y = std::abs(point.vertical - center.vertical);
+        if (x > center.horizontal - margin)
+            factor = std::min(factor, (center.horizontal - margin) / x);
+        if (y > center.vertical - margin)
+            factor = std::min(factor, (center.vertical - margin) / y);
+    };
+    for (const Note& note : notes) {
+        include(note.point);
+        if (note.slider >= 0)
+            for (Point offset : paths[note.slider].path)
+                include({note.point.horizontal + offset.horizontal, note.point.vertical + offset.vertical});
+    }
+    if (factor == 1)
+        return;
+
+    // Slider samples are relative to the stacked head. Keep event times and hit radii unchanged.
+    for (Note& note : notes) {
+        note.point.horizontal = center.horizontal + (note.point.horizontal - center.horizontal) * factor;
+        note.point.vertical = center.vertical + (note.point.vertical - center.vertical) * factor;
+    }
+    for (Slider& slider : paths)
+        for (Point& offset : slider.path) {
+            offset.horizontal *= factor;
+            offset.vertical *= factor;
+        }
 }
 
 void Beatmap::stackCircles(int format)

@@ -42,6 +42,7 @@ struct Beatmap {
 
     Color color(int index) const;
     void stackCircles(int format);
+    void fitPlayfield();
     bool load(const std::string& filename, bool full);
 };
 

@@ -71,7 +71,10 @@ TEST_CASE("Sliders - speed changes in legacy and modern beatmaps")
         REQUIRE(speed.load(fixture, true));
         REQUIRE((speed.paths[0].duration() == 750 && speed.paths[1].duration() == 1500));
         REQUIRE(speed.paths[0].events.size() == (version < 8 ? 3u : 2u));
-        REQUIRE((speed.notes[1].stack == -1 && speed.notes[1].point.horizontal > 350));
+        Point tail = speed.paths[0].at(speed.notes[0].point, 1);
+        REQUIRE(speed.notes[1].stack == -1);
+        CHECK(speed.notes[1].point.horizontal > tail.horizontal);
+        CHECK(speed.notes[1].point.vertical > tail.vertical);
     }
     std::remove(fixture);
 }

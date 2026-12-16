@@ -5,7 +5,7 @@
 namespace practice {
 
 struct Spinner {
-    static constexpr Point center{256, 192};
+    static constexpr Point center = playfieldCenter;
     int required = 1;
     int turns = 0;
     int maxBonus = 0;

@@ -66,6 +66,11 @@ Overall Difficulty. Older charts without AR use OD instead. Circle stacks
 are offset together with their hit areas. Slider paths support linear,
 Bézier, perfect arc and Catmull curves, inherited speed changes and repeats.
 
+If circles or slider paths would reach the screen edge, the game moves
+the whole pattern inward uniformly, leaving four pixels beyond the hit
+radius. Charts that already fit keep their original positions. Circle
+sizes, hit timing and the full stylus range stay the same.
+
 Follow the brightest rim to the next target. The approach ring meets the
 rim on the beat. The yellow cursor leaves a short trail and flashes mint
 on a successful judgment or red on a miss. Hit feedback appears behind
@@ -87,7 +92,6 @@ preserves progress without counting the jump. Extra turns after the first
 two beyond the target earn 1,000 points each up to a difficulty-based cap.
 Bonus points do not affect accuracy.
 
-The second bar at the top of the playfield shows health. On SD charts,
 300s and 100s restore health, 50s cost a little, and misses cost more
 at higher HP Drain settings. There is no drain between judgments. At zero
 health, press A to retry or B for songs. Toggle **No Fail** with X in

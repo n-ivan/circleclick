@@ -183,6 +183,7 @@ bool Beatmap::load(const std::string& filename, bool full)
             return left.time < right.time;
         });
         stackCircles(format);
+        fitPlayfield();
     }
     return format > 0 && mode == 0 && circles + sliders + spinners > 0 &&
            (extension(audio, ".mp3") || extension(audio, ".ogg"));

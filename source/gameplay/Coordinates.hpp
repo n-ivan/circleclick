@@ -9,6 +9,7 @@ struct Point {
     float vertical;
 };
 
+constexpr Point playfieldCenter{256, 192};
 constexpr float scale = 320.f / 512.f;
 
 constexpr Point fromTouch(int column, int row)
