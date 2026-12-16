@@ -3,6 +3,39 @@
 
 using namespace practice;
 
+TEST_CASE("Home - only moving focus starts the button animation")
+{
+    Menu menu;
+    std::vector<Beatmap> maps(2);
+    maps[0].title = "First";
+    maps[1].title = "Second";
+    menu.group(maps);
+    REQUIRE(menu.press(Button::Toggle) == Action::ToggleMusic);
+    CHECK(menu.focusPulse == 0);
+    menu.press(Button::Next);
+    menu.press(Button::Previous);
+    menu.move(1);
+    menu.press(Button::Left);
+    CHECK(menu.focusPulse == 0);
+
+    menu.press(Button::Down);
+    REQUIRE(menu.focus == 1);
+    REQUIRE(menu.focusPulse == 10);
+    menu.tick();
+    menu.press(Button::Toggle);
+    CHECK(menu.focusPulse == 9);
+    menu.touch(true, Menu::musicColumn, Menu::musicRow);
+    REQUIRE(menu.touch(false, 0, 0) == Action::ToggleMusic);
+    CHECK(menu.focusPulse == 9);
+    for (int i = 0; i < 9; ++i)
+        menu.tick();
+    CHECK(menu.focusPulse == 0);
+    menu.press(Button::Right);
+    CHECK(menu.focusPulse == 10);
+    menu.press(Button::Confirm);
+    CHECK(menu.focusPulse == 0);
+}
+
 TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficulties")
 {
     Menu menu;

@@ -107,7 +107,7 @@ void home(const Canvas& canvas, const Application& app)
         if (app.saveFailed)
             canvas.text("Settings not saved", 157, 18, 15, 180, white, true);
     }
-    float lift = 2 + menu.pulse * .25f;
+    float lift = 2 + menu.focusPulse * .25f;
     float row = 42 - (menu.focus == 0 ? lift : 0);
     button(18, row, 284, 77, pink, menu.focus == 0);
     playIcon(82, row + 39, 17);

@@ -91,7 +91,7 @@ void Menu::show(Page destination)
         focus = 0;
     page = destination;
     touching = false;
-    age = pulse = 0;
+    age = pulse = focusPulse = 0;
     if (page == Page::Library) {
         reveal(true);
         opening = 10;
@@ -143,6 +143,8 @@ void Menu::tick()
     ++age;
     if (pulse)
         --pulse;
+    if (focusPulse)
+        --focusPulse;
     if (page != Page::Library || touching)
         return;
     if (opening)
@@ -208,6 +210,7 @@ Action Menu::press(Button button)
             move(button == Button::Next ? 1 : -1);
         if (button == Button::Toggle && !groups.empty())
             return Action::ToggleMusic;
+        int previousFocus = focus;
         if (vertical) {
             constexpr int up[] = {3, 0, 0, 1};
             constexpr int down[] = {1, 3, 3, 0};
@@ -215,6 +218,8 @@ Action Menu::press(Button button)
         }
         if (horizontal && (focus == 1 || focus == 2))
             focus = step < 0 ? 1 : 2;
+        if (focus != previousFocus)
+            focusPulse = 10;
         if (button == Button::Confirm) {
             if (focus == 3)
                 return Action::Exit;

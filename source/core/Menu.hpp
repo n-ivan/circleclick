@@ -50,6 +50,7 @@ struct Menu {
     int focus = 0;
     int age = 0;
     int pulse = 0;
+    int focusPulse = 0;
     int direction = 1;
     int circles = 0, sliders = 0, spinners = 0;
 
