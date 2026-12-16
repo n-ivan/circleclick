@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>CircleClick</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.ts"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><img src="/logo.png" width="225" height="45" alt="CircleClick"></div>
+      <nav class="tabs" aria-label="Workspace" hidden>
+        <button type="button" data-page="library" aria-current="page">Library</button>
+        <button type="button" data-page="import">Import</button>
+        <button type="button" data-page="transfers">Transfers <span id="queue-count" class="count" hidden></span></button>
+        <button type="button" data-page="storage">Storage</button>
+      </nav>
+      <div class="device" id="device" data-connection="waiting">
+        <span class="device-dot" aria-hidden="true"></span>
+        <div><span id="connection" role="status">Awaiting pairing</span><small id="device-free" hidden></small></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="pair" class="pair-panel panel" aria-labelledby="pair-title">
+      <h1 id="pair-title">Pair with your 3DS</h1>
+      <p>Enter the six-digit code shown on the Wireless transfer screen.</p>
+      <form id="pair-form">
+        <label for="pair-code">Pairing code</label>
+        <input id="pair-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required aria-describedby="pair-error">
+        <p id="pair-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="primary">Pair with 3DS</button>
+      </form>
+    </section>
+
+    <div id="workspace" hidden>
+      <div id="notice" class="notice" hidden>
+        <p id="notice-text" role="status"></p>
+        <button id="notice-close" type="button" class="quiet">Dismiss</button>
+      </div>
+
+      <section id="library" aria-labelledby="library-title">
+        <div class="heading">
+          <div><h1 id="library-title">Library</h1><p id="library-count"></p></div>
+          <button type="button" class="secondary" data-refresh>Refresh</button>
+        </div>
+        <div class="library-tools">
+          <label class="search">
+            <span class="sr-only">Search library</span>
+            <input id="search" type="search" placeholder="Search songs, artists, or difficulties" autocomplete="off">
+          </label>
+          <label class="sort"><span>Sort by</span>
+            <select id="sort">
+              <option value="title">Title</option>
+              <option value="artist">Artist</option>
+              <option value="size">Largest size</option>
+              <option value="charts">Most difficulties</option>
+            </select>
+          </label>
+          <div class="segment" role="group" aria-label="Library view">
+            <button type="button" id="grid-view" aria-pressed="true">Grid</button>
+            <button type="button" id="list-view" aria-pressed="false">List</button>
+          </div>
+        </div>
+        <div class="selection" id="song-selection" hidden>
+          <label><input type="checkbox" id="select-page"> Select this page</label>
+          <span id="selected-count" aria-live="polite"></span>
+          <button type="button" id="delete-songs" class="danger" disabled>Delete selected</button>
+        </div>
+        <div id="songs" class="songs"></div>
+        <div id="pagination" class="pagination" hidden>
+          <button type="button" id="previous-page" class="secondary">Previous</button>
+          <span id="page-label"></span>
+          <button type="button" id="next-page" class="secondary">Next</button>
+        </div>
+      </section>
+
+      <section id="import" aria-labelledby="import-title" hidden>
+        <div class="heading"><h1 id="import-title">Import beatmaps</h1></div>
+        <div id="drop-zone" class="drop-zone">
+          <span class="upload-mark" aria-hidden="true"><span></span></span>
+          <p>Drop .osz files here</p>
+          <button type="button" id="pick-files" class="text-button">Choose files</button>
+          <input id="files" type="file" accept=".osz" multiple hidden>
+        </div>
+        <p id="import-feedback" class="error import-feedback" role="status" hidden></p>
+        <div class="import-layout">
+          <div>
+            <h2>Ready to transfer</h2>
+            <div id="previews" class="panel preview-list"></div>
+          </div>
+          <aside class="panel transfer-summary" aria-labelledby="summary-title">
+            <h2 id="summary-title">Transfer summary</h2>
+            <fieldset id="import-options">
+              <legend class="sr-only">Preparation options</legend>
+              <label><input type="checkbox" id="skip-video" checked> Skip videos</label>
+              <label><input type="checkbox" id="skip-storyboard" checked> Skip storyboards</label>
+              <label><input type="checkbox" id="optimize-art" checked> Optimize artwork</label>
+            </fieldset>
+            <dl class="totals">
+              <div><dt>Original size</dt><dd id="original-size">0 B</dd></div>
+              <div class="transfer-total"><dt>Transfer size</dt><dd id="transfer-size">0 B</dd></div>
+            </dl>
+            <p id="import-free" class="muted">Free space unavailable</p>
+            <button type="button" id="send" class="primary" disabled><span id="send-label">Send to 3DS</span><span aria-hidden="true">→</span></button>
+          </aside>
+        </div>
+      </section>
+
+      <section id="transfers" aria-labelledby="transfers-title" hidden>
+        <div class="heading">
+          <div><h1 id="transfers-title">Transfers</h1><p id="transfer-count"></p></div>
+          <div class="actions">
+            <button type="button" class="secondary" data-refresh>Refresh library</button>
+            <button type="button" class="quiet" id="clear-transfers" hidden>Clear finished</button>
+          </div>
+        </div>
+        <div id="transfer-list" class="panel"></div>
+        <p id="transfer-announcement" class="sr-only" role="status"></p>
+      </section>
+
+      <section id="storage" aria-labelledby="storage-title" hidden>
+        <div class="heading">
+          <div><h1 id="storage-title">Storage</h1><p>SD card usage</p></div>
+          <button type="button" class="secondary" data-refresh>Refresh</button>
+        </div>
+        <div id="storage-content"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="details-dialog" aria-labelledby="details-title">
+    <div class="dialog-heading"><div><h2 id="details-title"></h2><p id="details-artist" class="muted"></p></div><button type="button" id="close-details" class="quiet" autofocus>Close</button></div>
+    <div id="details-content"></div>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-message">
+    <form method="dialog">
+      <h2 id="delete-title"></h2>
+      <p id="delete-message"></p>
+      <ul id="delete-items"></ul>
+      <div class="dialog-actions">
+        <button value="cancel" class="secondary" autofocus>Cancel</button>
+        <button value="delete" class="danger filled">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript><p class="noscript">Enable JavaScript to use CircleClick wireless transfer.</p></noscript>
+</body>
+</html>

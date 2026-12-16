@@ -30,10 +30,55 @@ deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
 ROMFS := build/romfs
+EMXX ?= $(if $(wildcard build/emsdk/upstream/emscripten/em++),build/emsdk/upstream/emscripten/em++,em++)
+WASM_SOURCES := wasm/Importer.cpp source/storage/Import.cpp source/beatmap/Beatmap.cpp \
+                source/beatmap/BeatmapParser.cpp source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp
+WEB_FILES := index.html style.css app.js worker.js logo.png
+WEB_TARGETS := $(ROMFS)/web/index.html $(ROMFS)/web/importer.js
+
+# Each compiler produces multiple files. Repair partial builds on older Make versions too.
+.PHONY: missing-web-output
+ifneq ($(words $(wildcard $(addprefix $(ROMFS)/web/,$(WEB_FILES)))),$(words $(WEB_FILES)))
+$(ROMFS)/web/index.html: missing-web-output
+endif
+ifeq ($(wildcard $(ROMFS)/web/importer.wasm),)
+$(ROMFS)/web/importer.js: missing-web-output
+endif
+
+.PHONY: web test-web manager
+web: $(WEB_TARGETS)
+
+web/node_modules/.installed: web/package.json web/package-lock.json
+	npm --prefix web ci --ignore-scripts --no-audit --no-fund
+	touch $@
+
+$(ROMFS)/web/index.html: web/node_modules/.installed $(wildcard web/*.ts web/*.js web/*.css web/*.html web/public/*) web/tsconfig.json Makefile
+	npm --prefix web run build
+	mkdir -p $(@D)
+	cp $(addprefix build/web/,$(WEB_FILES)) $(@D)/
+
+$(ROMFS)/web/importer.js: $(WASM_SOURCES) $(wildcard source/storage/*.hpp source/beatmap/*.hpp source/gameplay/*.hpp) Makefile
+	mkdir -p $(@D)
+	$(EMXX) -std=c++17 -Oz -Isource $(WASM_SOURCES) --use-port=zlib --no-entry \
+		-sMODULARIZE=1 -sEXPORT_NAME=createImporter -sEXPORTED_FUNCTIONS=_cc_prepare \
+		-sEXPORTED_RUNTIME_METHODS=FS,ccall -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 \
+		-sENVIRONMENT=worker,node -o $@
+
+test-web: web
+	node wasm/test_importer.cjs $(ROMFS)/web/importer.js
+	node web/test-worker.cjs
+
+manager: web build/manager-host
+	./build/manager-host
+
+build/manager-host: build/host/tools/manager.o $(filter-out build/host/tests/%,$(HOST_OBJECTS))
+	$(CXX) $^ -o $@ -pthread -lz
+
+-include build/host/tools/manager.d
 
 HOME_LAYERS := assets/stereo/sky.png assets/stereo/city.png assets/stereo/rail.png \
                assets/stereo/blossoms.png assets/stereo/wordmark.png assets/stereo/vinyl.png
-circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt
+circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(ROMFS)/fflate.txt $(WEB_TARGETS)
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
 
 build/circleclick.smdh: assets/icon.png Makefile
@@ -52,6 +97,10 @@ $(ROMFS)/menu.bcfnt: assets/Lato-BlackItalic.ttf Makefile
 	mkdir -p $(@D)
 	seq 32 126 > build/menu-glyphs.txt
 	$(DEVKITPRO)/tools/bin/mkbcfnt -s 26 -w build/menu-glyphs.txt -o $@ $<
+
+$(ROMFS)/fflate.txt: web/node_modules/.installed
+	mkdir -p $(@D)
+	cp web/node_modules/fflate/LICENSE $@
 
 $(ROMFS)/OFL.txt: assets/OFL.txt
 	mkdir -p $(@D)
@@ -97,6 +146,6 @@ build/host/%.o: %.cpp Makefile
 -include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d build/host/tests/server.d
 
 clean:
-	rm -rf build/3ds build/host $(ROMFS)
+	rm -rf build/3ds build/host build/web build/manager-host $(ROMFS)
 	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
 	rm -f build/circleclick.elf build/gameplay-test build/server-test circleclick.3dsx

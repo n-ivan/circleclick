@@ -1,0 +1,313 @@
+import { Api, ApiError, type Library } from "./api";
+import { byId, bytes, count, element, empty, errorText } from "./dom";
+import { deleteButton, LibraryView, selectionRows, type DeleteItem } from "./library";
+import { Transfers } from "./transfers";
+
+type Page = "library" | "import" | "transfers" | "storage";
+
+const sessionKey = "circleclick-wireless-token";
+const tabs = document.querySelector<HTMLElement>(".tabs")!;
+const tabButtons = [...tabs.querySelectorAll<HTMLButtonElement>("button[data-page]")];
+const refreshButtons = document.querySelectorAll<HTMLButtonElement>("[data-refresh]");
+const pair = byId("section", "pair");
+const pairForm = byId("form", "pair-form");
+const pairCode = byId("input", "pair-code");
+const pairError = byId("p", "pair-error");
+const workspace = byId("div", "workspace");
+const notice = byId("div", "notice");
+const deleteDialog = byId("dialog", "delete-dialog");
+const archiveSelection = new Set<string>();
+
+let data: Library | undefined;
+let currentPage: Page = "library";
+let connection: "waiting" | "checking" | "online" | "offline" = "waiting";
+let refreshPending: Promise<void> | undefined;
+let deleting = false;
+
+const api = new Api(expire);
+const library = new LibraryView(api, confirmDelete);
+const transfers = new Transfers(api, canSend, () => showPage("transfers"), syncControls, () => refresh(false));
+
+function persist(token: string) {
+  api.token = token;
+  try {
+    if (token) sessionStorage.setItem(sessionKey, token);
+    else sessionStorage.removeItem(sessionKey);
+  } catch {
+    // Pairing can still work when browser storage is unavailable.
+  }
+}
+
+function paired() {
+  pair.hidden = Boolean(api.token);
+  workspace.hidden = !api.token;
+  tabs.hidden = !api.token;
+  if (api.token) showPage(currentPage);
+  else library.show(false);
+}
+
+function expire() {
+  persist("");
+  if (deleteDialog.open) deleteDialog.close();
+  const details = byId("dialog", "details-dialog");
+  if (details.open) details.close();
+  data = undefined;
+  connection = "waiting";
+  library.setData(undefined);
+  transfers.setLibrary([]);
+  paired();
+  pairCode.value = "";
+  pairError.textContent = "Pairing expired. Enter the code shown on your 3DS.";
+  pairError.hidden = false;
+  pairCode.focus();
+  syncControls();
+}
+
+function showPage(page: Page) {
+  currentPage = page;
+  for (const tab of tabButtons) {
+    const name = tab.dataset.page as Page;
+    byId("section", name).hidden = name !== page;
+    if (name === page) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+  library.show(page === "library" && Boolean(api.token));
+  syncControls();
+}
+
+function canSend() {
+  return Boolean(api.token && data && connection === "online" && !deleting && !refreshPending);
+}
+
+function canDelete() {
+  return canSend() && !transfers.installing && !transfers.activeCount;
+}
+
+function updateDevice() {
+  const status = {
+    waiting: "Awaiting pairing",
+    checking: "Connecting…",
+    online: "3DS connected",
+    offline: "3DS unreachable",
+  };
+  byId("div", "device").dataset.connection = connection;
+  byId("span", "connection").textContent = status[connection];
+  const free = byId("small", "device-free");
+  free.hidden = !data;
+  if (data) free.textContent = `${bytes(data.usage.free)} free`;
+}
+
+function syncControls() {
+  updateDevice();
+  const blocked = !canDelete();
+  document.body.toggleAttribute("data-mutation-blocked", blocked);
+  for (const control of document.querySelectorAll<HTMLButtonElement>("button[data-delete]")) {
+    control.disabled = blocked || control.hasAttribute("data-empty");
+  }
+  for (const control of refreshButtons) {
+    control.disabled = Boolean(refreshPending) || deleting || transfers.installing;
+  }
+  const queueCount = byId("span", "queue-count");
+  queueCount.hidden = !transfers.activeCount;
+  queueCount.textContent = String(transfers.activeCount);
+  transfers.syncControls();
+}
+
+function showNotice(message: string, error = false) {
+  byId("p", "notice-text").textContent = message;
+  notice.hidden = false;
+  notice.toggleAttribute("data-error", error);
+}
+
+function refresh(manual: boolean): Promise<void> {
+  if (!api.token) return Promise.resolve();
+  if (refreshPending) return refreshPending;
+  const token = api.token;
+  const load = async () => {
+    try {
+      const next = await api.library();
+      if (api.token !== token) return;
+      data = next;
+      connection = "online";
+      library.setData(next);
+      renderStorage();
+      transfers.setLibrary(next.songs.map((song) => song.id), next.usage.free);
+      if (manual) showNotice("Library and storage updated.");
+    } catch (error) {
+      if (api.token !== token) return;
+      connection = "offline";
+      showNotice(errorText(error, "Could not reach the 3DS. Check the Wireless transfer screen and refresh."), true);
+    }
+  };
+  refreshPending = load().finally(() => {
+    refreshPending = undefined;
+    syncControls();
+  });
+  syncControls();
+  return refreshPending;
+}
+
+async function pairWithCode(event: SubmitEvent) {
+  event.preventDefault();
+  if (!pairForm.reportValidity()) return;
+  const submit = pairForm.querySelector("button")!;
+  submit.disabled = true;
+  pairCode.readOnly = true;
+  pairError.hidden = true;
+  try {
+    const result = await api.pair(pairCode.value);
+    if (typeof result.token !== "string" || !result.token) throw new Error("The 3DS did not return a pairing token.");
+    persist(result.token);
+    pairCode.value = "";
+    notice.hidden = true;
+    connection = "checking";
+    paired();
+    await refresh(false);
+  } catch (error) {
+    pairError.textContent = errorText(error, "Could not reach the 3DS. Check the Wireless transfer screen and try again.");
+    pairError.hidden = false;
+    pairCode.focus();
+  } finally {
+    pairCode.readOnly = false;
+    submit.disabled = false;
+  }
+}
+
+const storageLabels = [
+  { key: "songs", label: "Songs", color: "#24e9f2" },
+  { key: "cache", label: "Cache", color: "#f58aca" },
+  { key: "settings", label: "Settings", color: "#ffa86b" },
+  { key: "scores", label: "Scores", color: "#b8abff" },
+  { key: "archives", label: "Archives", color: "#71dda2" },
+  { key: "free", label: "Free", color: "#374e78" },
+] as const;
+
+function renderStorage() {
+  const host = byId("div", "storage-content");
+  if (!data) {
+    empty(host, "Storage unavailable", "Refresh to load SD card usage.", true);
+    return;
+  }
+  const { usage, archives } = data;
+  const layout = element("div", "storage-layout");
+  const overview = element("div", "panel storage-card");
+  overview.append(element("h2", "", "SD card"));
+  const total = storageLabels.reduce((sum, { key }) => sum + usage[key], 0);
+  const bar = element("div", "storage-bar");
+  bar.setAttribute("aria-hidden", "true");
+  const legend = element("dl", "storage-usage");
+  for (const { key, color, label } of storageLabels) {
+    const segment = element("span");
+    segment.style.backgroundColor = color;
+    segment.style.flexBasis = total ? `${100 * usage[key] / total}%` : "0";
+    bar.append(segment);
+    const row = element("div");
+    const name = element("dt");
+    const swatch = element("span", "swatch");
+    swatch.style.backgroundColor = color;
+    name.append(swatch, document.createTextNode(label));
+    row.append(name, element("dd", "bytes", bytes(usage[key])));
+    legend.append(row);
+  }
+  const cache = element("div", "actions");
+  const clearCache = deleteButton("Clear cache", "Clear cache", () => confirmDelete([{
+    label: "Cache", target: { kind: "cache" },
+  }]));
+  clearCache.disabled ||= usage.cache === 0;
+  clearCache.toggleAttribute("data-empty", usage.cache === 0);
+  cache.append(clearCache);
+  overview.append(bar, legend, cache);
+  const archiveList = element("div", "storage-archives");
+  const present = new Set(archives.map((archive) => archive.id));
+  for (const id of archiveSelection) if (!present.has(id)) archiveSelection.delete(id);
+  const archiveHeading = element("div", "heading");
+  archiveHeading.append(element("h2", "", "Archives"));
+  archiveList.append(archiveHeading);
+  if (!archives.length) {
+    const message = element("div", "panel");
+    empty(message, "No archives on the SD card");
+    archiveList.append(message);
+  } else {
+    archiveList.append(selectionRows(
+      archives.map((archive) => ({ label: archive.id, target: { kind: "archive", archive: archive.id } })),
+      archiveSelection, confirmDelete, (index) => ({ size: archives[index].bytes }), "Select all archives",
+    ));
+  }
+  layout.append(overview, archiveList);
+  host.replaceChildren(layout);
+}
+
+function confirmDelete(items: DeleteItem[]) {
+  if (!items.length || !canDelete() || deleteDialog.open) return;
+  const kind = items[0].target.kind;
+  const labels = { song: "song", chart: "difficulty", archive: "archive", cache: "cache" };
+  const label = labels[kind];
+  byId("h2", "delete-title").textContent = kind === "cache" ? "Clear cache?" :
+    `Delete ${count(items.length, label, kind === "chart" ? "difficulties" : `${label}s`)}?`;
+  byId("p", "delete-message").textContent = kind === "song"
+    ? "This permanently removes the selected song folders, including their difficulties and artwork."
+    : "This permanently removes the listed data from the SD card.";
+  const list = byId("ul", "delete-items");
+  list.replaceChildren(...items.slice(0, 8).map((item) => element("li", "", item.label)));
+  if (items.length > 8) list.append(element("li", "", `And ${items.length - 8} more`));
+  const confirm = deleteDialog.querySelector<HTMLButtonElement>('button[value="delete"]')!;
+  confirm.textContent = kind === "cache" ? "Clear cache" : "Delete";
+  deleteDialog.returnValue = "";
+  deleteDialog.addEventListener("close", () => {
+    if (deleteDialog.returnValue === "delete" && canDelete()) void deleteItems(items);
+  }, { once: true });
+  deleteDialog.showModal();
+}
+
+async function deleteItems(items: DeleteItem[]) {
+  deleting = true;
+  syncControls();
+  let removed = 0;
+  let failed = 0;
+  let reason = "";
+  const token = api.token;
+  try {
+    for (const item of items) {
+      try {
+        await api.delete(item.target);
+        removed++;
+      } catch (error) {
+        failed++;
+        reason ||= errorText(error, "Could not reach the 3DS.");
+        if (!(error instanceof ApiError) || api.token !== token) break;
+      }
+    }
+    if (api.token !== token) return;
+    await refresh(false);
+    if (api.token !== token) return;
+    if (failed) {
+      const remaining = items.length - removed - failed;
+      showNotice(`${removed} deleted. ${failed} failed.${remaining ? ` ${remaining} left to delete.` : ""} ${reason}`, true);
+    } else if (connection === "online") {
+      showNotice(items[0].target.kind === "cache" ? "Cache cleared." : `${count(removed, "item")} deleted.`);
+    }
+  } finally {
+    deleting = false;
+    syncControls();
+  }
+}
+
+pairForm.addEventListener("submit", (event) => void pairWithCode(event));
+pairCode.addEventListener("input", () => {
+  pairCode.value = pairCode.value.replace(/[^0-9]/g, "");
+  pairError.hidden = true;
+});
+for (const tab of tabButtons) tab.addEventListener("click", () => showPage(tab.dataset.page as Page));
+for (const refreshButton of refreshButtons) refreshButton.addEventListener("click", () => void refresh(true));
+byId("button", "notice-close").addEventListener("click", () => { notice.hidden = true; });
+
+try {
+  api.token = sessionStorage.getItem(sessionKey) || "";
+} catch {
+  api.token = "";
+}
+connection = api.token ? "checking" : "waiting";
+paired();
+renderStorage();
+syncControls();
+if (api.token) void refresh(false);
