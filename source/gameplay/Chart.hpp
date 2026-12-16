@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/ChartSound.hpp"
 #include "beatmap/Beatmap.hpp"
 #include "gameplay/Difficulty.hpp"
 #include "gameplay/Spinner.hpp"
@@ -57,6 +58,7 @@ struct Chart {
     float health = 100;
     bool noFail = false;
     bool failed = false;
+    ChartSound* sound = nullptr;
 
     const Slider* slider(int index) const;
 
@@ -98,6 +100,8 @@ private:
     int headDeadline(int index) const;
     Sample atTime(const Sample& sample) const;
     Grade step(int presses, const Sample& sample);
+    void playHit(const HitSample& sample, int time);
+    void breakCombo();
     void timedHit(int offset);
     void record(int index, Grade grade, Point point, bool timed = false);
     void collect(Active& object, bool success);

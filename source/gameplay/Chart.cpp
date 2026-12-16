@@ -214,6 +214,20 @@ void Chart::timedHit(int offset)
     ++timing[std::clamp((offset + 210) / 20, 0, 20)];
 }
 
+void Chart::playHit(const HitSample& sample, int timestamp)
+{
+    if (sound)
+        for (const auto& cue : song->hitSounds(sample, timestamp))
+            sound->play(cue);
+}
+
+void Chart::breakCombo()
+{
+    if (sound && combo > 20)
+        sound->play({{Sound::ComboBreak}});
+    combo = 0;
+}
+
 void Chart::record(int index, Grade grade, Point point, bool timed)
 {
     int offset = time - noteTime(index);
@@ -238,7 +252,7 @@ void Chart::collect(Active& object, bool success)
         best = std::max(best, ++combo);
         checkpoint = true;
     } else {
-        combo = 0;
+        breakCombo();
     }
 }
 
@@ -254,7 +268,16 @@ Grade Chart::follow(Active& object, const Slider& path, const Sample& sample)
     while (object.event < path.events.size() && elapsed >= path.events[object.event].elapsed) {
         const auto& event = path.events[object.event++];
         bool tail = object.event == path.events.size();
-        collect(object, inside(path.at(origin, event.progress)) || (tail && object.releaseGrace));
+        bool success = inside(path.at(origin, event.progress)) || (tail && object.releaseGrace);
+        collect(object, success);
+        if (success && sound) {
+            const auto& note = song->notes[object.index];
+            int timestamp = note.time + event.elapsed;
+            if (event.edge >= 0)
+                playHit(path.edgeSample(note.sample, event.edge), timestamp);
+            else
+                sound->play(song->sampleCue(note.sample, timestamp, Sound::Tick));
+        }
     }
     if (object.event < path.events.size())
         return Grade::None;
@@ -268,17 +291,26 @@ Grade Chart::follow(Active& object, const Slider& path, const Sample& sample)
 Grade Chart::spin(Active& object, const Sample& sample)
 {
     auto& spinner = object.spinner;
-    if (spinner.sample(time, sample.cursor, sample.held && sample.touching))
+    if (spinner.sample(time, sample.cursor, sample.held && sample.touching)) {
         checkpoint = true;
+        int earned = spinner.turns - spinner.required - 2;
+        if (sound && earned > 0 && earned <= spinner.maxBonus)
+            sound->play({{Sound::SpinnerBonus}});
+    }
     if (time < song->endTime(song->notes[object.index]))
         return Grade::None;
     Grade grade = spinner.turns >= spinner.required ? Grade::Perfect : spinner.progress() >= .75f ? Grade::Good :
                   spinner.progress() >= .5f ? Grade::LateOrEarly : Grade::Miss;
     bonus += spinner.bonus();
     if (grade == Grade::Miss)
-        combo = 0;
-    else
+        breakCombo();
+    else {
         best = std::max(best, ++combo);
+        const auto& note = song->notes[object.index];
+        playHit(note.sample, note.time + note.spinDuration);
+        if (sound)
+            sound->play({{Sound::SpinnerClear}});
+    }
     record(object.index, grade, target(object.index));
     return grade;
 }
@@ -314,8 +346,11 @@ Grade Chart::step(int presses, const Sample& sample)
 
         ++pending;
         heads[index] = true;
-        if (hit)
+        if (hit) {
             --presses;
+            const auto& note = song->notes[index];
+            playHit(path ? path->edgeSample(note.sample, 0) : note.sample, note.time);
+        }
         if (path) {
             auto object = std::find_if(active.begin(), active.end(), [index](const Active& item) { return item.index == index; });
             if (object == active.end()) {
@@ -331,7 +366,7 @@ Grade Chart::step(int presses, const Sample& sample)
             if (hit)
                 best = std::max(best, ++combo);
             else
-                combo = 0;
+                breakCombo();
         }
     }
     for (auto object = active.begin(); object != active.end() && !failed;) {
@@ -373,6 +408,20 @@ Grade Chart::update(int now, Point cursor, int presses, bool held, bool touching
             if (grade != Grade::None)
                 result = grade;
         }
+    }
+    if (sound) {
+        if (failed)
+            sound->play({{Sound::Fail}});
+        if (!finished()) {
+            for (const auto& object : active) {
+                if (!object.following)
+                    continue;
+                const auto& hit = song->notes[object.index].sample;
+                sound->slide({object.index, song->sampleCue(hit, time, Sound::Slide),
+                              song->sampleCue(hit, time, Sound::SlideWhistle), bool(hit.flags & 2)});
+            }
+        }
+        sound->endSlides();
     }
     previous = sample;
     return result;
