@@ -42,7 +42,7 @@ contribute to history and lifetime totals. Progression counts manual attempts wi
 ## SD card saves and reset
 
 Progression uses alternating checksummed profile slots under
-`sdmc:/3ds/circleclick/players/<id>/`. The app chooses the newest valid generation and can
+`sdmc:/circleclick/players/<id>/`. The app chooses the newest valid generation and can
 fall back after an interrupted write. Files have an 8 MiB payload limit.
 The Library keeps chart records by chart path and collection membership by
 audio path, so restoring a song at its previous path also restores the link

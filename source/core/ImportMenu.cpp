@@ -1,5 +1,6 @@
 #include "core/ImportMenu.hpp"
 #include "graphics/Canvas.hpp"
+#include "storage/Paths.hpp"
 #include <algorithm>
 #include <cstdio>
 
@@ -26,7 +27,7 @@ ImportMenu::~ImportMenu()
 
 void ImportMenu::open()
 {
-    archives = Import::scanArchives();
+    archives = Import::scanArchives(paths::inbox);
     choice = 0;
     focus = 0;
     screen = Screen::Options;
@@ -39,7 +40,7 @@ void ImportMenu::startFile()
     progress.cancelRequested = false;
     worker = threadCreate([](void* context) {
         auto& job = *static_cast<ImportMenu*>(context);
-        job.result = Import::importArchive(job.archives.paths[job.current], Import::sdSongsDirectory,
+        job.result = Import::importArchive(job.archives.paths[job.current], paths::songs,
                                            job.options, job.progress);
     }, this, 128 * 1024, 0x32, -1, false);
     if (!worker) {
@@ -152,7 +153,7 @@ void ImportMenu::draw(const Canvas& canvas) const
     } else if (archives.paths.empty()) {
         canvas.text(archives.error.empty() ? "Copy .osz files to" : archives.error.c_str(),
                     160, 84, 18, 296, 0xffffffff, true);
-        canvas.text("/3ds/circleclick/Import", 160, 114, 20, 296, cyan, true);
+        canvas.text("/circleclick/Import", 160, 114, 20, 296, cyan, true);
         canvas.text("Reopen this page to scan again", 160, 153, 16, 296, 0xffffffff, true);
     } else {
         std::snprintf(line, sizeof(line), "All archives (%u)", unsigned(archives.paths.size()));

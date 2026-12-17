@@ -75,14 +75,14 @@ Copy `build/packaging/circleclick.cia` to `/cias/` on the SD card. In
 [FBI](https://github.com/Steveice10/FBI), select **SD → cias → circleclick.cia →
 Install CIA**. Return to the HOME Menu and unwrap CircleClick.
 
-For updates, close CircleClick, back up `/3ds/circleclick/`, run `make test-cia`
+For updates, close CircleClick, back up `/circleclick/`, run `make test-cia`
 and install the new CIA over the existing title. Both formats share the songs,
 Mii profiles and scores in that folder. No uninstall or save migration is
 needed. `make deploy` sends a temporary 3DSX through 3dslink and leaves the
 installed title unchanged.
 
 The package requests standard 64 MB application mode for original 3DS
-hardware and reads and writes the usual `sdmc:/3ds/circleclick` folders.
+hardware and reads and writes the usual `sdmc:/circleclick` folders.
 Back up those folders before testing an update. On an original 3DS, install
 the CIA, check the icon, banner and cue in HOME Menu, then launch it. Check the
 menu artwork and font, load a song with sound, and exercise wireless

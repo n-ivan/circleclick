@@ -15,12 +15,9 @@ std::uint64_t monotonicMs()
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-constexpr char songsPath[] = "sdmc:/3ds/circleclick/Songs";
-
 void createAppDirectory()
 {
-    mkdir("sdmc:/3ds", 0777);
-    mkdir("sdmc:/3ds/circleclick", 0777);
+    mkdir(paths::root, 0777);
 }
 }
 
@@ -240,6 +237,7 @@ bool Application::choose(u32 down, Renderer& renderer)
     case Action::ClearCache:
     case Action::ResetSettings:
     case Action::ResetScores:
+    case Action::ResetAppData:
     case Action::DeleteChart:
     case Action::DeleteFolder:
         if (menu.page == Page::Storage) {
@@ -388,7 +386,7 @@ void Application::refreshStorage()
 void Application::refreshLibrary()
 {
     menuMusic.stop(music);
-    songs = scanSongs(songsPath);
+    songs = scanSongs(paths::songs.c_str());
     menu.group(songs);
     menu.refresh(songs, profile);
     loadFailed = false;
@@ -434,6 +432,21 @@ void Application::serviceStorage(Renderer& renderer)
         storageScanFailed = !storage.scan();
         storageView.showFolders(storage);
         break;
+    case Action::ResetAppData: {
+        const bool cleared = storage.resetAppData();
+        sliderDirty = false;
+        leaderboard.clear();
+        selected = {};
+        progressionMessage = nullptr;
+        songs.clear();
+        switchPlayer(Player{"", "Guest", true});
+        refreshLibrary();
+        renderer.manageCache(controls.cacheMiB, false);
+        playerRow = 0;
+        playerPanel = cleared ? PlayerPanel::Choose : PlayerPanel::Error;
+        playerError = cleared ? nullptr : "Reset incomplete. Check the SD card.";
+        break;
+    }
     case Action::StorageBudget:
     case Action::ResetSettings: {
         Controls next = action == Action::ResetSettings ? Controls{} : controls;

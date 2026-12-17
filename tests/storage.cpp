@@ -298,3 +298,51 @@ TEST_CASE("Storage - wireless transfer opens from the overview and stays modal u
     view.closeWireless();
     CHECK(view.press(storage, Button::Back) == Action::CloseStorage);
 }
+
+TEST_CASE("Storage - full reset clears every player and installed song but preserves imports and unrelated data")
+{
+    Fixture fixture;
+    for (auto path : {"players/a/profile.a", "players/b/controls.cfg", "last-player", "last-player.new",
+                      "last-player.backup", "Songs/set/audio.mp3", "cache/backgrounds/art", "Import/set.osz",
+                      "notes.txt", "other/keep"})
+        fixture.write(path, "existing");
+    Storage storage(fixture.root.string());
+    REQUIRE(storage.scan());
+    REQUIRE(storage.resetAppData());
+    CHECK(storage.folders.empty());
+    for (auto path : {"players", "Songs", "cache", "last-player", "last-player.new", "last-player.backup"})
+        CHECK_FALSE(fs::exists(fixture.root / path));
+    for (auto path : {"Import/set.osz", "notes.txt", "other/keep"})
+        CHECK(fs::file_size(fixture.root / path) == 8);
+    CHECK(storage.resetAppData());
+}
+
+TEST_CASE("Storage - full reset refuses a redirected song directory")
+{
+    Fixture fixture;
+    fixture.write("Import/song.osz", "original");
+    fs::create_directory_symlink("Import", fixture.root / "Songs");
+    Storage storage(fixture.root.string());
+    CHECK_FALSE(storage.resetAppData());
+    CHECK(fs::exists(fixture.root / "Import/song.osz"));
+}
+
+TEST_CASE("Storage - full reset requires explicit confirmation and ignores taps between buttons")
+{
+    Storage storage("unused");
+    StorageView view;
+    auto tap = [&](int x, int y) {
+        REQUIRE(view.touch(storage, true, x, y) == Action::None);
+        return view.touch(storage, false, 0, 0);
+    };
+    CHECK(tap(80, StorageView::bottom - 12) == Action::None);
+    REQUIRE(view.confirmation == Action::ResetAppData);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(view.confirmation == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(tap(161, 162) == Action::None);
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    CHECK(view.confirmation == Action::None);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(tap(225, 162) == Action::ResetAppData);
+}

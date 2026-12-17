@@ -5,6 +5,7 @@
 #include "core/Menu.hpp"
 #include "core/Profile.hpp"
 #include "storage/Players.hpp"
+#include "storage/Paths.hpp"
 #include "core/StorageView.hpp"
 #include "core/WirelessMode.hpp"
 #include "core/ImportMenu.hpp"
@@ -35,7 +36,7 @@ struct Application {
     PlayerPanel playerPanel = PlayerPanel::Closed;
     int playerRow = 0;
     const char* playerError = nullptr;
-    Storage storage{"sdmc:/3ds/circleclick"};
+    Storage storage{paths::root};
     StorageView storageView;
     WirelessMode wireless;
     ImportMenu imports;
@@ -70,7 +71,7 @@ struct Application {
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
-    Players players{"sdmc:/3ds/circleclick"};
+    Players players{paths::root};
     std::string profilePath, configPath;
     void loadPlayer(const Player& next);
     void switchPlayer(const Player& next);

@@ -33,6 +33,7 @@ const char* confirmationTitle(Action action)
     case Action::ClearCache: return "Clear artwork cache?";
     case Action::ResetSettings: return "Reset settings?";
     case Action::ResetScores: return "Reset scores?";
+    case Action::ResetAppData: return "Delete all app data?";
     case Action::DeleteFolder: return "Delete song folder?";
     case Action::DeleteChart: return "Delete difficulty?";
     default: return "";
@@ -46,6 +47,7 @@ const char* confirmationDetail(Action action)
     case Action::ClearCache: return "Artwork rebuilds as you browse songs.";
     case Action::ResetSettings: return "Restore defaults for all settings.";
     case Action::ResetScores: return "Erase scores, history and stats. Keep collections.";
+    case Action::ResetAppData: return "Import archives are kept. This cannot be undone.";
     case Action::DeleteFolder: return "Remove every file in this folder. Keep records.";
     case Action::DeleteChart: return "Remove only this chart file. Keep records.";
     default: return "";
@@ -163,6 +165,10 @@ void Renderer::storageScreen(bool top)
             canvas.text(storage.folders[view.focus].name.c_str(), 160, 80, 18, 292, cyan, true);
         if (view.confirmation == Action::DeleteChart && chart)
             canvas.text(chart->file.c_str(), 160, 80, 18, 292, cyan, true);
+        if (view.confirmation == Action::ResetAppData) {
+            canvas.text("Erase all players, songs and cache", 160, 76, 18, 296, white, true);
+            canvas.text("for both CIA and 3DSX.", 160, 94, 17, 296, cyan, true);
+        }
         canvas.text(confirmationDetail(view.confirmation), 160, 115, 17, 296, white, true);
         rowButton(canvas, 20, 145, 135, 37, "Cancel", !view.confirmYes);
         rowButton(canvas, 165, 145, 135, 37, "Confirm", view.confirmYes);
@@ -183,27 +189,29 @@ void Renderer::storageScreen(bool top)
         rounded(10, y, 300, StorageView::step - 3, 6, index == view.focus ? pink : slate);
         if (screen == StorageView::Screen::Overview) {
             const char* labels[] = {"Artwork cache", "Manage beatmaps", "Import songs",
-                                    "Wireless transfer", "Reset settings", "Reset scores"};
-            canvas.text(labels[index], 20, y + 12, 18, 280, white);
+                                    "Wireless transfer", "Reset settings", "Reset scores",
+                                    "Delete all app data"};
+            static_assert(std::size(labels) == std::size(StorageView::overview));
+            canvas.text(labels[index], 20, y + 10, 18, 280, white);
         } else if (screen == StorageView::Screen::Cache) {
             const char* labels[] = {"Cache limit", "Clean unused cache", "Clear artwork cache"};
-            canvas.text(labels[index], 20, y + 12, 18, 205, white);
+            canvas.text(labels[index], 20, y + 10, 18, 205, white);
             if (index == 0) {
                 char limit[32];
                 if (app.controls.cacheMiB)
                     std::snprintf(limit, sizeof(limit), "<  %d MiB  >", app.controls.cacheMiB);
                 else
                     std::snprintf(limit, sizeof(limit), "<  RAM only  >");
-                canvas.text(limit, 242, y + 12, 18, 116, white, true);
+                canvas.text(limit, 242, y + 10, 18, 116, white, true);
             }
         } else {
             const auto& name = folder ? folder->charts[index].name : storage.folders[index].name;
             auto bytes = folder ? folder->charts[index].bytes : storage.folders[index].bytes;
             bool broken = folder ? folder->charts[index].issue != StorageChart::Issue::None : storage.folders[index].broken > 0;
-            canvas.text(name.c_str(), 20, y + 12, 17, broken ? 156 : 200, white);
+            canvas.text(name.c_str(), 20, y + 10, 17, broken ? 156 : 200, white);
             if (broken)
-                canvas.text("Broken", 204, y + 12, 13, 48, cyan, true);
-            canvas.text(sizeText(bytes).c_str(), 267, y + 12, 14, 69, white, true);
+                canvas.text("Broken", 204, y + 10, 13, 48, cyan, true);
+            canvas.text(sizeText(bytes).c_str(), 267, y + 10, 14, 69, white, true);
         }
     }
     if (count > StorageView::rows) {

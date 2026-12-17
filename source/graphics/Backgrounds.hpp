@@ -2,6 +2,7 @@
 
 #include "graphics/ArtworkCache.hpp"
 #include "graphics/ArtworkQueue.hpp"
+#include "storage/Paths.hpp"
 #include <atomic>
 #include <citro2d.h>
 #include <string>
@@ -26,7 +27,7 @@ public:
 
 private:
     ArtworkQueue queue;
-    ArtworkCache disk{"sdmc:/3ds/circleclick"};
+    ArtworkCache disk{paths::root};
     struct Slot {
         C3D_Tex texture{};
         bool ready = false;

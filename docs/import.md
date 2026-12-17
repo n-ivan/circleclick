@@ -1,9 +1,9 @@
 # Native import
 
-Put an `.osz` archive in `sdmc:/3ds/circleclick/Import` on the 3DS.
-`Import::scanArchives()` creates the folder if needed and returns sorted
+Put an `.osz` archive in `sdmc:/circleclick/Import` on the 3DS.
+`Import::scanArchives(directory)` creates the folder if needed and returns sorted
 paths for regular files with an `.osz` extension, ignoring extension case.
-`Import::sdSongsDirectory` is the destination. Host callers can pass their own
+`sdmc:/circleclick/Songs` is the destination. Host callers can pass their own
 directories.
 
 Call `Import::importArchive()` from a worker with one `Import::Progress` per

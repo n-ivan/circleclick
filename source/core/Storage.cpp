@@ -157,6 +157,25 @@ StorageUsage Storage::usage(const std::string& playerRoot) const
     return result;
 }
 
+bool Storage::resetAppData()
+{
+    if (root.empty() || !directory(root))
+        return false;
+    folders.clear();
+    for (const auto* name : {"Songs", "cache", "players"}) {
+        const auto path = root + "/" + name;
+        struct stat info{};
+        if (inspect(path, info)) {
+            if (errno != ENOENT)
+                return false;
+        } else if (!S_ISDIR(info.st_mode) || !removeTree(path)) {
+            return false;
+        }
+    }
+    return discard(root + "/last-player") && discard(root + "/last-player.new") &&
+           discard(root + "/last-player.backup");
+}
+
 bool Storage::scan()
 {
     folders.clear();

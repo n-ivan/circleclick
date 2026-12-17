@@ -1,5 +1,6 @@
 #include "core/WirelessMode.hpp"
 #include "wireless/Server.hpp"
+#include "storage/Paths.hpp"
 #include <arpa/inet.h>
 #include <array>
 #include <cerrno>
@@ -12,7 +13,6 @@ namespace practice {
 
 namespace {
 
-const std::string root = "sdmc:/3ds/circleclick";
 const std::string webRoot = "romfs:/web";
 constexpr u32 socBufferSize = 1024 * 1024;
 
@@ -112,7 +112,7 @@ const char* WirelessMode::start()
     worker = threadCreate([](void* context) {
         auto& session = *static_cast<WirelessMode*>(context);
         const bool ok = wireless::serve(session.listener, session.host, session.code,
-                                        session.token, root, webRoot, session.stop);
+                                        session.token, paths::root, webRoot, session.stop);
         threadExit(ok ? 0 : 1);
     }, this, 128 * 1024, 0x32, -1, false);
     if (!worker)

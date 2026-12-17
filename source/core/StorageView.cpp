@@ -123,7 +123,7 @@ Action StorageView::press(const Storage& storage, Button button)
 Action StorageView::tap(const Storage& storage, int column, int row)
 {
     if (confirmation != Action::None) {
-        if (row >= 145 && row < 182 && column >= 20 && column < 300) {
+        if (row >= 145 && row < 182 && ((column >= 20 && column < 155) || (column >= 165 && column < 300))) {
             confirmYes = column >= 160;
             return press(storage, Button::Confirm);
         }

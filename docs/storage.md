@@ -4,6 +4,10 @@ From Home, open **Settings** and select **Storage**. Tap the tab or use
 L/R to reach it. Storage is unavailable from Pause. Menu music stops
 while Storage is open and follows the saved pause setting when you leave.
 
+The CIA and development 3DSX share `sdmc:/circleclick/`. Both start fresh
+when this folder is absent. Neither reads or migrates older app folders.
+Uninstalling the CIA leaves this directory on the SD card.
+
 Only saved Miis can open Storage. Scores and settings reflect the active Mii. Songs, archives and cached artwork are shared, so deleting a song affects all players.
 
 The top screen shows a usage bar for beatmaps, artwork, scores, settings and the Import folder, plus available SD space.
@@ -26,6 +30,11 @@ SD filesystem. An unavailable reading is labelled explicitly.
   limit, controls and volume. **Reset scores** clears all chart records
   and lifetime statistics. Favourites and settings are kept when scores
   are reset.
+- **Delete all app data** defaults to Cancel. Confirming removes the entire
+  `Songs`, `players` and `cache` directories and the last player selection
+  for both builds. The game returns to player selection. The `Import`
+  inbox and unrelated files at the app root stay on the card. Back up
+  anything you want to keep before confirming.
 
 Use Up/Down or swipe the list to browse, L/R to move by a page, and A
 or a tap to open a folder. In a folder, select a difficulty and press A
@@ -43,19 +52,9 @@ and backup failure separately. Retry the reset to update the backup.
 
 ## Import integration
 
-**Import songs** in the Storage overview emits `Action::Import`.
-`Application::choose()` has a placeholder case for the importer. The
-music decoder and artwork worker have stopped by the time that action
-can be selected, and background scheduling stays off while Storage
-remains open.
-
-After import completes, call `Application::refreshLibrary()` while on
-the main thread. It rescans `Songs` and rebuilds the menu groups. A newly populated
-library starts on its first song even when it was empty at launch. To
-reindex artwork immediately, call `renderer.manageCache(controls.cacheMiB,
-false)` after the rescan, followed by `refreshStorage()` from inside
-`Application` to update the displayed sizes. Leave `menu.page` on
-`Page::Storage` to return to the existing Storage view.
+**Import songs** opens the [manual importer](import.md). The music decoder
+and artwork worker stop before storage management begins. The app rescans
+the shared song library after import and refreshes the displayed usage.
 
 ## Verification
 

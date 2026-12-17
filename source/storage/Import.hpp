@@ -9,9 +9,6 @@
 
 namespace Import
 {
-inline constexpr char sdImportDirectory[] = "sdmc:/3ds/circleclick/Import";
-inline constexpr char sdSongsDirectory[] = "sdmc:/3ds/circleclick/Songs";
-
 struct Options
 {
     bool skipVideo = false;
@@ -56,7 +53,7 @@ struct ArchiveList
 };
 
 // Creates the Import directory when missing.
-ArchiveList scanArchives(const std::string& importDirectory = sdImportDirectory);
+ArchiveList scanArchives(const std::string& importDirectory);
 
 // Call from a worker. Give each invocation its own Progress and join before reading its Result.
 // Requested metadata is populated on success and cleared on failure.

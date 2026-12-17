@@ -1,6 +1,6 @@
 # Artwork cache
 
-CircleClick stores decoded backgrounds in `/3ds/circleclick/cache/backgrounds/`.
+CircleClick stores decoded backgrounds in `/circleclick/cache/backgrounds/`.
 The default disk budget is 64 MiB. Supported budgets are RAM only (0),
 16, 32, 64, 128 and 256 MiB. An optional field in the existing `v1`
 controls file stores the budget. Older controls files and invalid

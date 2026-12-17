@@ -11,7 +11,7 @@ class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
                     NoFail, Performance, Dim, ToggleMusic, Search, Filter, Reset, Resume, Restart, Songs, Exit, SwitchPlayer,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
-                    StartWireless, StopWireless, ResetSettings, ResetScores, DeleteChart, DeleteFolder,
+                    StartWireless, StopWireless, ResetSettings, ResetScores, ResetAppData, DeleteChart, DeleteFolder,
                     ToggleMod, ClearMods,
                     NewCollection, OpenCollection, BrowseCollection, ToggleCollectionSong, RenameCollection,
                     DeleteCollection, RemoveCollectionSong };

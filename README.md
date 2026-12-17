@@ -45,7 +45,7 @@ Home preloads the playing song and its neighbors. After two seconds
 of idle time it starts preparing other artwork, at most one new job
 per second. This stops when you leave Home or audio runs short.
 
-Decoded artwork is cached in `/3ds/circleclick/cache/backgrounds/` as
+Decoded artwork is cached in `/circleclick/cache/backgrounds/` as
 GPU-ready textures (about 256 KiB each, shared by difficulties that use
 the same file). The game checks size, modification time and the first
 KiB of the source, plus a checksum of the cached pixels. Missing or
@@ -112,6 +112,8 @@ adjust a value. Press A to toggle, bind a button or start calibration.
 - **[Storage](docs/storage.md)** is available from Home. View SD usage,
   manage beatmaps, import archives, change the cache limit, clean unused
   artwork, clear all artwork or reset settings and scores separately.
+  **Delete all app data** removes all players, installed songs and cache
+  for both builds after confirmation. It keeps the Import inbox.
 
 For **Audio → Calibrate timing**, listen to two clicks, then tap or press
 A, L or R in time with eight beats. Use audible hitsounds for audio timing.
@@ -119,7 +121,7 @@ The suggested offset is the median signed error in milliseconds. A or a tap
 applies it, replacing the old offset. B or Cancel discards it. A positive
 value delays notes. Music stays paused during calibration.
 
-Settings save to `sdmc:/3ds/circleclick/players/<id>/controls.cfg`. Missing volume fields default to 100%.
+Settings save to `sdmc:/circleclick/players/<id>/controls.cfg`. Missing volume fields default to 100%.
 
 See [console controls and sleep](docs/console.md) for C-stick navigation,
 battery warnings and resuming a chart. For a HOME Menu install, see the
@@ -135,7 +137,7 @@ See the [wireless guide](docs/wireless.md) for limits and troubleshooting.
 
 ## SD beatmaps
 
-Copy one or more `.osz` files to `/3ds/circleclick/Import/`. From Home,
+Copy one or more `.osz` files to `/circleclick/Import/`. From Home,
 open **Settings → Storage → Import songs**. Use Left/Right or the arrows
 to pick one archive or the entire folder. Videos and storyboards are
 skipped by default. Select **Start import** to extract. B cancels the
@@ -143,7 +145,7 @@ remaining work. Completed songs stay in the library, and the original
 archives stay in Import. Check the results for skipped files and errors.
 See [archive support](docs/import.md) for limits.
 
-You can also extract each song into its own folder under `/3ds/circleclick/Songs/`.
+You can also extract each song into its own folder under `/circleclick/Songs/`.
 Keep the original relative audio filenames. The browser lists standard
 charts and loads the selected difficulty's JPEG or non-interlaced PNG
 background for the top screen and thumbnail. Keep artwork in the relative
@@ -254,7 +256,7 @@ Storage. Cancelling the initial picker starts a Guest session. Cancelling
 during a switch keeps the current player.
 
 CircleClick ignores the previous unlinked save and settings. Back up the
-`players` directory and `last-player` files under `sdmc:/3ds/circleclick/`.
+`players` directory and `last-player` files under `sdmc:/circleclick/`.
 Each Mii's directory includes alternating checksummed `profile.a` and
 `profile.b` slots. If neither existing copy is readable, progress stays
 in memory to protect the originals.

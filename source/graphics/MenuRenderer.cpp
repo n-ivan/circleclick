@@ -292,7 +292,7 @@ void songList(const Canvas& canvas, const Application& app)
     tool(240, 320, "Y  Records", false);
     if (app.songs.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
-        canvas.text("Copy beatmaps to /3ds/circleclick/Songs/", 160, 112, 15, 304, lilac, true);
+        canvas.text("Copy beatmaps to /circleclick/Songs/", 160, 112, 15, 304, lilac, true);
         canvas.text("Restart after adding songs", 160, 138, 15, 304, lilac, true);
         return;
     }
