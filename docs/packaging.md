@@ -6,6 +6,30 @@ Both builds share the game code, icon and RomFS. Make compiles the entry point
 separately so only the 3DSX offers **Settings → Exit**, even in an emulator.
 To close the installed game, press HOME and choose **Close**.
 
+## Debug the installed CIA with Luma3DS
+
+`make cia` keeps optimizations enabled and writes source symbols to
+`build/circleclick-cia.elf` on the development machine. Keep that ELF with
+the exact CIA you install. The 3DSX has a separate ELF. Rebuilding can
+change addresses, so `make gdb-cia` attaches without rebuilding.
+
+1. Launch CircleClick from HOME on a trusted Wi-Fi network. Open
+   [Rosalina](https://github.com/LumaTeam/Luma3DS/wiki/Rosalina) with
+   **L + D-pad Down + Select**. Under **Debugger options**, enable the debugger.
+2. In **Process list**, select **CIRCLICK** (title ID `000400000F8C1700`).
+   Note the displayed port, then leave Rosalina.
+3. Run `make gdb-cia` with `DS_IP` set in the local `.env`. The default
+   port is 4000. Override it with e.g. `make gdb-cia GDB_PORT=4001`.
+4. In GDB, use `continue` to run. When the game stalls, press **Ctrl+C**,
+   then run `info threads` and `thread apply all bt` to inspect the game
+   and audio workers. Some variables may be optimized out.
+5. While stopped, run `detach`, then `quit`. Disable the debugger in
+   Rosalina before shutting down or rebooting.
+
+Collect baseline FPS and audio underruns before attaching. Halting the
+game can drain the audio queue and distort frame timing. For short
+stutters, a backtrace captured afterward may miss the slow frame.
+
 ## Build
 
 Use the [normal CircleClick build dependencies](dependencies.md), Python 3,

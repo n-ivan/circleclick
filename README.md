@@ -277,6 +277,9 @@ For wireless deployment, open the Homebrew Launcher netloader with Y and
 run `make deploy`. Optionally set `DS_IP=192.168.1.100` in a local `.env`
 using the console's address. Without it, 3dslink uses discovery.
 
+For an installed CIA, `make gdb-cia` uses the same `DS_IP` to attach
+devkitARM GDB. See [debugging with Luma3DS](docs/packaging.md#debug-the-installed-cia-with-luma3ds).
+
 ## Code layout
 
 - `core/Application` owns the live session, input handling and frame loop.

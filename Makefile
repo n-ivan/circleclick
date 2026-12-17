@@ -2,7 +2,7 @@ DEVKITPRO ?= /opt/devkitpro
 DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-CXXFLAGS := -std=gnu++17 $(ARCH) -O2 -Wall -Wextra -mword-relocations -ffunction-sections \
+CXXFLAGS := -std=gnu++17 $(ARCH) -O2 -g -Wall -Wextra -mword-relocations -ffunction-sections \
           -D__3DS__ -I$(DEVKITPRO)/libctru/include
 PORTLIBS := $(DEVKITPRO)/portlibs/3ds
 CXXFLAGS += -isystem $(PORTLIBS)/include
@@ -90,6 +90,15 @@ CIA_BANNER ?= $(CIA_DIR)/banner.bnr
 BANNERTOOL ?= $(if $(wildcard build/toolchain/bannertool),build/toolchain/bannertool,bannertool)
 MAKEROM ?= $(if $(wildcard build/toolchain/makerom),build/toolchain/makerom,makerom)
 PYTHON ?= python3
+
+GDB_PORT ?= 4000
+
+# Rebuilding on attach could replace the symbols for the installed CIA.
+.PHONY: gdb-cia
+gdb-cia:
+	@test -n "$(DS_IP)" || { echo "Set DS_IP in .env or on the make command line."; exit 1; }
+	@test -f build/circleclick-cia.elf || { echo "Build and install the matching CIA first (make cia)."; exit 1; }
+	"$(DEVKITARM)/bin/arm-none-eabi-gdb" build/circleclick-cia.elf -ex "target remote $(DS_IP):$(GDB_PORT)"
 
 .PHONY: cia test-cia
 cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER) $(CIA_TOOLS)/circleclick.lz11
