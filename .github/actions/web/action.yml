@@ -1,0 +1,14 @@
+name: Build wireless manager
+description: Bundle the TypeScript UI and compile the shared importer to WebAssembly.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '22.22.0'
+        package-manager-cache: false
+    - name: Build web assets
+      shell: bash
+      env:
+        EMSDK: emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1
+      run: make -j2 web EMXX="docker run --rm -v $PWD:/src -w /src $EMSDK em++"
