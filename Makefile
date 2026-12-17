@@ -86,10 +86,11 @@ circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS_TARGETS)
 
 CIA_DIR := build/packaging
 CIA_TOOLS := tools/packaging
-CIA_BANNER ?= $(CIA_DIR)/banner.bnr
+DEFAULT_BANNER := $(CIA_TOOLS)/circleclick.bnr
+CIA_BANNER ?= $(DEFAULT_BANNER)
 BANNERTOOL ?= $(if $(wildcard build/toolchain/bannertool),build/toolchain/bannertool,bannertool)
 MAKEROM ?= $(if $(wildcard build/toolchain/makerom),build/toolchain/makerom,makerom)
-PYTHON ?= python3
+MAGICK ?= magick
 
 GDB_PORT ?= 4000
 
@@ -100,7 +101,7 @@ gdb-cia:
 	@test -f build/circleclick-cia.elf || { echo "Build and install the matching CIA first (make cia)."; exit 1; }
 	"$(DEVKITARM)/bin/arm-none-eabi-gdb" build/circleclick-cia.elf -ex "target remote $(DS_IP):$(GDB_PORT)"
 
-.PHONY: cia test-cia
+.PHONY: cia test-cia banner
 cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER) $(CIA_TOOLS)/circleclick.lz11
 	mkdir -p $(CIA_DIR)
 	cat $(CIA_TOOLS)/circleclick.rsf > $(CIA_DIR)/circleclick.rsf
@@ -111,21 +112,25 @@ cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BAN
 	mv $(CIA_DIR)/circleclick.tmp.cia $(CIA_DIR)/circleclick.cia
 
 test-cia: cia
-	"$(PYTHON)" -B $(CIA_TOOLS)/verify_cia.py $(CIA_DIR)/circleclick.cia \
+	node $(CIA_TOOLS)/verify_cia.mjs $(CIA_DIR)/circleclick.cia \
 		build/circleclick.smdh "$(CIA_BANNER)" "$(ROMFS)" \
-		$(if $(filter $(CIA_DIR)/banner.bnr,$(CIA_BANNER)),--animated)
+		$(if $(filter $(DEFAULT_BANNER) $(CIA_DIR)/banner.bnr,$(CIA_BANNER)),--animated)
+
+# Keep the checked-in banner independent of the artwork timestamps on checkout.
+banner: $(CIA_DIR)/banner.bnr
+	cp $< $(DEFAULT_BANNER)
 
 $(CIA_DIR)/banner.bnr: $(CIA_DIR)/banner.cgfx $(CIA_DIR)/banner.wav
 	"$(BANNERTOOL)" makebanner -ci $< -a $(CIA_DIR)/banner.wav -o $@.tmp
 	mv $@.tmp $@
 
-$(CIA_DIR)/banner.cgfx: $(CIA_DIR)/banner-flat.bnr $(CIA_TOOLS)/animate_banner.py
-	"$(PYTHON)" $(CIA_TOOLS)/animate_banner.py $< $@.tmp
+$(CIA_DIR)/banner.cgfx: $(CIA_DIR)/banner-flat.bnr $(CIA_TOOLS)/animate_banner.mjs
+	node $(CIA_TOOLS)/animate_banner.mjs $< $@.tmp
 	mv $@.tmp $@
 
 $(CIA_DIR)/banner.png: assets/stereo/vinyl.png assets/stereo/wordmark.png Makefile
 	mkdir -p $(@D)
-	magick -size 256x128 xc:none -fill black -draw 'roundrectangle 2,18 253,109 20,20' \
+	$(MAGICK) -size 256x128 xc:none -fill black -draw 'roundrectangle 2,18 253,109 20,20' \
 		\( assets/stereo/vinyl.png -resize 62x \) -geometry +13+39 -composite \
 		\( assets/stereo/wordmark.png -resize 162x \) -geometry +81+49 -composite \
 		-strip PNG32:$@
@@ -134,9 +139,9 @@ $(CIA_DIR)/banner-flat.bnr: $(CIA_DIR)/banner.png $(CIA_DIR)/banner.wav
 	"$(BANNERTOOL)" makebanner -i $< -a $(CIA_DIR)/banner.wav -o $@.tmp
 	mv $@.tmp $@
 
-$(CIA_DIR)/banner.wav: $(CIA_TOOLS)/banner_audio.py
+$(CIA_DIR)/banner.wav: $(CIA_TOOLS)/banner_audio.mjs
 	mkdir -p $(@D)
-	"$(PYTHON)" $< $@.tmp
+	node $< $@.tmp
 	mv $@.tmp $@
 
 build/circleclick.smdh: assets/icon.png Makefile
@@ -210,6 +215,6 @@ clean:
 	rm -rf build/3ds build/host build/web build/manager-host $(ROMFS)
 	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
 	rm -f build/circleclick.elf build/circleclick-cia.elf build/gameplay-test build/server-test circleclick.3dsx
-	rm -f $(CIA_DIR)/banner.bnr $(CIA_DIR)/banner.cgfx $(CIA_DIR)/banner-flat.bnr \
+	rm -f $(CIA_DIR)/banner.bnr $(CIA_DIR)/banner.cgfx $(CIA_DIR)/banner-flat.bnr $(CIA_DIR)/banner.png \
 	      $(CIA_DIR)/banner.wav $(CIA_DIR)/circleclick.rsf \
 	      $(CIA_DIR)/circleclick.cia $(CIA_DIR)/circleclick.tmp.cia
