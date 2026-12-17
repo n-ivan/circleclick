@@ -111,6 +111,13 @@ cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BAN
 		-icon build/circleclick.smdh -banner "$(CIA_BANNER)" -logo $(CIA_TOOLS)/circleclick.lz11
 	mv $(CIA_DIR)/circleclick.tmp.cia $(CIA_DIR)/circleclick.cia
 
+.PHONY: deploy-cia
+deploy-cia: cia
+	@test -n "$(DS_IP)" || { echo "Set DS_IP in .env or on the make command line."; exit 1; }
+	@curl -fsS --connect-timeout 5 --max-time 90 --ftp-create-dirs \
+		-T "$(CIA_DIR)/circleclick.cia" "ftp://$(DS_IP):5000/cias/circleclick.cia"
+	@echo "Uploaded /cias/circleclick.cia. Install it with FBI."
+
 test-cia: cia
 	node $(CIA_TOOLS)/verify_cia.mjs $(CIA_DIR)/circleclick.cia \
 		build/circleclick.smdh "$(CIA_BANNER)" "$(ROMFS)" \
