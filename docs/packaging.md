@@ -50,6 +50,11 @@ presence of each source RomFS payload. The recipe uses makerom's test target and
 It needs no external keys or Nintendo SDK. A retail signature validator
 will reject the homebrew ticket, title metadata, and access descriptor.
 
+`test-cia` also checks that both DSP shared memory ranges use uncached
+read/write I/O. Keep them under `IORegisterMapping` in the RSF. Using
+`MemoryMapping` can leave the CPU reading stale audio buffer status,
+causing the playfield to freeze and jump even at 60 FPS.
+
 ## Startup and banner
 
 The HOME Menu displays the CIA's native logo before CircleClick starts.

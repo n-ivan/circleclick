@@ -93,6 +93,12 @@ def verify(cia, icon, banner, romfs, animated):
     require(content[0x18F] & 4, "NCCH is encrypted")
     priority = content[0x400 + 0xF]
     require(32 <= priority < 64, f"invalid application thread priority {priority}")
+    # Bit 20 on a range's end descriptor enables caching, which can hide DSP buffer updates.
+    caps = struct.unpack_from("<28I", content, 0x570)
+    for start in (0x1FF50000, 0x1FF70000):
+        first = 0xFF800000 | (start >> 12)
+        require((first, first + 8) in zip(caps, caps[1:]),
+                f"DSP memory at {start:#x} must be mapped as uncached read/write I/O")
     block_size = 0x200 << content[0x18E]
     logo_start, logo_count = struct.unpack_from("<II", content, 0x198)
     logo = content[logo_start * block_size : (logo_start + logo_count) * block_size]
