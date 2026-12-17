@@ -47,6 +47,42 @@ read/write I/O. Keep them under `IORegisterMapping` in the RSF. Using
 `MemoryMapping` can leave the CPU reading stale audio buffer status,
 causing the playfield to freeze and jump even at 60 FPS.
 
+## Release version
+
+Edit [VERSION](../VERSION) to set the game version for both builds.
+Use three decimal numbers without a `v` prefix or leading zeros. The
+Settings screen shows the version in the footer of the
+upper display. The CIA ticket and title metadata use the same version.
+The 3DS stores major and minor in six bits each and patch in four, so
+the largest version is `63.63.15`. After patch 15, bump the minor version
+and reset patch to zero. Keep the title ID and save format independent.
+
+For a release, choose a version higher than the last published one.
+Bump major for incompatible changes, minor for new features or patch for
+fixes. Build and test both formats, including an update over the previous
+CIA on hardware. For example, to prepare a feature release, run
+
+```sh
+echo 0.2.0 > VERSION
+make
+make test-cia
+```
+
+Once the builds pass and the release is ready to publish, run
+
+```sh
+tag="v$(cat VERSION)"
+git add -- VERSION
+git commit -m "Release $tag"
+git tag "$tag"
+git push origin main "$tag"
+```
+
+The [GitHub workflow](../.github/workflows/build.yml) checks that the tag
+matches `VERSION` before packaging a release. It publishes `circleclick.cia`
+and `circleclick.3dsx` under stable filenames so the existing download links
+and FBI QR code continue to work.
+
 ## Startup and banner
 
 The HOME Menu displays the CIA's native logo before CircleClick starts.

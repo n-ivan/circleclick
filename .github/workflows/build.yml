@@ -39,20 +39,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/web
+      - name: Check release tag against VERSION
+        if: github.ref_type == 'tag'
+        run: node tools/packaging/version.mjs --check-tag "$GITHUB_REF_NAME"
+      - name: Generate the version header before entering the devkitARM container
+        run: make build/AppVersion.hpp
       - name: Compile both ARM executables and package the 3DSX
         env:
           DEVKIT: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
         run: |
           docker run --rm -v "$PWD:/src" -w /src "$DEVKIT" \
             make -j2 all build/circleclick-cia.elf -o build/romfs/web/index.html -o build/romfs/web/importer.js
-      - name: Install makerom
-        run: |
-          mkdir -p build/toolchain
-          cd build/toolchain
-          curl --retry 3 -fsSL https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.19.0/makerom-v0.19.0-ubuntu_x86_64.zip -o makerom.zip
-          echo '287b809dec064e0ad597e3d272c49ecb7eed41693d5ee6fef9d8a8aa24c2497e  makerom.zip' | sha256sum -c -
-          unzip makerom.zip makerom
-          chmod +x makerom
       - name: Package and verify CIA
         run: make test-cia -o build/circleclick-cia.elf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

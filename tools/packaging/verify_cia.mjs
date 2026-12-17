@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
+import { version } from './version.mjs';
 import { DICTIONARY_TABLE, MATERIAL_ANIMATIONS, readPictureBanner } from './animate_banner.mjs';
 
 function check(condition, message) {
@@ -17,8 +18,16 @@ function findContent(cia) {
   const align = n => Math.ceil(n / 64) * 64;
   check(cia.readUInt32LE(0) === 0x2020 && cia.readUInt32LE(4) === 0, 'unexpected CIA header');
   check(cia[0x20] === 0x80, 'missing primary CIA content');
-  let start = align(0x2020);
-  for (const field of [8, 12, 16]) start = align(start + cia.readUInt32LE(field));
+  let start = align(align(0x2020) + cia.readUInt32LE(8));
+  for (const [name, field, offset] of [['ticket', 12, 0xa6], ['title metadata', 16, 0x9c]]) {
+    const section = slice(cia, start, cia.readUInt32LE(field));
+    // makerom prefixes each signed body with a 0x140-byte RSA-2048/SHA-256 block.
+    check(section.readUInt32BE(0) === 0x10004, 'unexpected signature type in ' + name);
+    const packed = section.readUInt16BE(0x140 + offset);
+    const actual = [packed >> 10, (packed >> 4) & 63, packed & 15].join('.');
+    check(actual === version, `${name} version ${actual}, expected ${version}`);
+    start = align(start + section.length);
+  }
   const content = slice(cia, start, Number(cia.readBigUInt64LE(0x18)));
   check(content.toString('latin1', 0x100, 0x104) === 'NCCH', 'invalid NCCH');
   return content;
@@ -102,7 +111,7 @@ function verify(cia, icon, banner, romfs, animated) {
   check(createHash('sha256').update(logo).digest().equals(content.subarray(0x130, 0x150)), 'launch logo hash mismatch');
   verifyExeFS(section(0x1a0), icon, banner);
   const count = verifyRomFS(section(0x1b0), romfs);
-  console.log(`Verified CIA ${title}, executable, launch logo, icon, banner and ${count} RomFS files.`);
+  console.log(`Verified CIA ${title} v${version}, executable, launch logo, icon, banner and ${count} RomFS files.`);
   if (animated) console.log(`Verified ${verifyMotion(banner)} looping banner animation frames.`);
 }
 

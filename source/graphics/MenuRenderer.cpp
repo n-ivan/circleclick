@@ -1,3 +1,4 @@
+#include "AppVersion.hpp"
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
@@ -502,7 +503,7 @@ void Renderer::menuScreen(bool top, float eye)
         else
             canvas.scene(0);
         C2D_DrawRectSolid(0, 211, 0, 400, 29, navy);
-        const char* title = menu.page == Page::Settings ? "Settings" : "CircleClick";
+        const char* title = menu.page == Page::Settings ? "Settings    " CIRCLECLICK_VERSION : "CircleClick";
         char line[256];
         if (menu.page == Page::Home && !menu.groups.empty()) {
             const auto& map = app.songs[menu.selected()];

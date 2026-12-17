@@ -89,7 +89,8 @@ CIA_TOOLS := tools/packaging
 DEFAULT_BANNER := $(CIA_TOOLS)/circleclick.bnr
 CIA_BANNER ?= $(DEFAULT_BANNER)
 BANNERTOOL ?= $(if $(wildcard build/toolchain/bannertool),build/toolchain/bannertool,bannertool)
-MAKEROM ?= $(if $(wildcard build/toolchain/makerom),build/toolchain/makerom,makerom)
+LOCAL_MAKEROM := build/toolchain/makerom-589bdf1
+MAKEROM ?= $(LOCAL_MAKEROM)
 MAGICK ?= magick
 
 GDB_PORT ?= 4000
@@ -101,12 +102,22 @@ gdb-cia:
 	@test -f build/circleclick-cia.elf || { echo "Build and install the matching CIA first (make cia)."; exit 1; }
 	"$(DEVKITARM)/bin/arm-none-eabi-gdb" build/circleclick-cia.elf -ex "target remote $(DS_IP):$(GDB_PORT)"
 
-.PHONY: cia test-cia banner
+.PHONY: cia test-cia banner makerom
+makerom: $(LOCAL_MAKEROM)
+
+$(LOCAL_MAKEROM): $(CIA_TOOLS)/build_makerom.sh
+	sh $< $@
+
+ifeq ($(MAKEROM),$(LOCAL_MAKEROM))
+cia: | $(LOCAL_MAKEROM)
+endif
+
 cia: build/circleclick-cia.elf build/circleclick.smdh $(ROMFS_TARGETS) $(CIA_BANNER) $(CIA_TOOLS)/circleclick.lz11
 	mkdir -p $(CIA_DIR)
 	cat $(CIA_TOOLS)/circleclick.rsf > $(CIA_DIR)/circleclick.rsf
 	printf '\nRomFs:\n  RootPath: "%s"\n' "$(ROMFS)" >> $(CIA_DIR)/circleclick.rsf
-	"$(MAKEROM)" -f cia -target t -o $(CIA_DIR)/circleclick.tmp.cia -elf $< \
+	version=$$(node $(CIA_TOOLS)/version.mjs --cia) && \
+	"$(MAKEROM)" -f cia -target t -ver "$$version" -o $(CIA_DIR)/circleclick.tmp.cia -elf $< \
 		-rsf $(CIA_DIR)/circleclick.rsf \
 		-icon build/circleclick.smdh -banner "$(CIA_BANNER)" -logo $(CIA_TOOLS)/circleclick.lz11
 	mv $(CIA_DIR)/circleclick.tmp.cia $(CIA_DIR)/circleclick.cia
@@ -187,6 +198,14 @@ build/3ds/home_shader.o: source/graphics/home.v.pica Makefile
 	$(DEVKITPRO)/tools/bin/bin2s -a 4 $(@D)/home.shbin > $(@D)/home.S
 	$(ARM_CXX) $(ARCH) -c $(@D)/home.S -o $@
 
+build/AppVersion.hpp: VERSION $(CIA_TOOLS)/version.mjs
+	mkdir -p $(@D)
+	node $(CIA_TOOLS)/version.mjs --header > $@.tmp
+	mv $@.tmp $@
+
+build/3ds/source/graphics/MenuRenderer.o: build/AppVersion.hpp
+build/3ds/source/graphics/MenuRenderer.o: CXXFLAGS += -Ibuild
+
 build/3ds/source/main-cia.o: source/main.cpp Makefile
 	mkdir -p $(@D)
 	$(ARM_CXX) $(CXXFLAGS) $(COMPILE_FLAGS) -DCIRCLECLICK_CIA -c $< -o $@
@@ -223,6 +242,7 @@ build/host/%.o: %.cpp Makefile
 -include $(APP_OBJECTS:.o=.d) $(HOST_OBJECTS:.o=.d) build/host/tests/images.d build/host/tests/server.d
 
 clean:
+	rm -f build/AppVersion.hpp build/AppVersion.hpp.tmp
 	rm -rf build/3ds build/host build/web build/manager-host $(ROMFS)
 	rm -f build/menu-glyphs.txt build/circleclick.smdh build/image-test
 	rm -f build/circleclick.elf build/circleclick-cia.elf build/gameplay-test build/server-test circleclick.3dsx

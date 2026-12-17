@@ -117,19 +117,21 @@ for console checks. Audio requires DSP firmware on the console.
 
 ## CIA packaging
 
-Get [Project_CTR makerom](https://github.com/3DSGuy/Project_CTR/releases)
-for your host. CI uses v0.19.0. Extract the executable and put it on PATH or
-copy it to `build/toolchain/makerom`. For example, from the repository root
-with the extracted executable in Downloads, run
+Run `make test-cia` to build and verify `build/packaging/circleclick.cia`.
+Use `make cia` for a build alone. The first build uses curl, shasum,
+tar and the host compiler to build [makerom at commit 589bdf1](https://github.com/3DSGuy/Project_CTR/tree/589bdf1a817a90a1cbad4c9525280b686e9c8cbb/makerom)
+in `build/toolchain/`. On minimal Debian systems install `libdigest-sha-perl`
+for shasum. Run `make makerom` to prepare the tool in advance.
 
-```sh
-mkdir -p build/toolchain
-install -m 755 "$HOME/Downloads/makerom" build/toolchain/makerom
-make test-cia
-```
+Upstream makerom 0.19.0 drops the minor number from the game's
+[CIA version](packaging.md#release-version). CircleClick uses the fix from
+[Project_CTR PR #173](https://github.com/3DSGuy/Project_CTR/pull/173),
+which renames makerom's version macros to avoid a collision with the title
+version indices. The [build script](../tools/packaging/build_makerom.sh)
+pins the exact commit and checks the archive's SHA-256 before compilation.
+To use another build with this fix, pass `MAKEROM=/path/to/makerom` and
+check it with `make test-cia`.
 
-This builds and verifies `build/packaging/circleclick.cia`. Use `make cia`
-for a build alone or pass `MAKEROM=/path/to/makerom` to either command.
 The checked-in launch logo and banner are ready for use. Only
 [banner regeneration](packaging.md#refresh-the-home-menu-banner) needs
 bannertool and ImageMagick.
