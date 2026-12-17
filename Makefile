@@ -79,7 +79,7 @@ build/manager-host: build/host/tools/manager.o $(filter-out build/host/tests/%,$
 
 HOME_LAYERS := assets/stereo/sky.png assets/stereo/city.png assets/stereo/rail.png \
                assets/stereo/blossoms.png assets/stereo/wordmark.png assets/stereo/vinyl.png
-ROMFS_TARGETS := $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(WEB_TARGETS)
+ROMFS_TARGETS := $(ROMFS)/menu.t3x $(ROMFS)/home.t3x $(ROMFS)/menu.bcfnt $(ROMFS)/OFL.txt $(ROMFS)/NOTICES.txt $(WEB_TARGETS)
 
 circleclick.3dsx: build/circleclick.elf build/circleclick.smdh $(ROMFS_TARGETS)
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=build/circleclick.smdh --romfs=$(ROMFS)
@@ -167,6 +167,10 @@ $(ROMFS)/menu.bcfnt: assets/Lato-BlackItalic.ttf Makefile
 	mkdir -p $(@D)
 	seq 32 126 > build/menu-glyphs.txt
 	$(DEVKITPRO)/tools/bin/mkbcfnt -s 26 -w build/menu-glyphs.txt -o $@ $<
+
+$(ROMFS)/NOTICES.txt: LICENSE THIRD_PARTY_NOTICES.md docs/runtime-notices.txt
+	mkdir -p $(@D)
+	cat $^ > $@
 
 $(ROMFS)/OFL.txt: assets/OFL.txt
 	mkdir -p $(@D)
