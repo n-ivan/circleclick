@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 #include "audio/Playback.hpp"
+#include <initializer_list>
 
 using namespace practice;
 

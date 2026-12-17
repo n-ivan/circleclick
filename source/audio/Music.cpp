@@ -8,7 +8,7 @@ namespace practice {
 void Music::decode()
 {
     AudioDecoder decoder(stopping);
-    if (!decoder.open(ogg, path.c_str(), preview, startTime > 0)) {
+    if (!decoder.open(ogg, path.c_str())) {
         if (!stopping)
             failed = true;
         return;

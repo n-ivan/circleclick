@@ -40,7 +40,10 @@ ten channels for hit layers, room for two active slider loops with
 whistle, and dedicated menu and gameplay feedback channels. Additional
 hit layers are dropped once the hit channels are occupied.
 
-Run `make test` and `make all`. The sound tests use disposable fixtures
+Run `make test` and `make all`. The MP3 tests use `tests/fixtures/two-tones.mp3`,
+an original half-second mono recording of 440 Hz and 880 Hz sine waves
+encoded at 22,050 Hz and 48 kbps with gapless metadata. They check duration,
+seeking and cancellation. The other sound tests use disposable fixtures
 under `build/` and cover simultaneous hit cues, timing changes, custom
 sample paths and PCM decoding, slider events and held input, and combo
 break, spinner and fail feedback.
@@ -53,6 +56,12 @@ tail cues. Listen for gaps in song playback during dense hits. Compare
 Music, Hitsounds and Menu sounds separately at 0% and 100%, then use
 timing calibration and the frame-time display to check latency and
 frame pacing.
+
+For decoder changes, try both constant and variable bitrate MP3s. Switch
+quickly between Home and Play while previews load. Listen for delayed or
+overlapping audio, then skip a long intro, pause and retry. Confirm the
+playfield stays in sync and the underrun count stays at zero. Files without
+a duration tag may take longer to preview because the decoder counts frames.
 
 ## Gameplay integration
 

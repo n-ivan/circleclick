@@ -14,7 +14,7 @@ all: circleclick.3dsx
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
 HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/storage/*.cpp source/wireless/*.cpp) source/core/Menu.cpp source/core/Profile.cpp \
                 source/core/Storage.cpp source/core/StorageView.cpp source/graphics/ArtworkCache.cpp source/graphics/TextureStore.cpp \
-                source/audio/Playback.cpp source/audio/MenuMusic.cpp source/audio/CustomSamples.cpp source/input/Controls.cpp source/input/Calibration.cpp source/input/MenuPad.cpp \
+                source/audio/Playback.cpp source/audio/Mp3Decoder.cpp source/audio/MenuMusic.cpp source/audio/CustomSamples.cpp source/input/Controls.cpp source/input/Calibration.cpp source/input/MenuPad.cpp \
                 source/graphics/ArtworkQueue.cpp source/graphics/HomeStereo.cpp source/graphics/RecordMesh.cpp source/graphics/FrameStats.cpp source/graphics/HitArt.cpp \
                 $(filter-out tests/images.cpp tests/server.cpp,$(wildcard tests/*.cpp))
 APP_OBJECTS := $(APP_SOURCES:%.cpp=build/3ds/%.o)
@@ -23,7 +23,7 @@ CIA_OBJECTS := $(APP_OBJECTS:build/3ds/source/main.o=build/3ds/source/main-cia.o
 HOST_OBJECTS := $(HOST_SOURCES:%.cpp=build/host/%.o)
 COMPILE_FLAGS := -Isource -MMD -MP
 ARM_CXX := $(DEVKITARM)/bin/arm-none-eabi-g++
-LIBS := -lmpg123 -lvorbisidec -logg -ljpeg -lpng -lz -lcitro2d -lcitro3d -lctru -lm
+LIBS := -lvorbisidec -logg -ljpeg -lpng -lz -lcitro2d -lcitro3d -lctru -lm
 
 -include .env
 

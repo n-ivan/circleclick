@@ -83,7 +83,7 @@ bool decodeSample(const std::string& path, SamplePcm& pcm)
         return false;
     const std::atomic<bool> stopping{false};
     AudioDecoder decoder(stopping);
-    if (!decoder.open(extension(path, ".ogg"), path.c_str(), false))
+    if (!decoder.open(extension(path, ".ogg"), path.c_str()))
         return false;
     pcm.rate = decoder.rate;
     pcm.channels = decoder.channels;
