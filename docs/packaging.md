@@ -32,17 +32,9 @@ stutters, a backtrace captured afterward may miss the slow frame.
 
 ## Build
 
-Use the [normal CircleClick build dependencies](dependencies.md), Python 3,
-[Project_CTR makerom](https://github.com/3DSGuy/Project_CTR) and
-[bannertool 1.2.3](https://github.com/carstene1ns/3ds-bannertool), plus ImageMagick 7
-(`magick`) for the default banner. Use native executables
-for your build host. Place the two executables in the ignored `build/toolchain/`
-directory or add them to PATH. Explicit paths passed to Make take priority.
-
-```sh
-make cia MAKEROM=/path/to/makerom BANNERTOOL=/path/to/bannertool
-make test-cia MAKEROM=/path/to/makerom BANNERTOOL=/path/to/bannertool
-```
+Follow the [CIA setup instructions](dependencies.md#cia-packaging) to install
+makerom and run `make test-cia`. Verification uses the same Node.js installation
+as the web build.
 
 `test-cia` builds the package and checks its title ID, unencrypted executable
 content, native launch logo and its NCCH hash, embedded SMDH and banner, the built-in banner's animation loop, and the
@@ -71,11 +63,20 @@ its own authentication tag. Replacing the artwork requires regenerating
 that tag before LZ11 compression and padding. Keep the key and any system
 dumps outside version control. Normal builds only need the finished logo.
 
-Make builds `build/packaging/banner.png` from the same `assets/stereo/vinyl.png`
-and `assets/stereo/wordmark.png` used by the game. The banner includes a
+### Refresh the HOME Menu banner
+
+Normal CIA builds use the checked-in `tools/packaging/circleclick.bnr`.
+After changing the vinyl, wordmark, sound cue or animation, run `make banner`
+and then `make test-cia`. Commit the refreshed banner with the source changes.
+Only regeneration needs [bannertool 1.2.3](https://github.com/carstene1ns/3ds-bannertool),
+and ImageMagick 7. Put bannertool in `build/toolchain/` or on PATH,
+or pass `BANNERTOOL=/path/to/bannertool`. Use `MAGICK=convert` for ImageMagick 6.
+
+`make banner` builds `build/packaging/banner.png` from `assets/stereo/vinyl.png`
+and `assets/stereo/wordmark.png`. The banner includes a
 short synthesized note cue. The build adds a looping 120-frame material
 animation to bannertool's picture model. The V texture coordinate is
-keyframed so the artwork drifts up and down. A build also leaves a flat
+keyframed so the artwork drifts up and down. Regeneration also leaves a flat
 picture banner at `build/packaging/banner-flat.bnr`. If needed, select it
 with `make cia CIA_BANNER=build/packaging/banner-flat.bnr`.
 
@@ -100,7 +101,8 @@ Check the installed title list before installing. A title ID collision can
 replace an existing title. Keep the ID stable after distributing a release
 so upgrades replace the previous CircleClick install.
 
-Copy `build/packaging/circleclick.cia` to `/cias/` on the SD card. In
+[Upload with FTP](dependencies.md#deploy-to-a-3ds) or copy
+`build/packaging/circleclick.cia` to `/cias/` on the SD card manually. In
 [FBI](https://github.com/Steveice10/FBI), select **SD → cias → circleclick.cia →
 Install CIA**. Return to the HOME Menu and unwrap CircleClick.
 

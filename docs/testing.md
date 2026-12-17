@@ -10,9 +10,9 @@ See [test expectations](tests.md) for how to choose behavioral assertions.
 
 `make test` includes loopback socket tests. Allow local listening for
 the test process. `make test-web` builds and checks the actual WebAssembly
-module and bundled worker with Node and Python 3. It exercises valid and
-invalid archives, metadata, asset preservation, filtering, stream lengths
-and CRC32 checksums. The host tests also cover corruption, interrupted
+module and bundled worker with Node and in-memory fflate ZIP fixtures. It
+exercises valid and invalid archives, metadata, asset preservation, filtering,
+stream lengths and CRC32 checksums. The host tests also cover corruption, interrupted
 uploads, path conflicts, cleanup and retry without overwriting an existing song.
 Run `npm --prefix web run check` to repeat the strict type check.
 
@@ -89,18 +89,10 @@ build/gameplay-test '--test-case=External*' "/path/to/song folder/"*.osu
 
 ## Image tests
 
-Run `make test-images` with native libjpeg and libpng development files
-installed. It checks the title, ocean and Orbital City layers. To include
-additional artwork use `IMAGE_FILES`. On macOS with Homebrew, run
+Follow the [image test setup](dependencies.md#image-tests) for your platform.
+The tests check the title, ocean and Orbital City layers. Append
+`IMAGE_FILES='path/to/cover.jpg'` to the command to include a local JPEG.
 
-```sh
-brew install jpeg-turbo libpng
-jpeg=$(brew --prefix jpeg-turbo)
-png=$(brew --prefix libpng)
-make test-images IMAGE_FLAGS="-I$jpeg/include -I$png/include -L$jpeg/lib -L$png/lib"
-```
-
-Append `IMAGE_FILES='path/to/cover.jpg'` to that command for a local JPEG.
 The same doctest filters work through `TEST_ARGS`.
 
 ## Adding a case
