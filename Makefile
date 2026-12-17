@@ -53,7 +53,7 @@ web/node_modules/.installed: web/package.json web/package-lock.json
 	npm --prefix web ci --ignore-scripts --no-audit --no-fund
 	touch $@
 
-$(ROMFS)/web/index.html: web/node_modules/.installed $(wildcard web/*.ts web/*.js web/*.css web/*.html web/public/*) web/tsconfig.json Makefile
+$(ROMFS)/web/index.html: web/node_modules/.installed web/build.mjs $(wildcard web/*.ts web/*.css web/*.html web/public/*) web/tsconfig.json Makefile
 	npm --prefix web run build
 	mkdir -p $(@D)
 	cp $(addprefix build/web/,$(WEB_FILES)) $(@D)/

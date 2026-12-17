@@ -15,9 +15,9 @@ em++ -std=c++17 -O2 -Isource wasm/Importer.cpp source/storage/Import.cpp \
 Ensure the output directory exists and serve `importer.js` and `importer.wasm`
 together. This produces a classic script for `importScripts("importer.js")`
 in a worker. Keep the build single-threaded. The Node environment in the
-command also allows testing the emitted importer with `require()`. Run
-`node wasm/test_importer.cjs build/importer.js` with Python 3 available to
-exercise the compiled adapter with temporary ZIP fixtures.
+command also allows testing the emitted importer with `require()`. With the web
+dev dependencies installed, run `node wasm/test_importer.cjs build/importer.js`
+to exercise the compiled adapter with in-memory fflate ZIP fixtures.
 
 In the worker, create a private MEMFS directory and write the original archive
 under its original `.osz` basename. Pass the absolute paths of that file and a
