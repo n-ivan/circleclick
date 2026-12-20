@@ -2,6 +2,7 @@
 #include "graphics/HitArt.hpp"
 #include "gameplay/Spinner.hpp"
 #include <algorithm>
+#include <cmath>
 
 using namespace practice;
 
@@ -23,6 +24,24 @@ TEST_CASE("Hit artwork - transparent tile edges, centered rims and a dark number
     CHECK(alpha(hit::Glow, 0, 0) > alpha(hit::Glow, 14, 0));
     CHECK((hit::pixel(hit::Gloss, 0, 0) >> 24) < 32);
     CHECK((hit::pixel(hit::Gloss, 0, -17) >> 24) == 255);
+}
+
+TEST_CASE("Hit artwork - combined sprites preserve rim clarity, combo colour and follow feedback")
+{
+    auto alpha = [](hit::Layer layer, float x) { return hit::pixel(layer, x, 0) & 255; };
+    for (auto layer : {hit::Head, hit::NextHead, hit::Ball}) {
+        CHECK(alpha(layer, 31.5f) == 0);
+        CHECK(alpha(layer, 27) == 255);
+        CHECK(alpha(layer, 24.5f) == 255);
+        CHECK(alpha(layer, 20) < 255);
+        CHECK(alpha(layer, 0) == alpha(hit::Gloss, 0));
+        CHECK((hit::pixel(layer, 27, 0) >> 24) < 32);
+    }
+    CHECK(hit::pixel(hit::NextHead, 24.5f, 0) > hit::pixel(hit::Head, 24.5f, 0));
+    CHECK(alpha(hit::Reach, 0) == 36);
+    CHECK(alpha(hit::Reach, 54) == 36);
+    CHECK(alpha(hit::Reach, 56) == 255);
+    CHECK(alpha(hit::Reach, 59) == 0);
 }
 
 TEST_CASE("Hit artwork - ring transitions and hit bursts are bounded")
@@ -111,6 +130,96 @@ TEST_CASE("Slider strokes - preserve a retraced section and point arrows into th
     CHECK(distanceSquared(*(end - 1), screen({25, 0}, true)) < .001f);
     CHECK(stroke.inward(false).horizontal > 0);
     CHECK(stroke.inward(true).horizontal > 0);
+}
+
+TEST_CASE("Slider strokes - bends meet without cracks and sharp turns stay round")
+{
+    // A shallow bend followed by a right angle. The outer edges must meet
+    // even for the widest tracks and in either direction of curvature.
+    for (float sign : {-1.f, 1.f}) {
+        Slider path;
+        path.path = {{0, 0}, {80, 0}, {160, 20 * sign}, {160, 100 * sign}};
+        hit::Stroke stroke(path, {10, 180}, true);
+        REQUIRE(stroke.count == 4);
+        auto round = [&](int index) {
+            auto end = stroke.caps.begin() + stroke.capCount;
+            return std::find(stroke.caps.begin(), end, index) != end;
+        };
+        CHECK(round(0));
+        CHECK(round(2));
+        CHECK(round(3));
+        REQUIRE_FALSE(round(1));
+        Point b = stroke.points[1], c = stroke.points[2];
+        float length = std::sqrt(distanceSquared(b, c));
+        float dx = (c.horizontal - b.horizontal) / length, dy = (c.vertical - b.vertical) / length;
+        for (float r : {6.f, 20.f, 36.f}) {
+            Point incoming{r * stroke.before[1].horizontal, r * (stroke.before[1].vertical - sign)};
+            Point outgoing{r * (stroke.after[1].horizontal + sign * dy), r * (stroke.after[1].vertical - sign * dx)};
+            CHECK(distanceSquared(incoming, outgoing) < .0001f);
+            CHECK(distanceSquared({}, incoming) <= (r + .5f) * (r + .5f));
+        }
+    }
+}
+
+TEST_CASE("Slider textures - wide and tall curves leave a transparent filtering margin")
+{
+    Slider path;
+    path.path = {{0, 0}, {100, 290}, {240, 20}, {410, 270}};
+    for (bool top : {false, true}) {
+        hit::Stroke stroke(path, {51, 47}, top);
+        for (float radius : {6.f, 23.f, 34.f}) {
+            auto b = hit::TrackBounds::fit(stroke, radius);
+            REQUIRE(b.texWidth <= b.cellWidth);
+            REQUIRE(b.texHeight <= b.cellHeight);
+            // Include the shadow and worst-case miter, then allow a full
+            // clear texel at each edge even when scaled to fit the target.
+            float edge = radius + 1.4f + .5f;
+            float dx = float(b.width) / b.texWidth, dy = float(b.height) / b.texHeight;
+            for (int i = 0; i < stroke.count; ++i) {
+                Point p = stroke.points[i];
+                CHECK(p.horizontal - edge >= b.left + dx);
+                CHECK(p.horizontal + edge <= b.left + b.width - dx);
+                CHECK(p.vertical - edge >= b.top + dy);
+                CHECK(p.vertical + edge <= b.top + b.height - dy);
+            }
+        }
+    }
+}
+
+TEST_CASE("Slider textures - trimming empty areas keeps the entire rim across joins and reversals")
+{
+    Slider path;
+    path.path = {{0, 0}, {410, 260}, {410, 130}, {230, 90}, {0, 0}};
+    hit::Stroke stroke(path, {40, 60}, true);
+    constexpr float radius = 20;
+    auto b = hit::TrackBounds::fit(stroke, radius);
+    hit::TrackBounds::Bands bands;
+    int count = b.split(stroke, radius, bands);
+    REQUIRE(count > 1);
+    int edge = 0;
+    for (int i = 0; i < count; ++i) {
+        auto part = bands[i];
+        REQUIRE(part.x == edge);
+        REQUIRE(part.y >= 0);
+        REQUIRE(part.y + part.height <= b.height);
+        edge += part.width;
+    }
+    REQUIRE(edge == b.width);
+    for (int i = 1; i < stroke.count; ++i) {
+        Point a = stroke.points[i - 1], z = stroke.points[i];
+        for (int step = 0; step <= 50; ++step) {
+            Point p{a.horizontal + (z.horizontal - a.horizontal) * step / 50 - b.left,
+                    a.vertical + (z.vertical - a.vertical) * step / 50 - b.top};
+            for (int angle = 0; angle < 32; ++angle) {
+                Point rim = hit::orbit(p, radius + 3, angle * .19634954f);
+                auto visible = [&](const hit::TrackBounds::Band& band) {
+                    return rim.horizontal >= band.x && rim.horizontal < band.x + band.width &&
+                           rim.vertical >= band.y && rim.vertical < band.y + band.height;
+                };
+                REQUIRE(std::any_of(bands.begin(), bands.begin() + count, visible));
+            }
+        }
+    }
 }
 
 TEST_CASE("Slider strokes - cached geometry follows screen, note and chart changes")

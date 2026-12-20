@@ -32,12 +32,14 @@ u32 healthColor(const Chart& chart)
 void Renderer::backdrop(GameplayView view, int dim)
 {
     const int width = view.top ? 400 : 320;
-    if (dim < 100)
-        Canvas{buffer, menuFont, art, backgrounds}.songBackground(app.selected.background, view);
-    C2D_DrawRectSolid(0, 0, 0, width, 240, C2D_Color32(7, 9, 29, dim * 255 / 100));
+    // Opaque backgrounds can be dimmed by the texture combiner in one pass.
+    u32 overlay = C2D_Color32(7, 9, 29, dim * 255 / 100);
+    Canvas canvas{buffer, menuFont, art, backgrounds};
+    if (dim == 100 || !canvas.songBackground(app.selected.background, view, false, overlay))
+        C2D_DrawRectSolid(0, 0, 0, width, 240, overlay);
 }
 
-void Renderer::followPoints(GameplayView view, int first, int last)
+void Renderer::prepareDots(GameplayView view, int first, int last)
 {
     const Chart& chart = app.chart;
     for (int index = first; index < last && chart.noteTime(index) - chart.time <= chart.rules.preempt; ++index) {
@@ -55,7 +57,7 @@ void Renderer::followPoints(GameplayView view, int first, int last)
             if (alpha) {
                 Point point{points.from.horizontal + (points.to.horizontal - points.from.horizontal) * fraction,
                             points.from.vertical + (points.to.vertical - points.from.vertical) * fraction};
-                skin.draw(hit::Disc, view.target(point), 2.7f, C2D_Color32(203, 209, 252, alpha));
+                dots.push_back({view.target(point), C2D_Color32(203, 209, 252, alpha)});
             }
         }
     }
@@ -161,7 +163,11 @@ void Renderer::dashboard(bool top)
     C2D_DrawRectSolid(0, 200, 0, center * 2, 40, navy);
     if (app.debug && chart.next > chart.misses())
         std::snprintf(line, sizeof(line), "%+d ms  %s", chart.lastOffset, chart.lastOffset < 0 ? "early" : "late");
-    else
+    else if (app.controls.performance || app.debug) {
+        auto peak = timing.peak();
+        std::snprintf(line, sizeof(line), "Peak %.1f ms   CPU %.1f   GPU %.1f",
+                      peak.ticks * 1000. / SYSCLOCK_ARM11, peak.cpuMs, peak.gpuMs);
+    } else
         std::snprintf(line, sizeof(line), "%s   /   START  Pause     SELECT  Stats", modeName());
     canvas.text(line, center, 211, 15, 304, white, true);
     if (app.controls.mode == Mode::Touch)

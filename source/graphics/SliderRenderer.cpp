@@ -21,34 +21,101 @@ void chevron(Point tip, Point axis, float offset, float radius, u32 color)
 }
 }
 
-void Renderer::sliderTrack(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility)
+void Renderer::prepareTracks(bool top)
 {
-    Point origin = app.chart.target(index);
-    Point trackOrigin{origin.horizontal + view.trackShift() / scale, origin.vertical};
-    auto position = [&](float fraction) { return view.target(path.at(trackOrigin, fraction)); };
-    int elapsed = app.chart.time - app.chart.noteTime(index);
-    int span = std::clamp(int(std::max(0, elapsed) / path.spanTime), 0, path.spans - 1);
-    const auto& stroke = strokes.get(index, path, origin, view.top);
-    float shift = view.trackShift();
+    // Pin every surviving tile before claiming space. Long holds can share
+    // an index modulo 16 with new sliders, so direct mapping would thrash.
+    auto end = visible.begin() + shown;
+    for (auto& tile : tracks)
+        if (tile.index >= 0 && std::find(visible.begin(), end, tile.index) == end)
+            tile.index = -1;
+
+    // Queue the memory fills before submitting any tile draws. Splitting the
+    // command list for every tile could exhaust the 32-entry GX queue.
+    std::array<TrackTile*, hit::StrokeCache::capacity> dirty;
+    int count = 0;
+    for (int slot = 0; slot < shown; ++slot) {
+        int index = visible[slot];
+        if (!app.chart.slider(index) || std::any_of(tracks.begin(), tracks.end(), [index](const TrackTile& t) { return t.index == index; }))
+            continue;
+        auto tile = std::find_if(tracks.begin(), tracks.end(), [](const TrackTile& t) { return t.index < 0; });
+        if (tile == tracks.end())
+            break;
+        tile->index = index;
+        C3D_RenderTargetClear(tile->target, C3D_CLEAR_COLOR, 0, 0);
+        dirty[count++] = &*tile;
+    }
+    if (!count)
+        return;
+
+    // Replace instead of blending at joins and self-crossings. The entire
+    // texture, including the filtering gutter, starts at transparent black.
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    C3D_AlphaTest(true, GPU_GREATER, 96);
+    float size = app.chart.rules.hitRadius * scale;
+    for (int i = 0; i < count; ++i) {
+        auto& tile = *dirty[i];
+        int index = tile.index;
+        const auto& stroke = strokes.get(index, *app.chart.slider(index), app.chart.target(index), top);
+        auto b = hit::TrackBounds::fit(stroke, size);
+        float sx = float(b.texWidth) / b.width, sy = float(b.texHeight) / b.height;
+        hit::TrackBounds::Bands bands;
+        tile.count = b.split(stroke, size, bands);
+        float u = sx / b.cellWidth, v = sy / b.cellHeight;
+        for (int j = 0; j < tile.count; ++j) {
+            auto p = bands[j];
+            tile.parts[j] = {b.left + p.x, b.top + p.y,
+                             {u16(p.width), u16(p.height), p.x * u, 1 - p.y * v,
+                              (p.x + p.width) * u, 1 - (p.y + p.height) * v}};
+        }
+        C2D_SceneBegin(tile.target);
+        C2D_ViewTranslate(-sx * b.left, -sy * b.top);
+        C2D_ViewScale(sx, sy);
+        Color combo = app.selected.color(app.selected.notes[index].color);
+        paintTrack(stroke, 0, C2D_Color32(combo.red, combo.green, combo.blue, 255), size, 0, 1);
+        C2D_Flush();
+        C2D_ViewReset();
+    }
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
+                   GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+    C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
+}
+
+void Renderer::paintTrack(const hit::Stroke& stroke, float shift, u32 color, float size, int stencil, float visibility)
+{
     auto layer = [&](float radius, u32 shade) {
         shade = modTint(shade, visibility);
         for (int i = 1; i < stroke.count; ++i) {
             Point a = stroke.points[i - 1], b = stroke.points[i];
             if (distanceSquared(a, b) > .01f)
-                C2D_DrawLine(a.horizontal + shift, a.vertical, shade, b.horizontal + shift, b.vertical, shade, 2 * radius, 0);
+                C2D_DrawLine(a.horizontal + shift + radius * stroke.after[i - 1].horizontal,
+                             a.vertical + radius * stroke.after[i - 1].vertical, shade,
+                             b.horizontal + shift + radius * stroke.before[i].horizontal,
+                             b.vertical + radius * stroke.before[i].vertical, shade, 2 * radius, 0);
         }
-        for (int i = 0; i < stroke.count; ++i)
-            skin.draw(hit::Disc, {stroke.points[i].horizontal + shift, stroke.points[i].vertical}, radius, shade);
+        for (int i = 0; i < stroke.capCount; ++i) {
+            Point p = stroke.points[stroke.caps[i]];
+            skin.draw(hit::Disc, {p.horizontal + shift, p.vertical}, radius, shade);
+        }
     };
 
-    // Paint from the inside out once per pixel, including joins and self-crossings.
-    // The stencil clears each frame and each of the 16 visible notes gets its own reference.
+    float rim = std::clamp(size * .12f, 1.4f, 2.6f);
+    u32 highlight = ((color >> 1) & 0x007f7f7f) + 0xff808080;
+    if (!stencil) {
+        // Bake outside-in, overwriting the wider layers with narrower ones.
+        layer(size + 1.4f, C2D_Color32(8, 9, 32, 176));
+        layer(size, highlight);
+        layer(size - rim * .42f, color);
+        layer(size - rim, C2D_Color32(13, 15, 43, 185));
+        return;
+    }
+    // Direct fallback: paint inside-out, blending only once per pixel.
     C2D_Flush();
     C3D_StencilTest(true, GPU_NOTEQUAL, stencil, 255, 255);
     C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
     C3D_AlphaTest(true, GPU_GREATER, int(55 * visibility));
-    float rim = std::clamp(size * .12f, 1.4f, 2.6f);
-    u32 highlight = ((color >> 1) & 0x007f7f7f) + 0xff808080;
     layer(size - rim, C2D_Color32(13, 15, 43, 185));
     layer(size - rim * .42f, color);
     layer(size, highlight);
@@ -57,6 +124,26 @@ void Renderer::sliderTrack(const Slider& path, int index, GameplayView view, u32
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
     C3D_StencilTest(false, GPU_ALWAYS, 0, 255, 255);
     C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
+}
+
+void Renderer::sliderTrack(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility)
+{
+    Point origin = app.chart.target(index);
+    Point trackOrigin{origin.horizontal + view.trackShift() / scale, origin.vertical};
+    auto position = [&](float fraction) { return view.target(path.at(trackOrigin, fraction)); };
+    int elapsed = app.chart.time - app.chart.noteTime(index);
+    int span = std::clamp(int(std::max(0, elapsed) / path.spanTime), 0, path.spans - 1);
+    auto tile = std::find_if(tracks.begin(), tracks.end(), [index](const TrackTile& t) { return t.index == index; });
+    if (tile != tracks.end()) {
+        C2D_ImageTint tint;
+        C2D_AlphaImageTint(&tint, visibility);
+        for (int i = 0; i < tile->count; ++i) {
+            const auto& part = tile->parts[i];
+            C2D_DrawImageAt({&tile->texture, &part.region}, part.x + view.trackShift(), part.y, 0, &tint);
+        }
+    } else {
+        paintTrack(strokes.get(index, path, origin, view.top), view.trackShift(), color, size, stencil, visibility);
+    }
 
     auto event = std::lower_bound(path.events.begin(), path.events.end(), elapsed,
                                   [](const SliderEvent& item, int time) { return item.elapsed < time; });
@@ -72,7 +159,7 @@ void Renderer::sliderTrack(const Slider& path, int index, GameplayView view, u32
     bool atEnd = span % 2 == 0;
     Point tip = position(atEnd ? 1.f : 0.f);
     if (span + 1 < path.spans) {
-        Point axis = stroke.inward(atEnd);
+        Point axis = strokes.get(index, path, origin, view.top).inward(atEnd);
         float pulse = .1f * std::sin(app.chart.time * .016f);
         skin.draw(hit::Disc, tip, size * .78f, color);
         skin.draw(hit::Disc, tip, size * .68f, dark);
@@ -97,12 +184,14 @@ void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 
     bool following = object && object->following;
     u32 feedback = following ? mint : coral;
     float reach = size * 2.4f;
-    skin.draw(hit::Disc, ball, reach, (feedback & 0xffffff) | 0x24000000);
-    approachRing(ball, reach, feedback);
-    skin.draw(hit::Disc, ball, size * .81f, ink);
-    skin.draw(hit::Disc, ball, size * .74f, white);
-    skin.draw(hit::Disc, ball, size * .63f, color);
-    skin.draw(hit::Gloss, ball, size * .63f, white);
+    if (reach >= 44)
+        skin.draw(hit::Reach, ball, reach, feedback);
+    else {
+        skin.draw(hit::Disc, ball, reach, (feedback & 0xffffff) | 0x24000000);
+        approachRing(ball, reach, feedback);
+    }
+    skin.draw(hit::Disc, ball, size * .69f, color);
+    skin.draw(hit::Ball, ball, size * .81f, white);
     float angle = elapsed * .014f;
     for (int i = 0; i < 3; ++i)
         skin.draw(hit::Disc, hit::orbit(ball, size * .39f, angle + i * 2.094395f), size * .105f, white);

@@ -36,15 +36,41 @@ private:
     C2D_TextBuf buffer;
     FrameStats timing;
     hit::StrokeCache strokes;
+    struct TrackTile {
+        int index = -1;
+        C3D_Tex texture{};
+        C3D_RenderTarget* target = nullptr;
+        struct Part {
+            int x, y;
+            Tex3DS_SubTexture region;
+        };
+        std::array<Part, std::tuple_size_v<hit::TrackBounds::Bands>> parts{};
+        int count = 0;
+    };
+    std::vector<TrackTile> tracks;
+    void prepareTracks(bool top);
+    void paintTrack(const hit::Stroke& stroke, float shift, u32 color, float size, int stencil, float visibility);
+    std::array<int, hit::StrokeCache::capacity> visible;
+    int shown = 0;
+    struct Dot { Point center; u32 color; };
+    std::vector<Dot> dots;
+    struct HitLabel {
+        C2D_Text text;
+        float width, height;
+    };
+    std::vector<HitLabel> labels;
+    void hitLabel(int slot, int number, const char* message, Point center, float height, float limit, u32 shade, u32 color);
 
     void label(float center, float row, const char* message, u32 color, float size = .48f);
+    C2D_Font menuFont = nullptr;
     HitSkin skin;
     void cursor(bool top);
     void judgments(GameplayView view);
-    void hitCircle(Point center, float size, u32 color, int number, bool next, float visibility);
+    void hitCircle(int slot, Point center, float size, u32 color, int number, bool next, float visibility);
     void approachRing(Point center, float size, u32 color);
     int notes(GameplayView view);
-    void followPoints(GameplayView view, int first, int last);
+    void prepareNotes(GameplayView view);
+    void prepareDots(GameplayView view, int first, int last);
     void spinner(GameplayView view, int remaining, const Spinner* spin, bool hidden);
     void spinnerHud(GameplayView view, int remaining, int duration, const Spinner* spin);
     void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility);
@@ -56,7 +82,6 @@ private:
     void dashboard(bool top);
     void playfield(GameplayView view);
     const char* modeName() const;
-    C2D_Font menuFont = nullptr;
     C2D_SpriteSheet art = nullptr;
     HomeScene homeScene;
     C3D_RenderTarget* rightEye = nullptr;

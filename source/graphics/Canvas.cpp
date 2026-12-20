@@ -31,7 +31,7 @@ void Canvas::text(const char* message, float column, float center, float height,
                  center - rows * factor / 2, 0, factor, factor, color);
 }
 
-void Canvas::songBackground(const std::string& path, StereoView view, bool preview) const
+bool Canvas::songBackground(const std::string& path, StereoView view, bool preview, u32 overlay) const
 {
     const int width = view.top ? 400 : 320;
     float extra = view.overscan();
@@ -40,15 +40,15 @@ void Canvas::songBackground(const std::string& path, StereoView view, bool previ
         if (!image.tex && art)
             image = C2D_SpriteSheetGetImage(art, 1);
         if (!image.tex)
-            return;
+            return false;
         C2D_ImageTint tint;
-        C2D_PlainImageTint(&tint, C2D_Color32(255, 255, 255, int(255 * alpha)), 0);
-        C2D_DrawImageAt(image, (width - 400) / 2 - extra + view.backgroundShift(),
-                        -120 * (zoom - 1), 0, alpha < 1 ? &tint : nullptr, zoom, zoom);
+        C2D_PlainImageTint(&tint, (overlay & 0xffffff) | (u32(255 * alpha) << 24), (overlay >> 24) / 255.f);
+        return C2D_DrawImageAt(image, (width - 400) / 2 - extra + view.backgroundShift(),
+                               -120 * (zoom - 1), 0, alpha < 1 || overlay ? &tint : nullptr, zoom, zoom);
     };
     if (preview && backgrounds.opacity() < 1)
         draw(backgrounds.preview(true), 1);
-    draw(preview ? backgrounds.preview(false) : backgrounds.get(path), preview ? backgrounds.opacity() : 1);
+    return draw(preview ? backgrounds.preview(false) : backgrounds.get(path), preview ? backgrounds.opacity() : 1);
 }
 
 void Canvas::scene(int index) const

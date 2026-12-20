@@ -5,7 +5,6 @@
 #include "core/Application.hpp"
 #include "gameplay/Mods.hpp"
 #include <cstdio>
-#include <functional>
 
 namespace practice {
 
@@ -25,17 +24,39 @@ C3D_RenderTarget* gameplayTarget(gfxScreen_t screen, gfx3dSide_t side)
 }
 
 Renderer::Renderer(const Application& application)
-    : app(application), buffer(C2D_TextBufNew(2048))
+    : app(application), buffer(C2D_TextBufNew(2048)), menuFont(C2D_FontLoad("romfs:/menu.bcfnt")), skin(menuFont)
 {
-    menuFont = C2D_FontLoad("romfs:/menu.bcfnt");
+    dots.reserve(hit::StrokeCache::capacity * 16);
+    labels.resize(hit::StrokeCache::capacity + std::size(app.chart.recent));
     art = C2D_SpriteSheetLoad("romfs:/menu.t3x");
     manageCache(app.controls.cacheMiB, false);
+    // Independent 64 KiB targets let the GPU clear a whole tile without
+    // affecting other visible tracks. Uncached tracks use the stencil path.
+    tracks.reserve(hit::StrokeCache::capacity);
+    for (int i = 0; i < hit::StrokeCache::capacity; ++i) {
+        auto& tile = tracks.emplace_back();
+        if (!C3D_TexInitVRAM(&tile.texture, hit::TrackBounds::cellWidth, hit::TrackBounds::cellHeight, GPU_RGBA4)) {
+            tracks.pop_back();
+            break;
+        }
+        C3D_TexSetFilter(&tile.texture, GPU_LINEAR, GPU_LINEAR);
+        tile.target = C3D_RenderTargetCreateFromTex(&tile.texture, GPU_TEXFACE_2D, 0, -1);
+        if (!tile.target) {
+            C3D_TexDelete(&tile.texture);
+            tracks.pop_back();
+            break;
+        }
+    }
 }
 
 Renderer::~Renderer()
 {
     if (gfxIs3D())
         gfxSet3D(false);
+    for (auto& tile : tracks) {
+        C3D_RenderTargetDelete(tile.target);
+        C3D_TexDelete(&tile.texture);
+    }
     if (art)
         C2D_SpriteSheetFree(art);
     if (menuFont)
@@ -56,7 +77,9 @@ bool Renderer::manageCache(int limitMiB, bool clear)
 
 void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
-    timing.sample(svcGetSystemTick(), SYSCLOCK_ARM11);
+    // FrameBegin has waited for the previous queue; both times now refer
+    // to the draw that ran during the interval we just measured.
+    timing.sample(svcGetSystemTick(), SYSCLOCK_ARM11, C3D_GetProcessingTime(), C3D_GetDrawingTime());
     if ((app.controls.performance || app.debug) && timing.fps > 0)
         std::snprintf(stats, sizeof(stats), "%.1f fps  %.1f avg  %.2f ms  %lu KiB  U%u",
                       timing.fps, timing.averageFps, timing.averageMs,
@@ -64,8 +87,11 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     C2D_TextBufClear(buffer);
     bool counting = app.menu.page == Page::Countdown;
     bool menu = app.menu.page != Page::Hidden && !counting;
-    if (menu)
+    if (menu) {
         strokes.clear();
+        for (auto& tile : tracks)
+            tile.index = -1;
+    }
     bool playingTop = !menu && app.controls.mode == Mode::Tablet
                       && !app.music.error() && !app.chart.finished();
     bool showingResults = !menu && !app.music.error() && app.chart.finished();
@@ -83,9 +109,34 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     if (gfxIs3D() != (depth > 0))
         gfxSet3D(depth > 0);
 
-    auto drawEye = [&](C3D_RenderTarget* target, float eye) {
-        C2D_TargetClear(target, ink);
+    // Populate the shared screen-plane data and any missing track tiles
+    // before binding either eye (or the lower playfield in Touch/Hybrid).
+    bool gameplay = !menu && !showingResults && !app.music.error();
+    bool colorOnly = gameplay && tracks.size() == visible.size();
+    if (gameplay) {
+        prepareNotes(playingTop);
+        prepareTracks(playingTop);
+        // Stereo is encoded by eye offsets, not Z. Only the uncached
+        // stencil fallback needs the depth/stencil attachment in play.
+        if (colorOnly) {
+            C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+            C3D_AlphaTest(true, GPU_GREATER, 0);
+        }
+    }
+    auto beginScreen = [&](C3D_RenderTarget* target) {
+        if (colorOnly) {
+            // As in C2D_TargetClear, submit pending work (including any
+            // freshly baked tiles) before queuing the screen memory fill.
+            C2D_Flush();
+            C3D_FrameSplit(0);
+            C3D_RenderTargetClear(target, C3D_CLEAR_COLOR, __builtin_bswap32(ink), 0);
+        } else {
+            C2D_TargetClear(target, ink);
+        }
         C2D_SceneBegin(target);
+    };
+    auto drawEye = [&](C3D_RenderTarget* target, float eye) {
+        beginScreen(target);
         if (menu)
             menuScreen(true, eye);
         else if (playingTop)
@@ -103,16 +154,20 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     drawEye(top, -depth);
     if (depth > 0)
         drawEye(rightEye, depth);
-    C2D_TargetClear(bottom, ink);
-    C2D_SceneBegin(bottom);
+    beginScreen(bottom);
     if (menu)
         menuScreen(false);
     else
         tablet();
     if (counting && !playingTop)
         countdown(false);
-    else if (!menu && !counting && !showingResults && !app.music.error())
+    else if (gameplay && !counting)
         gameplayPrompt(false);
+    if (colorOnly) {
+        C2D_Flush();
+        C3D_AlphaTest(false, GPU_ALWAYS, 0);
+        C3D_DepthTest(true, GPU_GEQUAL, GPU_WRITE_ALL);
+    }
 }
 
 void Renderer::batteryIndicator(bool playfield)
@@ -141,20 +196,21 @@ void Renderer::label(float center, float row, const char* message, u32 color, fl
     C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
 }
 
-int Renderer::notes(GameplayView view)
+void Renderer::prepareNotes(GameplayView view)
 {
     const Chart& chart = app.chart;
-    bool hidden = (chart.activeMods & Mod::Hidden) != 0;
-    std::array<int, hit::StrokeCache::capacity> visible;
-    int shown = 0;
+    shown = 0;
+    dots.clear();
+    for (auto& label : labels)
+        label.text.buf = nullptr;
     for (const auto& object : chart.active) {
         if (shown == int(visible.size()))
             break;
         visible[shown++] = object.index;
     }
     int first = chart.upcoming(), last = std::min(first + int(visible.size()), chart.count);
-    if (!hidden)
-        followPoints(view, first, last);
+    if (!(chart.activeMods & Mod::Hidden))
+        prepareDots(view, first, last);
     for (int index = first; index < last && shown < int(visible.size()); ++index) {
         if (chart.noteTime(index) - chart.time > chart.rules.preempt)
             break;
@@ -162,6 +218,15 @@ int Renderer::notes(GameplayView view)
             visible[shown++] = index;
     }
     std::sort(visible.begin(), visible.begin() + shown, std::greater<int>{});
+}
+
+int Renderer::notes(GameplayView view)
+{
+    const Chart& chart = app.chart;
+    bool hidden = (chart.activeMods & Mod::Hidden) != 0;
+    int first = chart.upcoming();
+    for (const auto& dot : dots)
+        skin.draw(hit::Disc, dot.center, 2.7f, dot.color);
     int visibleSpinner = -1;
     for (int slot = 0; slot < shown; ++slot) {
         int index = visible[slot];
@@ -190,7 +255,7 @@ int Renderer::notes(GameplayView view)
             approachRing(view.approach(center, progress), size + size * 3 * progress, color);
         float head = hidden ? hiddenHeadOpacity(remaining, chart.rules.preempt) : 1;
         if (head > 0)
-            hitCircle(center, size, color, note.number, index == chart.pending, head);
+            hitCircle(slot, center, size, color, note.number, index == chart.pending, head);
     }
     return visibleSpinner;
 }

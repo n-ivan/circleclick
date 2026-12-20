@@ -79,8 +79,12 @@ indicators on the upper screen so the lower playfield stays clear.
 Enable **Settings → Visuals → Performance stats** for live FPS from the last frame,
 average FPS and frame time over the last 30 frames, free linear
 memory in KiB and audio underruns for the current stream. U0 means
-the audio queue has never run dry during playback. The display updates every frame. During play the readout
-uses the screen opposite the playfield. SELECT toggles hit timing when intro skip is unavailable.
+the audio queue has never run dry during playback. During play the screen
+opposite the playfield also shows **Peak**, the slowest frame in that window,
+and its **CPU** (draw preparation) and **GPU** (queued graphics work) times
+in milliseconds. These don't include every part of a frame, such as input
+and waiting for refresh. SELECT toggles hit timing in place of Peak when
+intro skip is unavailable.
 
 Press START during play to see the song, score, combo, accuracy and progress.
 Tap a pause option or use Up/Down and A. Settings returns to Pause and

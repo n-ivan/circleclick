@@ -38,6 +38,14 @@ the second eye is drawn only when needed. The lower screen remains flat.
   chart with the slider off. On a stereo model, move the slider from off to
   maximum on Home, in Tablet mode, and on the results screen. Check that both
   eyes update and the touch targets stay aligned.
+- For frame drops, install the verified CIA on an original 3DS. Enable
+  **Visuals → Performance stats** and replay the same dense passage in
+  Tablet mode with Autoplay, first flat, then at full depth. Record the
+  lower screen with a phone. Compare Peak, CPU, GPU and the change in U
+  at the same song time, away from pause and intro skip. A jump from
+  ~16.7 to ~33.4 ms suggests a missed refresh. If play freezes while Peak
+  stays near 16.7 ms, check audio clock progress as well as underruns.
+  Check large rings, curved slider rims and reversals in each eye.
 - Suspend with HOME and separately with the lid during a long slider, an
   intro seek, and at each stage of the resume countdown. Leave the system
   suspended for a few seconds and verify that playback and scoring continue
