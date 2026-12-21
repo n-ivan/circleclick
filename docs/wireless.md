@@ -39,9 +39,19 @@ Closing a browser tab alone leaves the console listening.
 
 ## Video backgrounds
 
-On **Import**, uncheck **Skip videos** and choose the original `.osz`.
-Keep the tab open until you see **Video ready · 15 fps**, review the extra
-space and send. Try one song first. The browser decodes the first quoted
+On **Import**, uncheck **Skip videos**, choose a quality and select the
+original `.osz`. Keep the tab open until **Video ready**, review the actual
+transfer size and send. The sizes below assume every frame changes completely.
+Reusing unchanged tiles reduces both transfer and storage by a content-dependent amount.
+
+| Quality | Resolution | Video fps | Approx. maximum MiB/min |
+| --- | --- | ---: | ---: |
+| Saver | 256×128 | 15 | 14.1 |
+| Balanced (default) | 256×128 | 30 | 28.1 |
+| Native | 400×240 | 30 | 82.6 |
+| Large | 512×256 | 30 | 112.5 |
+
+Try one song first. The browser decodes the first quoted
 `Video` or `1` event per difficulty. The WebAssembly worker converts each
 shared movie once. This runs locally, without WebCodecs, HTTPS or external
 services. Format support depends on the browser and its installed codecs.
@@ -49,11 +59,20 @@ If a movie can't be decoded, the preview says so and you can still send the
 charts with still artwork. An already installed folder isn't overwritten.
 
 The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.
-The original `.osz` is untouched. A CCV1 file starts with `CCV1ETC1` padded
-with zeroes to 512 bytes, then 15 independent 256 × 128 GPU-native ETC1
-textures per second (16 KiB each, about 14 MiB/min). Frames are cropped to
-400:240 before scaling. They carry no audio. Direct SD imports don't perform
-this conversion; keeping an original movie alone won't enable playback.
+The original `.osz` is untouched. Frames are cropped to 400:240 before
+scaling and carry no audio. Direct SD imports don't perform this conversion;
+keeping an original movie alone won't enable playback. The prepared song
+must fit in 512 MiB, with at most 65,535 frames per video.
+
+CCV2 begins with `CCV2ETC1`, little-endian width (u16), fps (u8), a zero
+byte, frame count (u32) and one u8 sector count per frame, padded to 512
+bytes. Height follows from width. Frame zero and every eighth frame are full
+ETC1 images. Full records contain 8×8 tiles in PICA order, padded to a
+sector boundary. Shorter records start with one bit per tile (low bit first,
+rounded up to whole bytes), then 32 bytes per changed tile in order, then
+sector padding. Changes are relative to the preceding decoded frame. The
+reader expands Native's row stride to 512 pixels off the render thread.
+Legacy `CCV1ETC1` files (512-byte header, raw 256×128 ETC1 at 15 fps) still play.
 
 For the [performance benchmark](console.md#video-benchmark-test-build-only),
 **Build benchmark pack** overrides **Skip videos**. It prepares five

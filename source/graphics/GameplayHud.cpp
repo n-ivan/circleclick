@@ -159,10 +159,10 @@ void Renderer::dashboard(bool top)
     int center = top ? 200 : 160;
     if (app.benchmark.playing()) {
         int pass = app.benchmark.pass;
-        auto format = VideoStream::variants[pass];
+        auto format = app.benchmark.report.format(pass);
         char mode[32] = "Static";
-        if (pass) std::snprintf(mode, sizeof(mode), "%dx%d / %d fps", format.scale * 256, format.scale * 128, format.fps);
-        std::snprintf(line, sizeof(line), "%d/6    %s    %ds    B Cancel", pass + 1, mode,
+        if (pass) std::snprintf(mode, sizeof(mode), "%dx%d / %d fps", format.pixelWidth(), format.pixelHeight(), format.fps);
+        std::snprintf(line, sizeof(line), "%d/%d    %s    %ds    B Cancel", pass + 1, app.benchmark.passes(), mode,
                       std::max(0, 31 - app.music.clock.elapsed / 1000));
         rounded(center - 153, 182, 306, 18, 6, navy);
         canvas.text(line, center, 191, 14, 294, cyan, true);

@@ -75,6 +75,71 @@ TEST_CASE("Video - follow the audio clock across pauses, stalls, skips and retri
     CHECK_FALSE(video.fill(buffers));
 }
 
+TEST_CASE("Video - native ETC1 rows retain unchanged tiles across deltas, skips and retries")
+{
+    constexpr int full = 94 * 512, stride = 64 * 32;
+    const char* path = "build/test-packed.ccv";
+    std::string header("CCV2ETC1");
+    header.resize(512);
+    header[8] = char(144);
+    header[9] = 1; // 400 pixels wide
+    header[10] = 30;
+    header[12] = 24;
+    std::string payload;
+    for (int i = 0; i < 24; ++i) {
+        bool key = i % 8 == 0;
+        header[16 + i] = key ? 94 : 1;
+        if (key) {
+            payload += std::string(full, char(1 + i));
+        } else {
+            std::string delta(512, 0);
+            // First tile of row one, and last tile of row 29.
+            if (i % 8 == 1) delta[50 / 8] = 1 << (50 % 8);
+            if (i % 8 == 2) delta[1499 / 8] = 1 << (1499 % 8);
+            delta.replace(188, 32, 32, char(1 + i));
+            payload += delta;
+        }
+    }
+    std::ofstream(path, std::ios::binary) << header << payload;
+    VideoStream video;
+    REQUIRE(video.open(path));
+    REQUIRE(video.layout().native);
+    REQUIRE(video.layout().fps == 30);
+    VideoStream::Buffers buffers;
+    std::vector<unsigned char> pixels(buffers.size() * 65536, 255);
+    for (size_t i = 0; i < buffers.size(); ++i) buffers[i] = pixels.data() + 65536 * i;
+    for (int i : {0, 1, 2, 7, 19, 23, 10, 0}) {
+        int ms = (i * 1000 + 29) / 30;
+        video.select(ms, 0);
+        REQUIRE(video.fill(buffers));
+        auto shot = video.select(ms, 0);
+        REQUIRE(shot.frame == i);
+        REQUIRE(shot.slot >= 0);
+        auto data = static_cast<unsigned char*>(buffers[shot.slot]);
+        int value = 1 + i - i % 8;
+        CHECK(data[0] == value);
+        CHECK(data[50 * 32] == 255); // Untouched GPU padding
+        CHECK(data[stride] == value + (i % 8 >= 1));
+        CHECK(data[29 * stride + 50 * 32 - 1] == value + (i % 8 >= 2 ? 2 : 0));
+    }
+    CHECK(video.select(800, 0).slot == -1);
+    video.close();
+    // A seek must never trust a key entry which claims to be a delta.
+    header[16 + 8] = 1;
+    std::ofstream(path, std::ios::binary) << header << payload;
+    VideoStream invalid;
+    CHECK_FALSE(invalid.open(path));
+    invalid.close();
+    header[16 + 8] = 94;
+    payload[full] = char(255);
+    payload[full + 1] = char(255); // More changed tiles than fit in one sector
+    std::ofstream(path, std::ios::binary) << header << payload;
+    VideoStream corrupt;
+    REQUIRE(corrupt.open(path));
+    CHECK_FALSE(corrupt.fill(buffers));
+    CHECK(corrupt.select(34, 0).frame == 0); // Never publish a partial texture
+}
+
 TEST_CASE("Video - reject unknown or truncated textures and leave artwork available")
 {
     const char* path = "build/invalid-video.ccv";

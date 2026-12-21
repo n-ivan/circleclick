@@ -119,8 +119,9 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     bool animate = (gameplay || app.menu.paused()) && app.controls.backgroundDim < 100 && !clock.underruns;
     // Keep measuring after an underrun during a test, otherwise an overloaded
     // video pass would silently turn into a second static baseline.
-    int variant = app.benchmark.playing() ? app.benchmark.pass : 0;
-    if (app.benchmark.active()) animate = variant != 0;
+    int pass = app.benchmark.playing() ? app.benchmark.pass : 0;
+    int variant = app.benchmark.compare ? 0 : pass;
+    if (app.benchmark.active()) animate = pass != 0;
     movieFrame = video.update(animate ? &app.selected.video : nullptr, clock.elapsed, app.selected.videoStart, variant);
     bool colorOnly = gameplay && tracks.size() == visible.size();
     if (gameplay) {

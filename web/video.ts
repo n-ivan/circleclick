@@ -1,10 +1,17 @@
 // A <video> element works over the console's plain HTTP origin, unlike
 // WebCodecs. Keep only one decoded frame in flight to the WASM worker.
-export const width = 256, height = 128, fps = 15;
-export const frameBytes = width * height / 2;
+export const formats = {
+  saver: { width: 256, height: 128, fps: 15, layout: 0 },
+  balanced: { width: 256, height: 128, fps: 30, layout: 0 },
+  native: { width: 400, height: 240, fps: 30, layout: 2 },
+  large: { width: 512, height: 256, fps: 30, layout: 1 },
+} as const;
+export type Quality = keyof typeof formats;
+export const frameBytes = 256 * 128 / 2;
+export const maxFrames = 65535;
 
 export async function decodeMovie(movie: Blob, port: MessagePort, signal: AbortSignal,
-                                  progress: (message: string) => void, benchmark: boolean) {
+                                  progress: (message: string) => void, benchmark: boolean, quality: Quality) {
   const video = document.createElement('video');
   const url = URL.createObjectURL(movie);
   video.muted = true;
@@ -28,15 +35,16 @@ export async function decodeMovie(movie: Blob, port: MessagePort, signal: AbortS
     port.start();
     video.src = url;
     await wait(video, 'loadeddata');
-    const rate = benchmark ? 30 : fps;
+    const format = benchmark ? formats.balanced : formats[quality];
+    const rate = format.fps;
     const count = benchmark ? 32 * rate : Math.ceil(video.duration * rate);
     if (benchmark && !(video.duration >= 32)) throw new Error('Need 32 seconds of video');
     if (!video.videoWidth || !video.videoHeight || !Number.isFinite(count) || count < 1 ||
-        count * frameBytes + 512 > 512 * 1024 * 1024) throw new Error('Invalid duration');
-    const contexts = (benchmark ? [1, 2] : [1]).map(scale => {
+        count > maxFrames) throw new Error('Invalid duration');
+    const contexts = (benchmark ? [format, formats.large] : [format]).map(({ width, height }) => {
       const canvas = document.createElement('canvas');
-      canvas.width = width * scale;
-      canvas.height = height * scale;
+      canvas.width = width;
+      canvas.height = height;
       const context = canvas.getContext('2d', { willReadFrequently: true });
       if (!context) throw new Error('Canvas unavailable');
       context.imageSmoothingQuality = 'high';
@@ -57,7 +65,7 @@ export async function decodeMovie(movie: Blob, port: MessagePort, signal: AbortS
       });
       port.postMessage({ pixels: buffers[0], large: buffers[1], count }, buffers);
       await wait(port, 'message');
-      if (frame % fps === 0) progress(`Converting video · ${Math.floor(100 * frame / count)}%`);
+      if (frame % rate === 0) progress(`Converting video · ${Math.floor(100 * frame / count)}%`);
     }
     port.postMessage({ done: true });
   } catch {

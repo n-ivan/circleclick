@@ -1,6 +1,7 @@
 import { Api, ApiError } from "./api";
 import { byId, button, bytes, checkbox, count, element, empty, errorText } from "./dom";
 import { prepare } from "./prepare";
+import { formats, type Quality } from "./video";
 
 type Options = Parameters<typeof prepare>[1];
 
@@ -74,6 +75,7 @@ export class Transfers {
   private readonly optionInputs = {
     skipVideo: byId("input", "skip-video"),
     benchmark: byId("input", "benchmark"),
+    quality: byId("select", "video-quality"),
     skipStoryboard: byId("input", "skip-storyboard"),
     optimizeArtwork: byId("input", "optimize-art"),
   };
@@ -94,12 +96,25 @@ export class Transfers {
     });
     for (const input of Object.values(this.optionInputs)) {
       input.addEventListener("change", () => {
-        this.optionInputs.skipVideo.disabled = this.optionInputs.benchmark.checked;
+        this.syncVideoOptions();
         this.resetPreviews();
       });
     }
+    this.syncVideoOptions();
     this.renderPreviews();
     this.renderQueue();
+  }
+
+  private syncVideoOptions() {
+    const { benchmark, skipVideo, quality } = this.optionInputs;
+    skipVideo.disabled = benchmark.checked;
+    quality.disabled = skipVideo.checked || benchmark.checked;
+    const { width, height, fps } = formats[this.options.quality];
+    const limit = Math.ceil(width * height / 1024) * 512 * fps * 60 / 1048576;
+    byId('small', 'video-hint').textContent = benchmark.checked ?
+      'Benchmark overrides video settings. Installs separately (~143 MiB).' :
+      skipVideo.checked ? 'Uncheck Skip videos to convert in this browser.' :
+      `Up to ${Math.ceil(limit)} MiB/min. Unchanged tiles are reused. Keep this tab open.`;
   }
 
   get activeCount() {
@@ -125,6 +140,7 @@ export class Transfers {
   private get options(): Options {
     return {
       benchmark: this.optionInputs.benchmark.checked,
+      quality: this.optionInputs.quality.value as Quality,
       skipVideo: !this.optionInputs.benchmark.checked && this.optionInputs.skipVideo.checked,
       skipStoryboard: this.optionInputs.skipStoryboard.checked,
       optimizeArtwork: this.optionInputs.optimizeArtwork.checked,
@@ -411,8 +427,10 @@ export class Transfers {
       if (controller.signal.aborted) return;
       // Do not seek and encode the whole movie again when Send is pressed.
       if (result.video || result.skipped) preview.stream = result.stream;
+      const { width, height, fps } = formats[this.options.quality];
       preview.videoStatus = result.skipped ? "Unsupported video skipped · still artwork available" :
-        this.options.benchmark ? "Benchmark ready · 6 passes" : result.video ? "Video ready · 15 fps" : undefined;
+        this.options.benchmark ? "Benchmark ready · 6 passes" :
+        result.video ? `Video ready · ${width}×${height} · ${fps} fps` : undefined;
       preview.title = result.title;
       preview.artist = result.artist;
       preview.difficulties = result.difficulties;

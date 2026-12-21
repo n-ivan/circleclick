@@ -109,7 +109,7 @@ private:
     void updateProgressionRows();
     void editProgression(Action action);
     void restart();
-    void openBenchmark(Renderer& renderer);
+    void openBenchmark(Renderer& renderer, const Beatmap* compare = nullptr);
     bool benchmarkInput(u32 down);
     void endBenchmark(const char* message);
     bool input(Renderer& renderer);

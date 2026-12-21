@@ -34,6 +34,16 @@ the second eye is drawn only when needed. The lower screen remains flat.
 
 ## Video benchmark (test build only)
 
+**Compare an installed movie:** Import normally with **Skip videos** and
+**Build benchmark pack** both unchecked. On the difficulty picker highlight
+the chart and press **START → A** with the depth slider up. This runs the
+same chart twice in Autoplay, first static and then with the actual installed
+movie, without an SD probe or score writes. The chart and music must run at
+least 32 seconds and the movie must cover seconds 1–31. Download the latest
+CSV as in step 4 below before starting another test.
+
+**Full SD and six-mode benchmark:**
+
 1. In the paired browser, select **Import → Build benchmark pack**, then
    choose a single `.osz` with a shared video starting at 0 ms and at least
    32 seconds of chart, music and video. Send the prepared pack. It installs

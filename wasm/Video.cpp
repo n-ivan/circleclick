@@ -72,9 +72,10 @@ uint64_t encode(int x, int y, int width)
 
 extern "C" void* cc_pixels() { return rgba; }
 
-extern "C" void* cc_encode(int large)
+extern "C" void* cc_encode(int layout)
 {
-    int width = large ? 512 : 256, height = large ? 256 : 128;
+    int width = layout == 2 ? 400 : layout == 1 ? 512 : 256;
+    int height = width == 400 ? 240 : width / 2;
     auto out = blocks;
     for (int y = 0; y < height; y += 8)
         for (int x = 0; x < width; x += 8)

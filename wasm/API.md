@@ -60,13 +60,13 @@ contents of `songDirectory` using the [wireless transfer format](../docs/wireles
 Use the original archive basename as the upload name.
 
 `videoPaths` similarly identifies distinct existing movie references. With
-videos enabled, the page seeks a muted local video element at 15 fps and
-sends one canvas frame at a time to the worker. Copy 256 × 128 RGBA8 pixels
-into `HEAPU8` at `_cc_pixels()`, then call `_cc_encode()` and copy 16 KiB
-from the returned address before encoding the next frame. For a benchmark
-pack, also copy 512 × 256 RGBA8 pixels to `_cc_pixels()`, call `_cc_encode(1)`
-and copy the 64 KiB result for each high-resolution frame. Both pointers
-belong to the module. The [CCV1 header and file naming](../docs/wireless.md#video-backgrounds)
+videos enabled, the page seeks a muted local video element at 15 or 30 fps
+and sends one canvas frame at a time to the worker. Copy RGBA8 pixels into
+`HEAPU8` at `_cc_pixels()`, then call `_cc_encode(layout)` and consume the
+result before encoding the next frame. Layout 0 is 256×128 (16 KiB), 1 is
+512×256 (64 KiB) and 2 is 400×240 (48,000 bytes). Benchmark packs use
+layouts 0 and 1. Both pointers belong to the module.
+The [CCV2 packing and file naming](../docs/wireless.md#video-backgrounds)
 are handled by the worker; `cc_prepare` alone never transcodes files.
 
 Failure returns `{"error":"message"}`. The adapter owns its return string

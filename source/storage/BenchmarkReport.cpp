@@ -29,8 +29,10 @@ bool BenchmarkReport::finish(int pass, unsigned underruns, unsigned linearKiB)
     row.samples = frames.size();
     row.underruns = underruns;
     row.linearKiB = linearKiB;
-    auto format = VideoStream::variants[pass];
-    row.expected = format.fps * (endMs - beginMs) / 1000;
+    row.format = format(pass);
+    auto frameAt = [&](int ms) { return int((std::int64_t(ms) - videoStart) * row.format.fps / 1000); };
+    const int first = frameAt(beginMs), end = frameAt(endMs);
+    row.expected = end - first;
     int last = -1;
     unsigned blanks = 0;
     for (const auto& f : frames) {
@@ -45,12 +47,12 @@ bool BenchmarkReport::finish(int pass, unsigned underruns, unsigned linearKiB)
             // Count distinct source frames actually submitted, not repeated
             // presentations. A late frame is not a drop if it still appeared.
             int n = f.video.frame;
-            if (n >= beginMs * format.fps / 1000 && n < endMs * format.fps / 1000 && n > last) {
+            if (n >= first && n < end && n > last) {
                 ++row.shown;
                 last = n;
             }
             row.empty += n < 0;
-            row.late += n >= 0 && n < f.songMs * format.fps / 1000;
+            row.late += n >= 0 && n < frameAt(f.songMs);
             row.buffer += f.video.buffered;
             row.minBuffer = std::min(row.minBuffer, f.video.buffered);
         }
@@ -87,11 +89,11 @@ bool BenchmarkReport::save(const std::string& directory) const
                "underruns,video_expected,video_shown,video_dropped,video_empty_draws,video_late_draws,"
                "buffer_avg_of_8,buffer_min,linear_free_kib,min_depth\n", file);
     for (const Row& r : rows) {
-        auto format = VideoStream::variants[std::max(0, r.pass)];
+        auto format = r.format;
         std::fprintf(file, "%s,%d,%d,%d,%d,%d,%u,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%u,%.3f,%.3f,%.3f,%.3f,"
                            "%u,%d,%d,%d,%d,%d,%.2f,%d,%u,%.3f\n",
                      r.pass < 0 ? "sd" : r.pass ? "video" : "static", r.music, r.blockKiB,
-                     VideoStream::width * format.scale, VideoStream::height * format.scale, format.fps,
+                     format.pixelWidth(), format.pixelHeight(), format.fps,
                      r.samples, r.seconds, r.mib, r.p95, r.peak, r.fps, r.low, r.missed,
                      r.cpu, r.cpuMax, r.gpu, r.gpuMax, r.underruns, r.expected, r.shown,
                      r.expected - r.shown, r.empty, r.late, r.buffer, r.minBuffer, r.linearKiB, r.depth);

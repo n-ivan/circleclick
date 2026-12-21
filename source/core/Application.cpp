@@ -144,6 +144,12 @@ bool Application::choose(u32 down, Renderer& renderer)
         return true;
     }
     int previous = menu.selected();
+    if (menu.page == Page::Library && menu.onDifficulty && previous >= 0 &&
+        (down & KEY_START) && !songs[previous].video.empty()) {
+        menu.show(Page::Settings);
+        openBenchmark(renderer, &songs[previous]);
+        return true;
+    }
     Page page = menu.page;
     bool wasProgression = menu.progression();
     int progressionTab = menu.progressionTab, progressionRow = menu.progressionRow;

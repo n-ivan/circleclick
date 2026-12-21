@@ -1,7 +1,8 @@
-import { decodeMovie } from './video';
+import { decodeMovie, type Quality } from './video';
 
 export interface Options {
   skipVideo: boolean;
+  quality: Quality;
   benchmark: boolean;
   skipStoryboard: boolean;
   optimizeArtwork: boolean;
@@ -35,7 +36,7 @@ export function prepare(file: File, options: Options, signal: AbortSignal,
     signal.addEventListener('abort', cancel, { once: true });
     worker.onmessage = ({ data }) => {
       if (data.port) {
-        void decodeMovie(data.video, data.port, decoding.signal, progress, options.benchmark);
+        void decodeMovie(data.video, data.port, decoding.signal, progress, options.benchmark, options.quality);
         return;
       }
       finish();

@@ -49,8 +49,7 @@ void Renderer::settings()
                 for (const auto& row : test.report.rows) {
                     if (row.pass < 0) continue;
                     int y = 61 + row.pass * 21;
-                    auto format = VideoStream::variants[row.pass];
-                    std::snprintf(line, sizeof(line), "%d / %d", format.scale * 256, format.fps);
+                    std::snprintf(line, sizeof(line), "%d / %d", row.format.pixelWidth(), row.format.fps);
                     canvas.text(row.pass ? line : "Static", 13, y, 15, 74, white);
                     std::snprintf(line, sizeof(line), "%.1f", row.fps);
                     canvas.text(line, 110, y, 15, 46, white, true);
@@ -68,7 +67,12 @@ void Renderer::settings()
             canvas.text(app.selected.title.c_str(), 160, 56, 20, 292, white, true);
             canvas.text(app.selected.version.c_str(), 160, 81, 16, 290, cyan, true);
             if (test.phase == Benchmark::Ready) {
-                canvas.text("SD test + 6 Autoplay runs (about 4 min)", 160, 116, 16, 302, white, true);
+                if (test.compare) {
+                    auto format = test.report.installed;
+                    std::snprintf(line, sizeof(line), "Static vs %dx%d / %d fps (1 min)",
+                                  format.pixelWidth(), format.pixelHeight(), format.fps);
+                }
+                canvas.text(test.compare ? line : "SD test + 6 Autoplay runs (about 4 min)", 160, 116, 16, 302, white, true);
                 canvas.text("Set full 3D and keep the lid open", 160, 143, 17, 300, pink, true);
                 canvas.text("A   Start        B   Cancel", 160, 213, 18, 295, white, true);
             } else {

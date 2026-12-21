@@ -97,12 +97,18 @@
             <h2 id="summary-title">Transfer summary</h2>
             <fieldset id="import-options">
               <legend class="sr-only">Preparation options</legend>
-              <label><input type="checkbox" id="benchmark"> Build benchmark pack</label>
-              <small class="muted">One 32-second video sample at five rates/sizes (~143 MiB). Installs separately and overrides Skip videos.</small>
               <label><input type="checkbox" id="skip-video" checked> Skip videos</label>
-              <small class="muted">Uncheck to convert video backgrounds in this browser (about 14 MiB/min). Keep this tab open.</small>
+              <label for="video-quality">Video quality</label>
+              <select id="video-quality" disabled>
+                <option value="saver">Saver · 256×128 · 15 fps</option>
+                <option value="balanced" selected>Balanced · 256×128 · 30 fps</option>
+                <option value="native">Native · 400×240 · 30 fps</option>
+                <option value="large">Large · 512×256 · 30 fps</option>
+              </select>
+              <small id="video-hint" class="muted">Uncheck Skip videos to convert in this browser.</small>
               <label><input type="checkbox" id="skip-storyboard" checked> Skip storyboards</label>
               <label><input type="checkbox" id="optimize-art" checked> Optimize artwork</label>
+              <label><input type="checkbox" id="benchmark"> Build benchmark pack</label>
             </fieldset>
             <dl class="totals">
               <div><dt>Original size</dt><dd id="original-size">0 B</dd></div>

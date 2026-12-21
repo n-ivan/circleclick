@@ -29,15 +29,21 @@ bool VideoBackground::stop(std::uint64_t timeout)
         threadFree(worker);
         worker = nullptr;
     }
+    buffersReady = false;
+    allocationFailed = false;
     stream.reset();
     source.clear();
     stopping = false;
     return true;
 }
 
-void VideoBackground::start()
+bool VideoBackground::allocate(VideoStream::Format format)
 {
-    int scale = variant ? VideoStream::variants[variant].scale : 1;
+    int scale = format.scale;
+    // Clamp native frames to the last covered texel centre. Linear filtering
+    // must never cross into the texture's unused right or bottom padding.
+    region.right = format.native ? 399.5f / 512 : 1;
+    region.bottom = format.native ? 1 - 239.5f / 256 : 0;
     for (auto& texture : textures) {
         if (texture.data && texture.width == VideoStream::width * scale)
             continue;
@@ -46,10 +52,15 @@ void VideoBackground::start()
             texture = {};
         }
         if (!C3D_TexInit(&texture, VideoStream::width * scale, VideoStream::height * scale, GPU_ETC1))
-            return;
+            return false;
         C3D_TexSetFilter(&texture, GPU_LINEAR, GPU_LINEAR);
         C3D_TexSetWrap(&texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     }
+    return true;
+}
+
+void VideoBackground::start()
+{
     stream.reset(new (std::nothrow) VideoStream(variant));
     if (!stream)
         return;
@@ -62,12 +73,18 @@ void VideoBackground::start()
 
 void VideoBackground::read()
 {
-    VideoStream::Buffers buffers;
-    for (size_t i = 0; i < textures.size(); ++i)
-        buffers[i] = textures[i].data;
-    if (stream->open((source + (variant ? ".ccb" : ".ccv")).c_str()))
-        while (stream->fill(buffers))
-            LightEvent_Wait(&request);
+    if (stream->open((source + (variant ? ".ccb" : ".ccv")).c_str())) {
+        // The render thread allocates the textures after we publish the layout.
+        // Cancellation also signals this event, even during the first read.
+        LightEvent_Wait(&request);
+        if (buffersReady) {
+            VideoStream::Buffers buffers;
+            for (size_t i = 0; i < textures.size(); ++i)
+                buffers[i] = textures[i].data;
+            while (stream->fill(buffers))
+                LightEvent_Wait(&request);
+        }
+    }
     stream->close();
 }
 
@@ -85,10 +102,20 @@ C2D_Image VideoBackground::update(const std::string* movie, int songMs, int star
         variant = pass;
         start();
     }
-    if (!worker)
+    if (!worker || allocationFailed || !stream->ready())
         return {};
+    bool first = !buffersReady;
+    if (first) {
+        if (!allocate(stream->layout())) {
+            stream->cancel();
+            LightEvent_Signal(&request);
+            allocationFailed = true;
+            return {};
+        }
+        buffersReady = true;
+    }
     selection = stream->select(songMs, startMs);
-    if (selection.wake)
+    if (first || selection.wake)
         LightEvent_Signal(&request);
     if (selection.slot < 0)
         return {};

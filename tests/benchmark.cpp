@@ -31,6 +31,31 @@ TEST_CASE("Benchmark - distinguish late frames, repeats, drops and missed refres
     CHECK_FALSE(report.finish(3, 0, 0));
 }
 
+TEST_CASE("Benchmark - installed movie comparison respects the chart offset and actual resolution")
+{
+    BenchmarkReport report;
+    report.installed = {30, 2, true};
+    report.videoStart = -500;
+    for (int pass : {0, 1}) {
+        for (int i = 0; i < 1800; ++i) {
+            int ms = 1000 + i * 1000 / 60;
+            int frame = (ms + 500) * 30 / 1000;
+            report.frames.push_back({16., 3., 8., 1., 1, ms, {0, false, pass ? frame : -1, 7}});
+        }
+        REQUIRE(report.finish(pass, 0, 23000));
+    }
+    CHECK(report.rows.front().expected == 0);
+    auto row = report.rows.back();
+    CHECK(row.expected == 900);
+    CHECK(row.shown == 900);
+    CHECK(row.late == 0);
+    REQUIRE(report.save("build/test-comparison"));
+    std::ifstream csv("build/test-comparison/results.csv");
+    std::string line;
+    for (int i = 0; i < 3; ++i) REQUIRE(std::getline(csv, line));
+    CHECK(line.find("video,1,0,400,240,30,") == 0);
+}
+
 TEST_CASE("Benchmark - SD throughput includes slow reads and exports separate rows for music")
 {
     BenchmarkReport report;

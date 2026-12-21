@@ -147,8 +147,9 @@ Press **B** to stop and refresh the library. The connection is unencrypted.
 See the [wireless guide](wireless.md) for limits and troubleshooting.
 
 For [video backgrounds](wireless.md#video-backgrounds), uncheck **Skip videos**
-on the browser's Import tab. Wait for **Video ready** before sending.
-The 15 fps movie plays behind the notes, not on the score dashboard. The
+on the browser's Import tab. Start with **Balanced** (30 fps), choose
+**Native** for 400×240, or **Saver** for smaller 15 fps transfers. Wait for
+**Video ready** before sending. The movie plays behind the notes, not on the score dashboard. The
 music clock controls playback, including the chart's video offset, pauses,
 retries and speed mods. Gameplay still targets 60 fps. **BG dim** controls
 brightness; 100% disables video reads. If the card can't keep up, the game

@@ -1,5 +1,6 @@
 import type { Options, Prepared } from './prepare';
-import { frameBytes } from './video';
+import { formats, frameBytes } from './video';
+import { VideoPack } from './videoPack';
 
 interface FileSystem {
   mkdirTree(path: string): void;
@@ -26,7 +27,7 @@ declare function createImporter(): Promise<{
   FS: FileSystem;
   HEAPU8: Uint8Array;
   _cc_pixels(): number;
-  _cc_encode(large: number): number;
+  _cc_encode(layout: number): number;
   ccall(name: string, result: string, types: string[], args: (string | number)[]): string;
 }>;
 
@@ -37,8 +38,8 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
   return crc;
 });
 
-function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
+function crc32(bytes: Uint8Array, previous = 0): number {
+  let crc = previous ^ 0xffffffff;
   for (let i = 0; i < bytes.length; i++)
     crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 0xff];
   return (crc ^ 0xffffffff) >>> 0;
@@ -46,11 +47,11 @@ function crc32(bytes: Uint8Array): number {
 
 type Importer = Awaited<ReturnType<typeof createImporter>>;
 
-function encode(importer: Importer, pixels: ArrayBuffer, large = false) {
-  const length = large ? 4 * frameBytes : frameBytes;
+function encode(importer: Importer, pixels: ArrayBuffer, layout = 0) {
+  const length = layout === 2 ? 400 * 240 / 2 : layout === 1 ? 4 * frameBytes : frameBytes;
   if (pixels.byteLength !== length * 8) throw new Error('Unexpected frame size');
   importer.HEAPU8.set(new Uint8Array(pixels), importer._cc_pixels());
-  const start = importer._cc_encode(Number(large));
+  const start = importer._cc_encode(layout);
   return importer.HEAPU8.subarray(start, start + length);
 }
 
@@ -65,37 +66,42 @@ function benchFrame(out: Uint8Array, index: number, count: number, importer: Imp
   put(count / 2 + index, small);
   put(1.5 * count + 2 * index, small);
   put(1.5 * count + 2 * index + 1, small);
-  const big = encode(importer, large, true);
+  const big = encode(importer, large, 1);
   if (!(index % 2)) put(3.5 * count + 2 * index, big);
   put(5.5 * count + 4 * index, big);
 }
 
-function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: number, benchmark: boolean) {
+function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: number, options: Options) {
+  const { benchmark, quality = 'balanced' } = options;
   // Some .avi files in beatmaps are actually Matroska. Let the media
   // decoder sniff other containers instead of trusting their extension.
   const type = new DataView(source.buffer).getUint32(0) === 0x1a45dfa3 ? 'video/x-matroska' : '';
   const video = new Blob([source], { type });
   const { port1, port2 } = new MessageChannel();
-  return new Promise<Uint8Array<ArrayBuffer> | undefined>((resolve, reject) => {
+  return new Promise<Blob | undefined>((resolve, reject) => {
+    let pack: VideoPack | undefined;
     let output: Uint8Array<ArrayBuffer> | undefined;
     let index = 0, count = 0;
     port1.onmessage = ({ data }) => {
-      if (data.done || data.skipped) {
-        port1.close();
-        resolve(data.done && index === count ? output : undefined);
-        return;
-      }
       try {
-        if (!output) {
-          count = data.count;
-          if (benchmark && count !== 960) throw new Error('Expected a 32-second sample');
-          const length = 512 + count * frameBytes * (benchmark ? 9.5 : 1);
-          if (length > budget) throw new Error('Video exceeds the 512 MiB limit. Skip videos to import.');
-          output = new Uint8Array(length);
-          output.set(new TextEncoder().encode(benchmark ? 'CCB1ETC1' : 'CCV1ETC1'));
+        if (data.done || data.skipped) {
+          port1.close();
+          if (data.skipped || index !== count) resolve(undefined);
+          else resolve(output ? new Blob([output]) : pack?.finish());
+          return;
         }
-        if (benchmark) benchFrame(output, index, count, importer, data.pixels, data.large);
-        else output.set(encode(importer, data.pixels), 512 + index * frameBytes);
+        if (!index) count = data.count;
+        if (benchmark) {
+          if (count !== 960) throw new Error('Expected a 32-second sample');
+          if (!output) {
+            output = new Uint8Array(512 + count * frameBytes * 9.5);
+            output.set(new TextEncoder().encode('CCB1ETC1'));
+          }
+          benchFrame(output, index, count, importer, data.pixels, data.large);
+        } else {
+          pack ??= new VideoPack(quality, count, budget);
+          pack.append(encode(importer, data.pixels, formats[quality].layout));
+        }
         index++;
         port1.postMessage(null);
       } catch (error) {
@@ -107,18 +113,18 @@ function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: nu
   });
 }
 
-function pack(fs: FileSystem, root: string, movies: Map<string, Uint8Array<ArrayBuffer>>, suffix: string): Blob {
+async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>, suffix: string): Promise<Blob> {
   const encoder = new TextEncoder();
   const records: { path: Uint8Array; size: number; crc: number }[] = [];
   const files: Blob[] = [];
   let fileBytes = 0;
   let manifestBytes = 8;
-  const visit = (dir: string) => {
+  const visit = async (dir: string) => {
     for (const name of fs.readdir(dir)) {
       if (name === '.' || name === '..') continue;
       const path = dir + '/' + name;
       if (fs.isDir(fs.stat(path).mode)) {
-        visit(path);
+        await visit(path);
         continue;
       }
       if (records.length >= 4096) throw new Error('The prepared song exceeds 4096 files.');
@@ -126,17 +132,20 @@ function pack(fs: FileSystem, root: string, movies: Map<string, Uint8Array<Array
       const relative = encoder.encode(path.slice(root.length + 1) + (movie ? suffix : ''));
       if (!relative.length || relative.length > 768)
         throw new Error('The prepared song contains an invalid file path.');
-      const data = movie ?? fs.readFile(path);
-      movies.delete(path);
-      fileBytes += data.byteLength;
+      const data = movie ?? new Blob([fs.readFile(path)]);
+      fileBytes += data.size;
       if (fileBytes > 512 * 1024 * 1024) throw new Error('The prepared song exceeds 512 MiB.');
-      records.push({ path: relative, size: data.byteLength, crc: crc32(data) });
+      let crc = 0;
+      const chunk = 1024 * 1024;
+      for (let pos = 0; pos < data.size; pos += chunk)
+        crc = crc32(new Uint8Array(await data.slice(pos, pos + chunk).arrayBuffer()), crc);
+      records.push({ path: relative, size: data.size, crc });
       manifestBytes += 10 + relative.length;
-      files.push(new Blob([data]));
+      files.push(data);
       fs.unlink(path);
     }
   };
-  visit(root);
+  await visit(root);
   if (!records.length) throw new Error('The prepared song has no files.');
 
   const manifest = new Uint8Array(manifestBytes + 4);
@@ -204,16 +213,16 @@ async function run(file: File, options: Options): Promise<Prepared> {
   FS.unlink(path);
   if (result.error) throw new Error(result.error);
   const art = await artwork(FS, result.artworkPaths, options.optimizeArtwork);
-  const movies = new Map<string, Uint8Array<ArrayBuffer>>();
+  const movies = new Map<string, Blob>();
   let skipped = false, budget = 512 * 1024 * 1024;
   if (options.benchmark && result.videoPaths.length !== 1)
     throw new Error('Choose a benchmark song with one shared video.');
   for (const path of result.videoPaths) {
     if (!/\.(3gp|asf|avi|flv|m4v|mkv|mov|mp4|mpe?g|m2?ts|ogv|webm|wmv)$/i.test(path)) continue;
     const source = FS.readFile(path);
-    const movie = source.length >= 4 && await convert(importer, source, budget, options.benchmark);
+    const movie = source.length >= 4 && await convert(importer, source, budget, options);
     if (movie) {
-      budget -= movie.length;
+      budget -= movie.size;
       movies.set(path, movie);
     } else {
       skipped = true;
@@ -222,7 +231,7 @@ async function run(file: File, options: Options): Promise<Prepared> {
   }
   if (options.benchmark && !movies.size) throw new Error('Need 32 seconds of decodable video.');
   const video = movies.size;
-  const stream = pack(FS, result.songDirectory, movies, options.benchmark ? '.ccb' : '.ccv');
+  const stream = await pack(FS, result.songDirectory, movies, options.benchmark ? '.ccb' : '.ccv');
   return { title: result.title, artist: result.artist, difficulties: result.chartCount,
            video, skipped, art, stream };
 }

@@ -21,10 +21,12 @@ private:
     std::string source;
     Thread worker = nullptr;
     LightEvent request{};
-    bool stopping = false;
+    bool stopping = false, allocationFailed = false;
+    std::atomic<bool> buffersReady{false};
     int variant = 0;
     bool stop(std::uint64_t timeout);
     void start();
+    bool allocate(VideoStream::Format format);
     void read();
 };
 

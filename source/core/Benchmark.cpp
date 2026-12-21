@@ -89,7 +89,7 @@ void Benchmark::sample(VideoStream::Selection video, float depth, u64 now, u32 b
     previousBlank = blank;
 }
 
-void Application::openBenchmark(Renderer& renderer)
+void Application::openBenchmark(Renderer& renderer, const Beatmap* compare)
 {
     auto& test = benchmark;
     flushControlSlider();
@@ -100,6 +100,25 @@ void Application::openBenchmark(Renderer& renderer)
     test.pass = 0;
     menuMusic.stop(music);
     renderer.suspendArtwork();
+    test.compare = compare != nullptr;
+    if (compare) {
+        VideoStream movie;
+        if (!selected.load(compare->path, true) || selected.notes.empty() || selected.notes.back().time < 32000 ||
+            !movie.open((selected.video + ".ccv").c_str())) {
+            endBenchmark("Need an installed video and a 32s+ chart");
+            return;
+        }
+        int start = selected.videoStart;
+        if (start > BenchmarkReport::beginMs || std::int64_t(movie.count()) * 1000 <
+            (std::int64_t(BenchmarkReport::endMs) - start) * movie.layout().fps) {
+            endBenchmark("Video must cover song time 1-31s");
+            return;
+        }
+        test.report.installed = movie.layout();
+        test.report.videoStart = start;
+        test.phase = Benchmark::Ready;
+        return;
+    }
     // Pick the densest difficulty in a benchmark pack, not an arbitrary
     // preview from the library. Only zero-offset clips fit this fixed window.
     const Beatmap* best = nullptr;
@@ -143,7 +162,10 @@ bool Application::benchmarkInput(u32 down)
 {
     auto& test = benchmark;
     if (test.phase == Benchmark::Done) {
-        if (down & (KEY_A | KEY_B | KEY_START)) test.phase = Benchmark::Idle;
+        if (down & (KEY_A | KEY_B | KEY_START)) {
+            test.phase = Benchmark::Idle;
+            if (test.compare) browse();
+        }
         return true;
     }
     if (down & KEY_B) {
@@ -162,8 +184,13 @@ bool Application::benchmarkInput(u32 down)
         controls.performance = true;
         debug = false;
         test.report.frames.reserve(2048);
-        test.phase = Benchmark::Silent;
-        if (!test.launchProbe()) endBenchmark("Cannot start SD reader");
+        if (test.compare) {
+            test.phase = Benchmark::Loading;
+            loading = true;
+        } else {
+            test.phase = Benchmark::Silent;
+            if (!test.launchProbe()) endBenchmark("Cannot start SD reader");
+        }
         return true;
     }
     if (test.phase == Benchmark::Loading) return true;
@@ -203,7 +230,7 @@ bool Application::benchmarkInput(u32 down)
     auto& report = test.report;
     if (!report.finish(test.pass, music.clock.underruns, linearSpaceFree() / 1024)) {
         endBenchmark("No frame samples collected");
-    } else if (++test.pass == int(std::size(VideoStream::variants))) {
+    } else if (++test.pass == test.passes()) {
         music.stop();
         bool saved = report.save(std::string(paths::root) + "/benchmarks");
         endBenchmark(saved ? nullptr : "Could not save results.csv");

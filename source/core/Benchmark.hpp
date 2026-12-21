@@ -12,6 +12,8 @@ struct Benchmark {
     ~Benchmark();
     const char* message = nullptr;
     int pass = 0;
+    bool compare = false;
+    int passes() const { return compare ? 2 : int(std::size(VideoStream::variants)); }
     bool active() const { return phase != Idle; }
     bool playing() const { return phase == Playing; }
     bool probing() const { return phase == Silent || phase == WithMusic; }
