@@ -42,7 +42,9 @@ default during import. [osu! beatmap listings](https://osu.ppy.sh/beatmapsets)
   the console. In a browser on the same trusted Wi-Fi, open the displayed
   address and enter the six-digit code. The console's built-in web app
   lets you upload `.osz` files directly, browse your library and delete songs.
-  No desktop app or FTP server is required. Press **B** on the console
+  For video backgrounds, uncheck **Skip videos** before sending. Your browser
+  converts supported movies for the 3DS. No desktop app or FTP server is
+  required. Press **B** on the console
   when finished. [Wireless guide](docs/wireless.md)
 - **Import from SD.** Copy `.osz` archives to `/circleclick/Import/`, then
   choose **Settings → Storage → Import songs**. The original archives stay

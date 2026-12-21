@@ -15,6 +15,7 @@ Title: ${title}
 Artist: A\\B
 [Events]
 0,0,"${art}",0,0
+Video,-250,"movie.MP4"
 [HitObjects]
 256,192,1000,1,0,0:0:0:0:
 `;
@@ -95,6 +96,7 @@ async function run() {
         artist: "A\\B",
         chartCount: 3,
         artworkPaths: [song + "/art/alternate.png", cover],
+        videoPaths: [],
     });
     assert.equal(FS.readFile(song + "/audio.mp3", { encoding: "utf8" }), "audio");
     assert.equal(FS.readFile(cover, { encoding: "utf8" }), "cover");
@@ -102,7 +104,9 @@ async function run() {
     assert.equal(FS.analyzePath(song + "/scene.OSB").exists, false);
     assert.match(prepare(name).error, /already exists/);
 
-    const kept = prepare(name, 0, 0, "/job/keep").songDirectory;
+    const withVideo = prepare(name, 0, 0, "/job/keep");
+    const kept = withVideo.songDirectory;
+    assert.deepEqual(withVideo.videoPaths, [kept + '/movie.MP4']);
     assert.equal(FS.readFile(kept + "/movie.MP4", { encoding: "utf8" }), "video");
     assert.equal(FS.readFile(kept + "/scene.OSB", { encoding: "utf8" }), "storyboard");
 

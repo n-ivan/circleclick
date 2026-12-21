@@ -4,6 +4,7 @@
 #include "graphics/Backgrounds.hpp"
 #include "graphics/HomeScene.hpp"
 #include "graphics/HitSkin.hpp"
+#include "graphics/VideoBackground.hpp"
 #include "graphics/FrameStats.hpp"
 #include "graphics/GameplayView.hpp"
 #include <citro2d.h>
@@ -25,8 +26,10 @@ public:
     bool ready() const { return buffer != nullptr && skin.ready(); }
     void updateBackgrounds() { backgrounds.update(app); }
     bool artworkSettled() const;
+    VideoStream::Selection lastVideo() const { return video.selection; }
+    float lastDepth() const { return drawnDepth; }
     void resetTiming() { timing = {}; stats[0] = 0; }
-    void suspendArtwork() { backgrounds.suspend(); }
+    void suspendArtwork() { video.suspend(); backgrounds.suspend(); }
     bool manageCache(int limitMiB, bool clear);
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
 
@@ -87,6 +90,9 @@ private:
     C3D_RenderTarget* rightEye = nullptr;
     bool triedStereo = false;
     Backgrounds backgrounds;
+    VideoBackground video;
+    float drawnDepth = 0;
+    C2D_Image movieFrame{};
     void menuScreen(bool top, float eye = 0);
     void modsScreen(bool top);
     void settings();

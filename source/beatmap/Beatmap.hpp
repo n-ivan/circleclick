@@ -35,7 +35,8 @@ struct BreakPeriod {
 
 struct Beatmap {
     std::string path, title, artist, version, audio, background;
-    std::string creator;
+    std::string creator, video;
+    int videoStart = 0;
     int previewTime = -1;
     int countdown = 1, countdownOffset = 0;
     float difficulty = 5, size = 5, approach = -1;

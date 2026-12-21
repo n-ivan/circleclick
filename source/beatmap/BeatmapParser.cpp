@@ -304,6 +304,20 @@ bool Beatmap::load(const std::string& filename, bool full)
                 int shift = format < 5 ? 24 : 0;
                 breaks.push_back({period.start + shift, period.end + shift});
             }
+            if (video.empty()) {
+                std::string_view event(text);
+                auto type = trim(field(event));
+                if (type == "Video" || type == "1") {
+                    int start = numberField(field(event), 86400001);
+                    event = trim(event);
+                    auto end = event.find('"', 1);
+                    if (start >= -86400000 && start <= 86400000 && !event.empty() &&
+                        event.front() == '"' && end != event.npos && end <= 512) {
+                        video = relativeFile(folder, std::string(event.substr(1, end - 1)));
+                        videoStart = start + (format < 5 ? 24 : 0);
+                    }
+                }
+            }
             char name[512];
             if (background.empty() && (std::sscanf(text, "0, %*d, \"%511[^\"]", name) == 1 ||
                 std::sscanf(text, "Background, %*d, \"%511[^\"]", name) == 1))

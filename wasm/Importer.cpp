@@ -60,12 +60,18 @@ extern "C" const char* cc_prepare(
     appendString(json, metadata.title);
     json += ",\"artist\":";
     appendString(json, metadata.artist);
-    json += ",\"chartCount\":" + std::to_string(metadata.chartCount) + ",\"artworkPaths\":[";
-    for (std::size_t i = 0; i < metadata.artworkPaths.size(); ++i) {
-        if (i)
-            json += ',';
-        appendString(json, result.songDirectory + '/' + metadata.artworkPaths[i]);
-    }
-    json += "]}";
+    json += ",\"chartCount\":" + std::to_string(metadata.chartCount);
+    auto paths = [&](const char* key, const auto& names) {
+        json += key;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (i)
+                json += ',';
+            appendString(json, result.songDirectory + '/' + names[i]);
+        }
+        json += ']';
+    };
+    paths(",\"artworkPaths\":[", metadata.artworkPaths);
+    paths(",\"videoPaths\":[", metadata.videoPaths);
+    json += '}';
     return json.c_str();
 }

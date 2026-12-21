@@ -1,0 +1,40 @@
+#pragma once
+
+#include "storage/BenchmarkReport.hpp"
+#include "input/Controls.hpp"
+#include <3ds.h>
+#include <atomic>
+
+namespace practice {
+
+struct Benchmark {
+    enum Phase { Idle, Ready, Silent, WithMusic, Loading, Playing, Done } phase = Idle;
+    ~Benchmark();
+    const char* message = nullptr;
+    int pass = 0;
+    bool active() const { return phase != Idle; }
+    bool playing() const { return phase == Playing; }
+    bool probing() const { return phase == Silent || phase == WithMusic; }
+    BenchmarkReport report;
+    Controls saved;
+    bool debug = false;
+    std::string pack;
+    bool launchProbe();
+    bool pollProbe();
+    void stopProbe();
+    std::atomic<int> block{0};
+    std::atomic<unsigned> underruns{0};
+    bool failed = false;
+    u64 started = 0;
+    void sample(VideoStream::Selection video, float depth, u64 now, u32 blank);
+    int previousMs = -1;
+    u64 previousTick = 0;
+    u32 previousBlank = 0;
+
+private:
+    void probe();
+    Thread worker = nullptr;
+    std::atomic<bool> cancel{false};
+};
+
+}

@@ -299,6 +299,17 @@ pairCode.addEventListener("input", () => {
 });
 for (const tab of tabButtons) tab.addEventListener("click", () => showPage(tab.dataset.page as Page));
 for (const refreshButton of refreshButtons) refreshButton.addEventListener("click", () => void refresh(true));
+byId('button', 'benchmark-download').addEventListener('click', async () => {
+  try {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await api.benchmark());
+    link.download = 'circleclick-results.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch {
+    showNotice('Cannot download results. Finish a benchmark on the console first.', true);
+  }
+});
 byId("button", "notice-close").addEventListener("click", () => { notice.hidden = true; });
 
 try {

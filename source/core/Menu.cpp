@@ -86,9 +86,10 @@ Action Menu::setting(int row) const
         {Action::Mode, Action::BindFirst, Action::BindSecond},
         {Action::MusicVolume, Action::HitVolume, Action::UiVolume, Action::Offset, Action::Calibrate},
         {Action::NoFail},
-        {Action::Dim, Action::Performance}
+        {Action::Dim, Action::Performance, Action::RunBenchmark}
     };
-    return items[tab][row];
+    auto action = items[tab][row];
+    return action == Action::RunBenchmark && settingsOrigin != Page::Home ? Action::None : action;
 }
 
 int Menu::settingCount() const

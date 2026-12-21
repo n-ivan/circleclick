@@ -30,7 +30,7 @@ At least one chart must load through the library's osu!standard parser and
 reference a nonempty regular MP3 or Ogg file in the staged song. This check
 verifies the referenced file exists. Audio decoding happens during playback.
 
-`skipVideo` omits files ending in `.3gp`, `.asf`, `.avi`, `.flv`, `.m2ts`,
+`skipVideo` omits files ending in `.3gp`, `.asf`, `.avi`, `.ccv`, `.flv`, `.m2ts`,
 `.m4v`, `.mkv`, `.mov`, `.mp4`, `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.webm`
 or `.wmv`. `skipStoryboard` omits standalone `.osb` scripts. Both options
 ignore extension case. Embedded events in `.osu` charts and shared assets

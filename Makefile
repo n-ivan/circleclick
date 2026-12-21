@@ -32,7 +32,7 @@ deploy: circleclick.3dsx
 
 ROMFS := build/romfs
 EMXX ?= $(if $(wildcard build/emsdk/upstream/emscripten/em++),build/emsdk/upstream/emscripten/em++,em++)
-WASM_SOURCES := wasm/Importer.cpp source/storage/Import.cpp source/beatmap/Beatmap.cpp \
+WASM_SOURCES := wasm/Importer.cpp wasm/Video.cpp source/storage/Import.cpp source/beatmap/Beatmap.cpp \
                 source/beatmap/BeatmapParser.cpp source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp
 WEB_FILES := index.html style.css app.js worker.js logo.png
 WEB_TARGETS := $(ROMFS)/web/index.html $(ROMFS)/web/importer.js
@@ -61,8 +61,8 @@ $(ROMFS)/web/index.html: web/node_modules/.installed web/build.mjs $(wildcard we
 $(ROMFS)/web/importer.js: $(WASM_SOURCES) $(wildcard source/storage/*.hpp source/beatmap/*.hpp source/gameplay/*.hpp) Makefile
 	mkdir -p $(@D)
 	$(EMXX) -std=c++17 -Oz -Isource $(WASM_SOURCES) --use-port=zlib --no-entry \
-		-sMODULARIZE=1 -sEXPORT_NAME=createImporter -sEXPORTED_FUNCTIONS=_cc_prepare \
-		-sEXPORTED_RUNTIME_METHODS=FS,ccall -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 \
+		-sMODULARIZE=1 -sEXPORT_NAME=createImporter -sEXPORTED_FUNCTIONS=_cc_prepare,_cc_pixels,_cc_encode \
+		-sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 \
 		-sENVIRONMENT=worker,node -o $@
 
 test-web: web

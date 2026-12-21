@@ -43,7 +43,7 @@ struct SongMetadata
     std::string title;
     std::string artist;
     std::size_t chartCount = 0;
-    std::vector<std::string> artworkPaths; // Relative to the published song directory.
+    std::vector<std::string> artworkPaths, videoPaths; // Relative to the published song directory.
 };
 
 struct ArchiveList

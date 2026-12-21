@@ -37,12 +37,38 @@ Closing a browser tab alone leaves the console listening.
   installed songs intact. Bulk actions run sequentially. Earlier successful
   deletions remain in effect if a later operation fails.
 
+## Video backgrounds
+
+On **Import**, uncheck **Skip videos** and choose the original `.osz`.
+Keep the tab open until you see **Video ready · 15 fps**, review the extra
+space and send. Try one song first. The browser decodes the first quoted
+`Video` or `1` event per difficulty. The WebAssembly worker converts each
+shared movie once. This runs locally, without WebCodecs, HTTPS or external
+services. Format support depends on the browser and its installed codecs.
+If a movie can't be decoded, the preview says so and you can still send the
+charts with still artwork. An already installed folder isn't overwritten.
+
+The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.
+The original `.osz` is untouched. A CCV1 file starts with `CCV1ETC1` padded
+with zeroes to 512 bytes, then 15 independent 256 × 128 GPU-native ETC1
+textures per second (16 KiB each, about 14 MiB/min). Frames are cropped to
+400:240 before scaling. They carry no audio. Direct SD imports don't perform
+this conversion; keeping an original movie alone won't enable playback.
+
+For the [performance benchmark](console.md#video-benchmark-test-build-only),
+**Build benchmark pack** overrides **Skip videos**. It prepares five
+sequential streams in `movie.ext.ccb` instead of a normal gameplay `.ccv`.
+Use the original archive for browser conversion, or use SD import for an
+already prepared pack. `GET /api/benchmark` requires the same session token
+as library access and serves only the completed `benchmarks/results.csv`.
+
 ## How an install works
 
 A browser worker runs the [shared importer](../wasm/API.md) in WebAssembly.
-It validates each archive and keeps a small preview. The worker prepares
-the selected file again when its turn comes so a large queue doesn't keep
-every unpacked song in memory. Each song travels in one HTTP request.
+It validates each archive and keeps a small preview. Ordinarily the worker
+prepares the selected file again when its turn comes. For video conversions
+the page instead retains the prepared transfer blob to avoid encoding twice.
+Each song travels in one HTTP request.
 The file list comes first, followed by the uncompressed file contents.
 Transfer size can exceed the compressed archive size.
 

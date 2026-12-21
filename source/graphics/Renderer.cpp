@@ -112,6 +112,16 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     // Populate the shared screen-plane data and any missing track tiles
     // before binding either eye (or the lower playfield in Touch/Hybrid).
     bool gameplay = !menu && !showingResults && !app.music.error();
+    // FrameBegin also releases the last eye's video texture. Select once
+    // for both eyes, using song time (not wall time or input calibration).
+    const auto& clock = app.music.clock;
+    drawnDepth = depth;
+    bool animate = (gameplay || app.menu.paused()) && app.controls.backgroundDim < 100 && !clock.underruns;
+    // Keep measuring after an underrun during a test, otherwise an overloaded
+    // video pass would silently turn into a second static baseline.
+    int variant = app.benchmark.playing() ? app.benchmark.pass : 0;
+    if (app.benchmark.active()) animate = variant != 0;
+    movieFrame = video.update(animate ? &app.selected.video : nullptr, clock.elapsed, app.selected.videoStart, variant);
     bool colorOnly = gameplay && tracks.size() == visible.size();
     if (gameplay) {
         prepareNotes(playingTop);

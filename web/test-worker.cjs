@@ -6,10 +6,13 @@ global.self = global;
 global.importScripts = () => { global.createImporter = require('../build/romfs/web/importer.js'); };
 require('../build/romfs/web/worker.js');
 
-async function prepare(contents, skipVideo) {
+async function prepare(contents, skipVideo, decode) {
   const file = new File([contents], 'Example.osz');
   let result;
-  global.postMessage = data => { result = data; };
+  global.postMessage = data => {
+    if (data.port) decode(data.port);
+    else result = data;
+  };
   await self.onmessage({ data: { file, options: { skipVideo, skipStoryboard: true } } });
   return result;
 }
@@ -73,6 +76,37 @@ Artist: Test artist
     const files = await unpackStream(result.stream);
     assert.deepEqual(files, skip ? expected : { ...expected, 'clip.mp4': audio });
   }
+  const movieChart = strToU8(new TextDecoder().decode(chart).replace('[HitObjects]',
+    '[Events]\nVideo,-250,"intro.avi"\n[HitObjects]'));
+  const movie = zipSync({ 'A.osu': movieChart, 'B.osu': movieChart, 'sound.mp3': audio,
+                          'intro.avi': strToU8('test movie') });
+  // Supply canvas pixels instead of a browser decoder. Exercise the actual
+  // WASM encoder, texture layout, manifest, per-file CRC and deduplication.
+  const converted = await prepare(movie, false, port => {
+    for (const channel of [0, 2]) {
+      const pixels = new Uint8Array(256 * 128 * 4);
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i + (i < 16 ? 1 : channel)] = 255;
+        pixels[i + 3] = 255;
+      }
+      port.postMessage({ pixels: pixels.buffer, count: 2 });
+    }
+    port.postMessage({ done: true });
+    port.close();
+  });
+  assert.equal(converted.error, undefined);
+  assert.equal(converted.video, 1);
+  const files = await unpackStream(converted.stream);
+  assert(!files['intro.avi']);
+  assert.deepEqual(files['A.osu'], movieChart);
+  const texture = files['intro.avi.ccv'];
+  assert.equal(texture.length, 512 + 2 * 16384);
+  assert.equal(new TextDecoder().decode(texture.subarray(0, 8)), 'CCV1ETC1');
+  assert.deepEqual([...texture.slice(512 + 13, 512 + 16)], [0, 0, 255]); // red
+  assert.deepEqual([...texture.slice(-3)], [255, 0, 0]); // blue
+  const skipped = await prepare(movie, false, port => { port.postMessage({ skipped: true }); port.close(); });
+  assert.equal(skipped.skipped, true);
+  assert.deepEqual(Object.keys(await unpackStream(skipped.stream)).sort(), ['A.osu', 'B.osu', 'sound.mp3']);
   const invalid = await prepare(zipSync({ 'sound.mp3': audio }), false);
   assert.ok(invalid.error && !invalid.stream);
   console.log('Worker emitted valid CCS1 streams, preserved prepared files and rejected unplayable sets.');

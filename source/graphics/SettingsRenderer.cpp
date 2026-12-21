@@ -37,6 +37,54 @@ void calibrationScreen(const Canvas& canvas, const Calibration& cal)
 void Renderer::settings()
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
+    const auto& test = app.benchmark;
+    if (test.active()) {
+        char line[100];
+        canvas.text("Performance benchmark", 160, 19, 23, 298, white, true);
+        if (test.phase == Benchmark::Done) {
+            if (test.message) {
+                canvas.text(test.message, 160, 104, 19, 304, pink, true);
+            } else {
+                canvas.text("Mode                    FPS      Low 1%      Drops     U", 160, 42, 14, 298, cyan, true);
+                for (const auto& row : test.report.rows) {
+                    if (row.pass < 0) continue;
+                    int y = 61 + row.pass * 21;
+                    auto format = VideoStream::variants[row.pass];
+                    std::snprintf(line, sizeof(line), "%d / %d", format.scale * 256, format.fps);
+                    canvas.text(row.pass ? line : "Static", 13, y, 15, 74, white);
+                    std::snprintf(line, sizeof(line), "%.1f", row.fps);
+                    canvas.text(line, 110, y, 15, 46, white, true);
+                    std::snprintf(line, sizeof(line), "%.1f", row.low);
+                    canvas.text(line, 170, y, 15, 46, white, true);
+                    std::snprintf(line, sizeof(line), "%d", row.expected - row.shown);
+                    canvas.text(line, 238, y, 15, 45, white, true);
+                    std::snprintf(line, sizeof(line), "%u", row.underruns);
+                    canvas.text(line, 288, y, 15, 32, white, true);
+                }
+                canvas.text("CSV saved: Wireless transfer > Storage", 160, 192, 15, 298, cyan, true);
+            }
+            canvas.text("B   Back", 160, 219, 18, 290, white, true);
+        } else {
+            canvas.text(app.selected.title.c_str(), 160, 56, 20, 292, white, true);
+            canvas.text(app.selected.version.c_str(), 160, 81, 16, 290, cyan, true);
+            if (test.phase == Benchmark::Ready) {
+                canvas.text("SD test + 6 Autoplay runs (about 4 min)", 160, 116, 16, 302, white, true);
+                canvas.text("Set full 3D and keep the lid open", 160, 143, 17, 300, pink, true);
+                canvas.text("A   Start        B   Cancel", 160, 213, 18, 295, white, true);
+            } else {
+                canvas.text(test.phase == Benchmark::Silent ? "1/2   SD reads without audio" :
+                            test.phase == Benchmark::WithMusic ? "2/2   SD reads with music" : "Loading chart...",
+                            160, 124, 18, 296, cyan, true);
+                int block = test.block;
+                if (test.probing() && block > 0) {
+                    std::snprintf(line, sizeof(line), "%d KiB blocks", block);
+                    canvas.text(line, 160, 151, 17, 290, white, true);
+                }
+                canvas.text("B   Cancel", 160, 213, 18, 295, white, true);
+            }
+        }
+        return;
+    }
     if (app.calibration.active) {
         calibrationScreen(canvas, app.calibration);
         return;
@@ -82,6 +130,7 @@ void Renderer::settings()
             label = menu.paused() ? "No Fail on restart" : "No Fail";
             std::snprintf(value, sizeof(value), "%s", controls.noFail ? "ON" : "OFF");
             break;
+        case Action::RunBenchmark: label = "Performance benchmark"; break;
         case Action::Performance:
             label = "Performance stats";
             std::snprintf(value, sizeof(value), "%s", controls.performance ? "ON" : "OFF");

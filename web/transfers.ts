@@ -13,6 +13,8 @@ interface Preview {
   artist?: string;
   difficulties?: number;
   size?: number;
+  videoStatus?: string;
+  stream?: Blob;
   art?: { url: string; bytes: number };
   error?: string;
 }
@@ -24,6 +26,7 @@ interface Transfer {
   name: string;
   title: string;
   file?: File;
+  stream?: Blob;
   options: Options;
   phase: Phase;
   sent: number;
@@ -70,6 +73,7 @@ export class Transfers {
   private readonly clear = byId("button", "clear-transfers");
   private readonly optionInputs = {
     skipVideo: byId("input", "skip-video"),
+    benchmark: byId("input", "benchmark"),
     skipStoryboard: byId("input", "skip-storyboard"),
     optimizeArtwork: byId("input", "optimize-art"),
   };
@@ -89,7 +93,10 @@ export class Transfers {
       this.kick();
     });
     for (const input of Object.values(this.optionInputs)) {
-      input.addEventListener("change", () => this.resetPreviews());
+      input.addEventListener("change", () => {
+        this.optionInputs.skipVideo.disabled = this.optionInputs.benchmark.checked;
+        this.resetPreviews();
+      });
     }
     this.renderPreviews();
     this.renderQueue();
@@ -117,7 +124,8 @@ export class Transfers {
 
   private get options(): Options {
     return {
-      skipVideo: this.optionInputs.skipVideo.checked,
+      benchmark: this.optionInputs.benchmark.checked,
+      skipVideo: !this.optionInputs.benchmark.checked && this.optionInputs.skipVideo.checked,
       skipStoryboard: this.optionInputs.skipStoryboard.checked,
       optimizeArtwork: this.optionInputs.optimizeArtwork.checked,
     };
@@ -183,6 +191,8 @@ export class Transfers {
       this.releaseArt(preview);
       preview.phase = "waiting";
       preview.size = undefined;
+      preview.stream = undefined;
+      preview.videoStatus = undefined;
       preview.error = undefined;
     }
     this.renderPreviews();
@@ -197,12 +207,16 @@ export class Transfers {
     this.kick();
   }
 
+  private uploadName(file: File) {
+    return this.options.benchmark ? 'Benchmark - ' + file.name : file.name;
+  }
+
   private duplicateReasons(): Map<number, string> {
     const result = new Map<number, string>();
     const queued = new Set(this.jobs.filter((job) => job.file).map((job) => destination(job.name)));
     const seen = new Set<string>();
     for (const preview of this.previews) {
-      const key = destination(preview.file.name);
+      const key = destination(this.uploadName(preview.file));
       if (this.installed.has(key)) result.set(preview.id, "Already installed");
       else if (queued.has(key)) result.set(preview.id, "Already in Transfers");
       else if (seen.has(key)) result.set(preview.id, "Duplicate file name");
@@ -245,6 +259,7 @@ export class Transfers {
     const info = element("div", "preview-info");
     info.append(element("h3", "", title));
     if (preview.artist) info.append(element("p", "muted", preview.artist));
+    if (preview.videoStatus) info.append(element("p", "muted", preview.videoStatus));
     const stats = element("div", "preview-stats");
     if (duplicate) {
       row.toggleAttribute("data-skipped", true);
@@ -291,8 +306,8 @@ export class Transfers {
     const options = this.options;
     for (const preview of items) {
       this.jobs.push({
-        id: this.nextId++, name: preview.file.name, title: preview.title || preview.file.name, file: preview.file,
-        options, phase: "queued", sent: 0, total: preview.size ?? 0,
+        id: this.nextId++, name: this.uploadName(preview.file), title: preview.title || preview.file.name, file: preview.file,
+        options, stream: preview.stream, phase: "queued", sent: 0, total: preview.size ?? 0,
       });
       this.releaseArt(preview);
     }
@@ -388,8 +403,16 @@ export class Transfers {
     preview.phase = "preparing";
     this.renderPreviews();
     try {
-      const result = await prepare(preview.file, this.options, controller.signal);
+      const result = await prepare(preview.file, this.options, controller.signal, message => {
+        if (controller.signal.aborted || preview.videoStatus === message) return;
+        preview.videoStatus = message;
+        this.renderPreviews();
+      });
       if (controller.signal.aborted) return;
+      // Do not seek and encode the whole movie again when Send is pressed.
+      if (result.video || result.skipped) preview.stream = result.stream;
+      preview.videoStatus = result.skipped ? "Unsupported video skipped · still artwork available" :
+        this.options.benchmark ? "Benchmark ready · 6 passes" : result.video ? "Video ready · 15 fps" : undefined;
       preview.title = result.title;
       preview.artist = result.artist;
       preview.difficulties = result.difficulties;
@@ -401,6 +424,7 @@ export class Transfers {
       preview.phase = "ready";
     } catch (error) {
       if (controller.signal.aborted) return;
+      preview.videoStatus = undefined;
       preview.phase = "failed";
       preview.error = errorText(error, "Could not prepare this beatmap.");
     } finally {
@@ -411,6 +435,7 @@ export class Transfers {
   private async install(job: Transfer, controller: AbortController) {
     if (!job.file) return;
     if (this.installed.has(destination(job.name))) {
+      job.stream = undefined;
       job.phase = "duplicate";
       job.file = undefined;
       this.changed();
@@ -420,7 +445,7 @@ export class Transfers {
     job.phase = "preparing";
     this.changed();
     try {
-      const { stream } = await prepare(job.file, job.options, controller.signal);
+      const stream = job.stream ?? (await prepare(job.file, job.options, controller.signal)).stream;
       if (controller.signal.aborted) throw new DOMException("Transfer cancelled.", "AbortError");
       job.total = stream.size;
       job.sent = 0;
@@ -445,6 +470,7 @@ export class Transfers {
         job.error = errorText(error, "Could not transfer this beatmap.");
       }
     }
+    if (!job.file) job.stream = undefined;
     byId("p", "transfer-announcement").textContent = `${job.title}. ${description(job)}`;
     if (requested && this.api.token) await this.onInstallSettled();
     this.changed();

@@ -35,7 +35,9 @@ void Renderer::backdrop(GameplayView view, int dim)
     // Opaque backgrounds can be dimmed by the texture combiner in one pass.
     u32 overlay = C2D_Color32(7, 9, 29, dim * 255 / 100);
     Canvas canvas{buffer, menuFont, art, backgrounds};
-    if (dim == 100 || !canvas.songBackground(app.selected.background, view, false, overlay))
+    bool playfield = view.top == (app.controls.mode == Mode::Tablet);
+    if (dim == 100 || !canvas.songBackground(app.selected.background, view, false, overlay,
+                                              playfield ? movieFrame : C2D_Image{}))
         C2D_DrawRectSolid(0, 0, 0, width, 240, overlay);
 }
 
@@ -155,7 +157,16 @@ void Renderer::dashboard(bool top)
                 C2D_DrawRectSolid(x, y, 0, 2, 2, C2D_Color32(184, 201, 255, 85));
     }
     int center = top ? 200 : 160;
-    if (chart.activeMods) {
+    if (app.benchmark.playing()) {
+        int pass = app.benchmark.pass;
+        auto format = VideoStream::variants[pass];
+        char mode[32] = "Static";
+        if (pass) std::snprintf(mode, sizeof(mode), "%dx%d / %d fps", format.scale * 256, format.scale * 128, format.fps);
+        std::snprintf(line, sizeof(line), "%d/6    %s    %ds    B Cancel", pass + 1, mode,
+                      std::max(0, 31 - app.music.clock.elapsed / 1000));
+        rounded(center - 153, 182, 306, 18, 6, navy);
+        canvas.text(line, center, 191, 14, 294, cyan, true);
+    } else if (chart.activeMods) {
         auto mods = modLabel(chart.activeMods);
         rounded(center - 73, 184, 146, 15, 6, navy);
         canvas.text(mods.c_str(), center, 191, 12, 132, cyan, true);

@@ -31,7 +31,7 @@ void Canvas::text(const char* message, float column, float center, float height,
                  center - rows * factor / 2, 0, factor, factor, color);
 }
 
-bool Canvas::songBackground(const std::string& path, StereoView view, bool preview, u32 overlay) const
+bool Canvas::songBackground(const std::string& path, StereoView view, bool preview, u32 overlay, C2D_Image frame) const
 {
     const int width = view.top ? 400 : 320;
     float extra = view.overscan();
@@ -46,6 +46,8 @@ bool Canvas::songBackground(const std::string& path, StereoView view, bool previ
         return C2D_DrawImageAt(image, (width - 400) / 2 - extra + view.backgroundShift(),
                                -120 * (zoom - 1), 0, alpha < 1 || overlay ? &tint : nullptr, zoom, zoom);
     };
+    if (frame.tex)
+        return draw(frame, 1);
     if (preview && backgrounds.opacity() < 1)
         draw(backgrounds.preview(true), 1);
     return draw(preview ? backgrounds.preview(false) : backgrounds.get(path), preview ? backgrounds.opacity() : 1);
