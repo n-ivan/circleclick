@@ -10,15 +10,7 @@ constexpr int header = 512, keyInterval = 8, tileBytes = 32;
 constexpr int padded(int bytes) { return (bytes + header - 1) / header * header; }
 }
 
-int VideoStream::offset(int pass)
-{
-    int pos = header;
-    for (int i = 1; i < pass; ++i)
-        pos += variants[i].size() * variants[i].fps * seconds;
-    return pos;
-}
-
-VideoStream::VideoStream(int pass) : variant(pass), format(variants[pass ? pass : 1])
+VideoStream::VideoStream()
 {
     for (auto& tag : tags)
         tag = -1;
@@ -49,14 +41,13 @@ bool VideoStream::open(const char* path)
     if (size <= header || size > 512 * 1024 * 1024 || std::fseek(file, 0, SEEK_SET) ||
         std::fread(first, 1, header, file) != header)
         return false;
-    if (!variant && !std::memcmp(first, "CCV2ETC1", 8)) {
+    if (!std::memcmp(first, "CCV2ETC1", 8)) {
         frames = openPacked(first, size);
         return ready();
     }
-    if (std::memcmp(first, variant ? "CCB1ETC1" : "CCV1ETC1", 8) || (size - header) % bytes ||
-        (variant && (size != offset(std::size(variants)) || std::fseek(file, offset(variant), SEEK_SET))))
+    if (std::memcmp(first, "CCV1ETC1", 8) || (size - header) % bytes)
         return false;
-    frames = variant ? seconds * format.fps : int((size - header) / bytes);
+    frames = int((size - header) / bytes);
     return true;
 }
 
@@ -152,7 +143,7 @@ bool VideoStream::fill(const Buffers& buffers)
         if (offsets) {
             if (!readPacked(i, buffers[slot])) return false;
         } else {
-            if (next != i && std::fseek(file, offset(variant) + i * format.size(), SEEK_SET))
+            if (next != i && std::fseek(file, header + i * format.size(), SEEK_SET))
                 return false;
             size_t length = format.size();
             if (std::fread(buffers[slot], 1, length, file) != length)
@@ -184,17 +175,14 @@ VideoStream::Selection VideoStream::select(int songMs, int startMs)
             break;
         }
     }
-    int buffered = 0;
     for (auto& tag : tags) {
         int frame = tag;
-        if (frame >= target && frame < target + capacity)
-            ++buffered;
         if (frame >= 0 && frame != best && (frame < target || frame >= target + capacity)) {
             tag = -1;
             wake = true;
         }
     }
-    return {elapsed < 0 || best < 0 ? -1 : best % capacity, wake, best, buffered};
+    return {elapsed < 0 || best < 0 ? -1 : best % capacity, wake, best};
 }
 
 }

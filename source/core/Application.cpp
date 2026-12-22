@@ -1,5 +1,4 @@
 #include "core/Application.hpp"
-#include "core/BenchmarkBuild.hpp"
 #include "core/ModsMenu.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "graphics/Renderer.hpp"
@@ -135,12 +134,6 @@ bool Application::choose(u32 down, Renderer& renderer)
         return true;
     }
     int previous = menu.selected();
-    if (benchmarkBuild && menu.page == Page::Library && menu.onDifficulty && previous >= 0 &&
-        (down & KEY_START) && !songs[previous].video.empty()) {
-        menu.show(Page::Settings);
-        openBenchmark(renderer, &songs[previous]);
-        return true;
-    }
     Page page = menu.page;
     bool wasProgression = menu.progression();
     int progressionTab = menu.progressionTab, progressionRow = menu.progressionRow;
@@ -317,9 +310,6 @@ bool Application::choose(u32 down, Renderer& renderer)
             saveControls();
         break;
     }
-    case Action::RunBenchmark:
-        openBenchmark(renderer);
-        break;
     case Action::Performance:
         controls.performance = !controls.performance;
         saveControls();
@@ -396,7 +386,6 @@ void Application::saveProfile()
 
 void Application::finishPlay()
 {
-    if (benchmark.active()) return;
     music.tryStop();
     comparison = profile.comparison(selected.path, chart);
     if (comparison.tracked) {
@@ -432,12 +421,7 @@ void Application::restart()
     waitForLift = hidKeysHeld() & KEY_TOUCH;
     length = flash = 0;
     audio.clear();
-    if (benchmark.phase == Benchmark::Loading) {
-        benchmark.phase = Benchmark::Playing;
-        benchmark.previousMs = -1;
-        benchmark.started = svcGetSystemTick();
-    }
-    chart.use(selected, benchmark.playing() ? unsigned(Mod::Autoplay) : controls.activeMods());
+    chart.use(selected, controls.activeMods());
     chart.sound = &audio;
     music.ogg = extension(selected.audio, ".ogg");
     music.start(audio.available(), selected.audio, false, -1, modRate(chart.activeMods));
@@ -460,10 +444,6 @@ bool Application::input(Renderer& renderer)
             waitForLift = false;
         updateMenuMusic();
         return true;
-    }
-    if (benchmark.active()) {
-        if (benchmarkInput(down)) return true;
-        down = 0; // Benchmark runs are unranked, unattended and cancel only with B.
     }
     if (restarting) {
         restart();
@@ -644,11 +624,8 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     bool firstLaunch = player.guest;
     while (aptMainLoop()) {
         bool returning = restoreConsole();
-        if (returning) {
+        if (returning)
             renderer.resetTiming();
-            if (benchmark.running())
-                endBenchmark("Interrupted - run again without suspending");
-        }
         if (batteryService)
             pollBattery(monotonicMs(), returning);
         serviceStorage(renderer);
@@ -656,7 +633,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             break;
         if (console.pending())
             continue;
-        if (menu.page != Page::Storage && !benchmark.probing())
+        if (menu.page != Page::Storage)
             renderer.updateBackgrounds();
         if (loading && music.tryStop() && renderer.artworkSettled()) {
             loading = false;
@@ -664,17 +641,12 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
             restart();
         }
         if (C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) {
-            if (benchmark.playing()) {
-                benchmark.sample(renderer.lastVideo(), renderer.lastDepth(), svcGetSystemTick(), C3D_FrameCounter(0));
-                benchmark.previousMs = music.clock.elapsed;
-            }
             renderer.draw(top, bottom);
             C3D_FrameEnd(0);
             if (std::exchange(firstLaunch, false))
                 chooseMii();
         }
     }
-    benchmark.stopProbe();
     aptUnhook(&lifecycleHook);
     wireless.requestStop();
     flushControlSlider();

@@ -11,8 +11,7 @@ class VideoBackground {
 public:
     ~VideoBackground();
     void suspend();
-    C2D_Image update(const std::string* movie, int songMs, int startMs, int pass = 0);
-    VideoStream::Selection selection{};
+    C2D_Image update(const std::string* movie, int songMs, int startMs);
 
 private:
     std::array<C3D_Tex, VideoStream::capacity> textures{};
@@ -23,7 +22,6 @@ private:
     LightEvent request{};
     bool stopping = false, allocationFailed = false;
     std::atomic<bool> buffersReady{false};
-    int variant = 0;
     bool stop(std::uint64_t timeout);
     void start();
     bool allocate(VideoStream::Format format);

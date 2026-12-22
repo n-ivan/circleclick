@@ -60,10 +60,8 @@ The worker decodes with [its own FFmpeg build](../wasm/API.md#video-decoder),
 downloaded from the console (about 1.4 MB) the first time a song needs it. It
 opens H.264, MPEG-1/2/4, DivX, Xvid, FLV, WMV, VP6, VP8, VP9 and Theora movies
 in any browser, even in a hidden tab. If it can't open one, such as HEVC or
-AV1, the page tries the browser's own player. That is slower, depends on
-installed codecs and may repeat frames in a hidden tab, so keep the tab visible.
-If both fail, the preview says why and you can still send the charts with
-still artwork.
+AV1, the preview says **Unsupported video skipped** and you can still send the
+charts with still artwork.
 
 The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.
 The original `.osz` is untouched. Frames are cropped to 400:240 before
@@ -80,13 +78,6 @@ rounded up to whole bytes), then 32 bytes per changed tile in order, then
 sector padding. Changes are relative to the preceding decoded frame. The
 reader expands Native's row stride to 512 pixels off the render thread.
 Legacy `CCV1ETC1` files (512-byte header, raw 256×128 ETC1 at 15 fps) still play.
-
-For the [performance benchmark](console.md#video-benchmark-test-build-only) in test builds,
-**Build benchmark pack** overrides **Skip videos**. It prepares five
-sequential streams in `movie.ext.ccb` instead of a normal gameplay `.ccv`.
-Use the original archive for browser conversion, or use SD import for an
-already prepared pack. `GET /api/benchmark` requires the same session token
-as library access and serves only the completed `benchmarks/results.csv`.
 
 ## How an install works
 

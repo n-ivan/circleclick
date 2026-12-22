@@ -14,9 +14,9 @@ module and bundled worker with Node and in-memory fflate ZIP fixtures. It
 exercises valid and invalid archives, metadata, asset preservation, filtering,
 stream lengths and CRC32 checksums. The host tests also cover corruption, interrupted
 uploads, path conflicts, cleanup and retry without overwriting an existing song.
-It also converts numbered clips from `web/fixtures` in Chrome or Chromium and
-checks every frame. Set `CHROME` to use a specific browser. Without one the
-check is skipped, except in CI.
+It also converts numbered clips from `web/fixtures` and checks every frame,
+then prepares a song over plain HTTP in Chrome or Chromium. Set `CHROME` to use
+a specific browser. Without one the browser check is skipped, except in CI.
 Run `npm --prefix web run check` to repeat the strict type check.
 
 Use [make manager](wireless.md#local-development) with disposable files,

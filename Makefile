@@ -27,21 +27,12 @@ LIBS := -lvorbisidec -logg -ljpeg -lpng -lz -lcitro2d -lcitro3d -lctru -lm
 
 -include .env
 
-# BENCHMARK=1 shows the video benchmark on the console and in the browser.
-BENCHMARK ?=
-CXXFLAGS += $(if $(BENCHMARK),-DCIRCLECLICK_BENCHMARK)
-.PHONY: check-benchmark
-build/benchmark.flag: check-benchmark
-	@mkdir -p $(@D)
-	@echo '$(BENCHMARK)' | cmp -s - $@ || echo '$(BENCHMARK)' > $@
-build/3ds/source/core/Application.o build/3ds/source/core/Menu.o build/3ds/source/graphics/MenuRenderer.o: build/benchmark.flag
-
 deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
 ROMFS := build/romfs
 EMXX ?= $(if $(wildcard build/emsdk/upstream/emscripten/em++),build/emsdk/upstream/emscripten/em++,em++)
-WASM_SOURCES := wasm/Importer.cpp wasm/Video.cpp source/storage/Import.cpp source/storage/Files.cpp source/beatmap/Beatmap.cpp \
+WASM_SOURCES := wasm/Importer.cpp source/storage/Import.cpp source/storage/Files.cpp source/beatmap/Beatmap.cpp \
                 source/beatmap/BeatmapParser.cpp source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp
 WEB_FILES := index.html style.css app.js worker.js logo.png
 WEB_TARGETS := $(ROMFS)/web/index.html $(ROMFS)/web/importer.js $(ROMFS)/web/decoder.js
@@ -65,16 +56,16 @@ web/node_modules/.installed: web/package.json web/package-lock.json
 	npm --prefix web ci --ignore-scripts --no-audit --no-fund
 	touch $@
 
-$(ROMFS)/web/index.html: web/node_modules/.installed web/build.mjs $(wildcard web/*.ts web/*.css web/*.html web/public/*) web/tsconfig.json Makefile build/benchmark.flag
-	BENCHMARK=$(BENCHMARK) npm --prefix web run build
+$(ROMFS)/web/index.html: web/node_modules/.installed web/build.mjs $(wildcard web/*.ts web/*.css web/*.html web/public/*) web/tsconfig.json Makefile
+	npm --prefix web run build
 	mkdir -p $(@D)
 	cp $(addprefix build/web/,$(WEB_FILES)) $(@D)/
 
 $(ROMFS)/web/importer.js: $(WASM_SOURCES) $(wildcard source/storage/*.hpp source/beatmap/*.hpp source/gameplay/*.hpp) Makefile
 	mkdir -p $(@D)
 	$(EMXX) -std=c++17 -Oz -Isource $(WASM_SOURCES) --use-port=zlib --no-entry \
-		-sMODULARIZE=1 -sEXPORT_NAME=createImporter -sEXPORTED_FUNCTIONS=_cc_prepare,_cc_pixels,_cc_encode \
-		-sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 \
+		-sMODULARIZE=1 -sEXPORT_NAME=createImporter -sEXPORTED_FUNCTIONS=_cc_prepare \
+		-sEXPORTED_RUNTIME_METHODS=FS,ccall -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 \
 		-sENVIRONMENT=worker,node -o $@
 
 # FFmpeg takes minutes to compile, so it rebuilds only when its script changes.

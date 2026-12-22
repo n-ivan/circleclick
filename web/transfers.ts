@@ -1,7 +1,7 @@
 import { Api, ApiError } from "./api";
 import { byId, button, bytes, checkbox, count, element, empty, errorText } from "./dom";
 import { prepare } from "./prepare";
-import { formats, type Quality, type VideoFailure } from "./video";
+import { formats, type Quality } from "./video";
 
 type Options = Parameters<typeof prepare>[1];
 
@@ -19,11 +19,6 @@ interface Preview {
   art?: { url: string; bytes: number };
   error?: string;
 }
-
-const videoFailures: Record<VideoFailure, string> = {
-  unsupported: "Unsupported video skipped · still artwork available",
-  timeout: "Video took too long and was skipped · remove and add the beatmap to try again",
-};
 
 type Phase = "queued" | "preparing" | "uploading" | "done" | "failed" | "cancelled" | "duplicate";
 
@@ -80,7 +75,6 @@ export class Transfers {
   private readonly clear = byId("button", "clear-transfers");
   private readonly optionInputs = {
     skipVideo: byId("input", "skip-video"),
-    benchmark: byId("input", "benchmark"),
     quality: byId("select", "video-quality"),
     skipStoryboard: byId("input", "skip-storyboard"),
     optimizeArtwork: byId("input", "optimize-art"),
@@ -112,14 +106,11 @@ export class Transfers {
   }
 
   private syncVideoOptions() {
-    const { benchmark, skipVideo, quality } = this.optionInputs;
-    skipVideo.disabled = benchmark.checked;
-    quality.disabled = skipVideo.checked || benchmark.checked;
+    const { skipVideo, quality } = this.optionInputs;
+    quality.disabled = skipVideo.checked;
     const { width, height, fps } = formats[this.options.quality];
     const limit = Math.ceil(width * height / 1024) * 512 * fps * 60 / 1048576;
-    byId('small', 'video-hint').textContent = benchmark.checked ?
-      'Benchmark overrides video settings. Installs separately (~143 MiB).' :
-      skipVideo.checked ? 'Uncheck Skip videos to convert in this browser.' :
+    byId('small', 'video-hint').textContent = skipVideo.checked ? 'Uncheck Skip videos to convert in this browser.' :
       `Up to ${Math.ceil(limit)} MiB/min. Unchanged tiles are reused. Keep this tab open.`;
   }
 
@@ -145,9 +136,8 @@ export class Transfers {
 
   private get options(): Options {
     return {
-      benchmark: this.optionInputs.benchmark.checked,
       quality: this.optionInputs.quality.value as Quality,
-      skipVideo: !this.optionInputs.benchmark.checked && this.optionInputs.skipVideo.checked,
+      skipVideo: this.optionInputs.skipVideo.checked,
       skipStoryboard: this.optionInputs.skipStoryboard.checked,
       optimizeArtwork: this.optionInputs.optimizeArtwork.checked,
     };
@@ -229,16 +219,12 @@ export class Transfers {
     this.kick();
   }
 
-  private uploadName(file: File) {
-    return this.options.benchmark ? 'Benchmark - ' + file.name : file.name;
-  }
-
   private duplicateReasons(): Map<number, string> {
     const result = new Map<number, string>();
     const queued = new Set(this.jobs.filter((job) => job.file).map((job) => destination(job.name)));
     const seen = new Set<string>();
     for (const preview of this.previews) {
-      const key = destination(this.uploadName(preview.file));
+      const key = destination(preview.file.name);
       if (this.installed.has(key)) result.set(preview.id, "Already installed");
       else if (queued.has(key)) result.set(preview.id, "Already in Transfers");
       else if (seen.has(key)) result.set(preview.id, "Duplicate file name");
@@ -328,7 +314,7 @@ export class Transfers {
     const options = this.options;
     for (const preview of items) {
       this.jobs.push({
-        id: this.nextId++, name: this.uploadName(preview.file), title: preview.title || preview.file.name, file: preview.file,
+        id: this.nextId++, name: preview.file.name, title: preview.title || preview.file.name, file: preview.file,
         options, stream: preview.stream, phase: "queued", sent: 0, total: preview.size ?? 0,
       });
       this.releaseArt(preview);
@@ -431,11 +417,10 @@ export class Transfers {
         this.renderPreviews();
       });
       if (controller.signal.aborted) return;
-      // Do not seek and encode the whole movie again when Send is pressed.
+      // Do not convert the whole movie again when Send is pressed.
       if (result.video || result.skipped) preview.stream = result.stream;
       const { width, height, fps } = formats[this.options.quality];
-      preview.videoStatus = result.skipped ? videoFailures[result.skipped] :
-        this.options.benchmark ? "Benchmark ready · 6 passes" :
+      preview.videoStatus = result.skipped ? "Unsupported video skipped · still artwork available" :
         result.video ? `Video ready · ${width}×${height} · ${fps} fps` : undefined;
       preview.title = result.title;
       preview.artist = result.artist;

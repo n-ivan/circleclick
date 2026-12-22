@@ -61,7 +61,7 @@ bool VideoBackground::allocate(VideoStream::Format format)
 
 void VideoBackground::start()
 {
-    stream.reset(new (std::nothrow) VideoStream(variant));
+    stream.reset(new (std::nothrow) VideoStream);
     if (!stream)
         return;
     LightEvent_Init(&request, RESET_ONESHOT);
@@ -73,7 +73,7 @@ void VideoBackground::start()
 
 void VideoBackground::read()
 {
-    if (stream->open((source + (variant ? ".ccb" : ".ccv")).c_str())) {
+    if (stream->open((source + ".ccv").c_str())) {
         // The render thread allocates the textures after we publish the layout.
         // Cancellation also signals this event, even during the first read.
         LightEvent_Wait(&request);
@@ -88,10 +88,9 @@ void VideoBackground::read()
     stream->close();
 }
 
-C2D_Image VideoBackground::update(const std::string* movie, int songMs, int startMs, int pass)
+C2D_Image VideoBackground::update(const std::string* movie, int songMs, int startMs)
 {
-    selection = {};
-    if (stopping || (!source.empty() && (!movie || source != *movie || variant != pass))) {
+    if (stopping || (!source.empty() && (!movie || source != *movie))) {
         if (!stop(0))
             return {};
     }
@@ -99,7 +98,6 @@ C2D_Image VideoBackground::update(const std::string* movie, int songMs, int star
         return {};
     if (source.empty()) {
         source = *movie;
-        variant = pass;
         start();
     }
     if (!worker || allocationFailed || !stream->ready())
@@ -114,7 +112,7 @@ C2D_Image VideoBackground::update(const std::string* movie, int songMs, int star
         }
         buffersReady = true;
     }
-    selection = stream->select(songMs, startMs);
+    const auto selection = stream->select(songMs, startMs);
     if (first || selection.wake)
         LightEvent_Signal(&request);
     if (selection.slot < 0)

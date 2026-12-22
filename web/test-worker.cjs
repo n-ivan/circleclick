@@ -11,16 +11,19 @@ global.importScripts = name => {
   if (name === '/decoder.js') global.createDecoder = require(web + name);
   else global.createImporter = require(web + name);
 };
-global.fetch = async name => { decoderLoads++; return new Response(readFileSync(web + name)); };
+let online = true;
+global.fetch = async name => {
+  decoderLoads++;
+  return online ? new Response(readFileSync(web + name)) : new Response('', { status: 404 });
+};
+const clip = name => readFileSync(join(__dirname, 'fixtures', name));
 require('../build/romfs/web/worker.js');
 
-async function prepare(contents, skipVideo, decode, quality) {
+async function prepare(contents, skipVideo, quality) {
   const file = new File([contents], 'Example.osz');
   let result;
   global.postMessage = data => {
-    if (data.progress) return;
-    if (data.port) decode(data.port);
-    else result = data;
+    if (!data.progress) result = data;
   };
   await self.onmessage({ data: { file, options: { skipVideo, skipStoryboard: true, quality } } });
   return result;
@@ -110,86 +113,51 @@ Artist: Test artist
   const movieChart = strToU8(new TextDecoder().decode(chart).replace('[HitObjects]',
     '[Events]\nVideo,-250,"intro.avi"\n[HitObjects]'));
   assert.equal(decoderLoads, 0, 'Songs without a converted video must not download the decoder.');
-  const noBrowser = () => assert.fail('The built-in decoder should have opened this movie.');
+  const song = movie => zipSync({ 'A.osu': movieChart, 'B.osu': movieChart, 'sound.mp3': audio, 'intro.avi': movie });
   // The names mislead on purpose: beatmaps often do.
-  for (const clip of ['numbered.webm', 'numbered.mp4', 'numbered.avi']) {
-    const song = zipSync({ 'A.osu': movieChart, 'sound.mp3': audio,
-                           'intro.avi': readFileSync(join(__dirname, 'fixtures', clip)) });
-    for (const [quality, step] of [['balanced', 1], ['saver', 2], ['native', 1]]) {
-      const result = await prepare(song, false, noBrowser, quality);
+  for (const name of ['numbered.webm', 'numbered.mp4', 'numbered.avi']) {
+    for (const [quality, width, fps] of [['saver', 256, 15], ['balanced', 256, 30], ['native', 400, 30], ['large', 512, 30]]) {
+      const result = await prepare(song(clip(name)), false, quality);
       assert.equal(result.error, undefined);
       assert.equal(result.video, 1);
-      const stream = Buffer.from((await unpackStream(result.stream))['intro.avi.ccv']);
-      assert.deepEqual(numbers(stream), Array.from({ length: 120 / step }, (_, index) => index * step),
-                       `${clip} ${quality}`);
+      assert.equal(result.skipped, false);
+      const files = await unpackStream(result.stream);
+      assert.deepEqual(Object.keys(files).sort(), ['A.osu', 'B.osu', 'intro.avi.ccv', 'sound.mp3']);
+      assert.deepEqual(files['A.osu'], movieChart);
+      const stream = Buffer.from(files['intro.avi.ccv']), step = 30 / fps;
+      assert.equal(stream.toString('ascii', 0, 8), 'CCV2ETC1');
+      assert.equal(stream.readUInt16LE(8), width);
+      assert.equal(stream[10], fps);
+      assert.deepEqual(numbers(stream), Array.from({ length: 120 / step }, (_, index) => index * step), `${name} ${quality}`);
+      // A seek starts from a full frame, so every eighth must be one.
+      const full = Math.ceil(width * (width === 400 ? 240 : width / 2) / 1024);
+      for (let frame = 0; frame < 120 / step; frame += 8) assert.equal(stream[16 + frame], full);
     }
   }
-  // Anything the decoder can't open goes to the browser's own player.
-  const movie = zipSync({ 'A.osu': movieChart, 'B.osu': movieChart, 'sound.mp3': audio,
-                          'intro.avi': strToU8('test movie') });
-  // Supply canvas pixels instead of a browser decoder. Exercise the actual
-  // WASM encoder, texture layout, manifest, per-file CRC and deduplication.
-  const converted = await prepare(movie, false, port => {
-    for (const channel of [0, 2]) {
-      const pixels = new Uint8Array(256 * 128 * 4);
-      for (let i = 0; i < pixels.length; i += 4) {
-        pixels[i + (i < 16 ? 1 : channel)] = 255;
-        pixels[i + 3] = 255;
-      }
-      port.postMessage({ pixels: pixels.buffer, count: 2 });
-    }
-    port.postMessage({ done: true });
-    port.close();
-  });
-  assert.equal(converted.error, undefined);
-  assert.equal(converted.video, 1);
-  const files = await unpackStream(converted.stream);
-  assert(!files['intro.avi']);
-  assert.deepEqual(files['A.osu'], movieChart);
-  const texture = files['intro.avi.ccv'];
-  assert.equal(texture.length, 512 + 2 * 16384);
-  assert.equal(new TextDecoder().decode(texture.subarray(0, 8)), 'CCV2ETC1');
-  assert.equal(texture[10], 30); // Balanced is the default when enabled.
-  assert.deepEqual([...texture.slice(512 + 13, 512 + 16)], [0, 0, 255]); // red
-  assert.deepEqual([...texture.slice(-3)], [255, 0, 0]); // blue
-  for (const [quality, width, height, fps] of [['saver', 256, 128, 15], ['balanced', 256, 128, 30],
-                                             ['native', 400, 240, 30], ['large', 512, 256, 30]]) {
-    const frames = 9, tiles = width * height / 64;
-    const packed = await prepare(movie, false, port => {
-      const pixels = new Uint8Array(width * height * 4);
-      for (let frame = 0; frame < frames; ++frame) {
-        // Only the last 8x8 tile changes, only on the second frame.
-        if (frame === 1) {
-          for (let y = height - 8; y < height; ++y)
-            for (let x = width - 8; x < width; ++x) pixels[(y * width + x) * 4] = 255;
-        }
-        port.postMessage({ pixels: pixels.buffer, count: frames });
-      }
-      port.postMessage({ done: true });
-      port.close();
-    }, quality);
-    assert.equal(packed.error, undefined);
-    const bytes = Buffer.from((await unpackStream(packed.stream))['intro.avi.ccv']);
-    const full = Math.ceil(tiles / 16);
-    assert.equal(bytes.readUInt16LE(8), width);
-    assert.equal(bytes[10], fps);
-    assert.equal(bytes.readUInt32LE(12), frames);
-    assert.deepEqual([...bytes.subarray(16, 25)], [full, 1, 1, 1, 1, 1, 1, 1, full]);
-    const mask = Math.ceil(tiles / 8);
-    const delta = 512 + full * 512;
-    assert.equal(bytes[delta + mask - 1], 1 << ((tiles - 1) % 8));
-    assert.equal(bytes.subarray(delta, delta + mask - 1).some(Boolean), false);
-    const last = bytes.length - full * 512 + (tiles - 1) * 32;
-    assert.deepEqual(bytes.subarray(delta + mask, delta + mask + 32), bytes.subarray(last, last + 32));
-    assert.equal(bytes.subarray(delta + 512, delta + 1024).some(Boolean), false);
+  const colours = Buffer.from((await unpackStream((await prepare(song(clip('red-blue.mp4')), false)).stream))['intro.avi.ccv']);
+  assert.equal(colours.readUInt32LE(12), 2);
+  assert.equal(colours[10], 30); // Balanced is the default when enabled.
+  assert.deepEqual([...colours.subarray(512 + 13, 512 + 16)], [0, 0, 255]); // red
+  assert.deepEqual([...colours.subarray(-3)], [255, 0, 0]); // blue
+
+  // A movie that can't be decoded must not cost the player the charts.
+  const cut = clip('numbered.mp4').subarray(0, 900);
+  for (const movie of [strToU8('test movie'), cut]) {
+    const result = await prepare(song(movie), false);
+    assert.equal(result.error, undefined);
+    assert.equal(result.video, 0);
+    assert.equal(result.skipped, true);
+    assert.deepEqual(Object.keys(await unpackStream(result.stream)).sort(), ['A.osu', 'B.osu', 'sound.mp3']);
   }
-  const skipped = await prepare(movie, false, port => { port.postMessage({ skipped: 'timeout' }); port.close(); });
-  assert.equal(skipped.skipped, 'timeout');
-  assert.deepEqual(Object.keys(await unpackStream(skipped.stream)).sort(), ['A.osu', 'B.osu', 'sound.mp3']);
+  // A lost connection is not an unsupported movie.
+  delete require.cache[require.resolve(web + '/worker.js')];
+  require(web + '/worker.js');
+  online = false;
+  assert.match((await prepare(song(clip('numbered.mp4')), false)).error, /Reconnect/);
+  online = true;
   const invalid = await prepare(zipSync({ 'sound.mp3': audio }), false);
   assert.ok(invalid.error && !invalid.stream);
   console.log('Worker converted every numbered frame in order, emitted valid CCS1 streams, preserved prepared files and rejected unplayable sets.');
 }
 
-// An unanswered port would keep Node running.
-test().catch(error => { console.error(error); process.exit(1); });
+test().catch(error => { console.error(error); process.exitCode = 1; });

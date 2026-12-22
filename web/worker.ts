@@ -1,5 +1,5 @@
 import type { Options, Prepared } from './prepare';
-import { formats, frameBytes, maxFrames, type Quality, type VideoFailure } from './video';
+import { formats, maxFrames, type Quality } from './video';
 import { VideoPack } from './videoPack';
 
 interface FileSystem {
@@ -25,9 +25,6 @@ interface ImportResult {
 declare function importScripts(...paths: string[]): void;
 declare function createImporter(): Promise<{
   FS: FileSystem;
-  HEAPU8: Uint8Array;
-  _cc_pixels(): number;
-  _cc_encode(layout: number): number;
   ccall(name: string, result: string, types: string[], args: (string | number)[]): string;
 }>;
 declare function createDecoder(options: { wasmBinary: ArrayBuffer }): Promise<{
@@ -53,123 +50,56 @@ function crc32(bytes: Uint8Array, previous = 0): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-type Importer = Awaited<ReturnType<typeof createImporter>>;
-
-function encode(importer: Importer, pixels: ArrayBuffer, layout = 0) {
-  const length = layout === 2 ? 400 * 240 / 2 : layout === 1 ? 4 * frameBytes : frameBytes;
-  if (pixels.byteLength !== length * 8) throw new Error('Unexpected frame size');
-  importer.HEAPU8.set(new Uint8Array(pixels), importer._cc_pixels());
-  const start = importer._cc_encode(layout);
-  return importer.HEAPU8.subarray(start, start + length);
-}
-
-// Five contiguous, sector-aligned streams. A lower-rate test must not pay
-// for skipping through a higher-rate stream. The 60 Hz stress pass stores
-// each 30 Hz source frame twice, so every frame is a real SD read.
-function benchFrame(out: Uint8Array, index: number, count: number, importer: Importer,
-                    pixels: ArrayBuffer, large: ArrayBuffer) {
-  const put = (slot: number, frame: Uint8Array) => out.set(frame, 512 + slot * frameBytes);
-  const small = encode(importer, pixels);
-  if (!(index % 2)) put(index / 2, small);
-  put(count / 2 + index, small);
-  put(1.5 * count + 2 * index, small);
-  put(1.5 * count + 2 * index + 1, small);
-  const big = encode(importer, large, 1);
-  if (!(index % 2)) put(3.5 * count + 2 * index, big);
-  put(5.5 * count + 4 * index, big);
-}
-
 let decoderBinary: Promise<ArrayBuffer> | undefined;
 
 async function loadDecoder() {
-  const { body, ok } = await fetch('/decoder.wasm.gz');
-  if (!ok || !body) throw new Error('Decoder unavailable');
-  importScripts('/decoder.js');
-  return new Response(body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  try {
+    const { body, ok } = await fetch('/decoder.wasm.gz');
+    if (!ok || !body) throw new Error('Not served');
+    importScripts('/decoder.js');
+    return await new Response(body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  } catch (error) {
+    console.error(error);
+    throw new Error('Could not download the video decoder. Reconnect and try again, or skip videos.');
+  }
 }
 
-// Decode in order with our own FFmpeg build. It needs no visible tab, HTTPS or installed codec.
-// Returns nothing if the movie can't be opened here, so the caller can try the browser's player.
+// Decode in order with our own FFmpeg build. The console serves plain HTTP, where browsers
+// don't offer WebCodecs. Returns nothing if the movie can't be decoded.
 async function decode(source: Uint8Array, budget: number, quality: Quality) {
   const { width, height, fps, layout } = formats[quality];
-  let pack: VideoPack | undefined;
-  let count = 0;
-  let frame: (index: number) => Uint8Array;
-  try {
-    // This also defines createDecoder, so wait before using it.
-    const wasmBinary = await (decoderBinary ??= loadDecoder());
-    // A new instance per movie frees the last one's memory.
-    const decoder = await createDecoder({ wasmBinary });
+  // This also defines createDecoder, so wait before using it.
+  const wasmBinary = await (decoderBinary ??= loadDecoder());
+  // Damaged movies can crash the decoder. That must not lose the charts.
+  const attempt = <T>(action: () => T) => {
+    try {
+      return action();
+    } catch (error) {
+      console.warn('Video decoder failed', error);
+    }
+  };
+  // A new instance per movie frees the last one's memory.
+  const decoder = await createDecoder({ wasmBinary });
+  const duration = attempt(() => {
     const data = decoder._malloc(source.length);
     if (!data) return;
     decoder.HEAPU8.set(source, data);
-    count = Math.ceil(decoder._cc_open(data, source.length) * fps / 1000);
-    if (count < 1 || count > maxFrames) return;
-    frame = index => {
-      // Aim inside the frame, as the browser converter does.
-      const start = decoder._cc_frame((index + 0.3) / fps, layout);
-      if (!start) throw new Error('Video unavailable');
-      return decoder.HEAPU8.subarray(start, start + width * height / 2);
-    };
-  } catch (error) {
-    console.warn('Using the browser to decode this video.', error);
-    return;
-  }
+    return decoder._cc_open(data, source.length);
+  }) ?? 0;
+  if (duration <= 0) return;
+  // Containers may round up to a whole millisecond. Don't add a frame for that.
+  const count = Math.max(1, Math.ceil((duration - 1) * fps / 1000));
+  if (count > maxFrames) return;
+  const pack = new VideoPack(quality, count, budget);
   for (let index = 0; index < count; ++index) {
-    let texture;
-    try {
-      texture = frame(index);
-    } catch (error) {
-      console.warn('Using the browser to decode this video.', error);
-      return;
-    }
-    pack ??= new VideoPack(quality, count, budget);
-    pack.append(texture);
+    // Aim inside the frame. On its boundary, rounding can pick the one before. The middle of
+    // a 15 fps frame is itself a boundary in a 30 fps movie, so stay clear of that too.
+    const start = attempt(() => decoder._cc_frame((index + 0.3) / fps, layout));
+    if (!start) return;
+    pack.append(decoder.HEAPU8.subarray(start, start + width * height / 2));
     if (index % fps === 0) postMessage({ progress: `Converting video · ${Math.floor(100 * index / count)}%` });
   }
-  return pack!.finish();
-}
-
-function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: number, options: Options) {
-  const { benchmark, quality = 'balanced' } = options;
-  // Some .avi files in beatmaps are actually Matroska. Let the media
-  // decoder sniff other containers instead of trusting their extension.
-  const type = new DataView(source.buffer).getUint32(0) === 0x1a45dfa3 ? 'video/x-matroska' : '';
-  const video = new Blob([source], { type });
-  const { port1, port2 } = new MessageChannel();
-  return new Promise<Blob | VideoFailure>((resolve, reject) => {
-    let pack: VideoPack | undefined;
-    let output: Uint8Array<ArrayBuffer> | undefined;
-    let index = 0, count = 0;
-    port1.onmessage = ({ data }) => {
-      try {
-        if (data.done || data.skipped) {
-          port1.close();
-          if (data.skipped || !count || index !== count) resolve(data.skipped || 'unsupported');
-          else resolve(output ? new Blob([output]) : pack!.finish());
-          return;
-        }
-        if (!index) count = data.count;
-        if (benchmark) {
-          if (count !== 960) throw new Error('Expected a 32-second sample');
-          if (!output) {
-            output = new Uint8Array(512 + count * frameBytes * 9.5);
-            output.set(new TextEncoder().encode('CCB1ETC1'));
-          }
-          benchFrame(output, index, count, importer, data.pixels, data.large);
-        } else {
-          pack ??= new VideoPack(quality, count, budget);
-          pack.append(encode(importer, data.pixels, formats[quality].layout));
-        }
-        index++;
-        port1.postMessage(null);
-      } catch (error) {
-        port1.close();
-        reject(error);
-      }
-    };
-    postMessage({ video, port: port2 }, { transfer: [port2] });
-  });
+  return pack.finish();
 }
 
 function totalBytes(fs: FileSystem, dir: string): number {
@@ -183,7 +113,7 @@ function totalBytes(fs: FileSystem, dir: string): number {
   return total;
 }
 
-async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>, suffix: string): Promise<Blob> {
+async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>): Promise<Blob> {
   const encoder = new TextEncoder();
   const records: { path: Uint8Array; size: number; crc: number }[] = [];
   const files: Blob[] = [];
@@ -199,7 +129,7 @@ async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>, suf
       }
       if (records.length >= 4096) throw new Error('The prepared song exceeds 4096 files.');
       const movie = movies.get(path);
-      const relative = encoder.encode(path.slice(root.length + 1) + (movie ? suffix : ''));
+      const relative = encoder.encode(path.slice(root.length + 1) + (movie ? '.ccv' : ''));
       if (!relative.length || relative.length > 768)
         throw new Error('The prepared song contains an invalid file path.');
       const data = movie ?? new Blob([fs.readFile(path)]);
@@ -284,30 +214,24 @@ async function run(file: File, options: Options): Promise<Prepared> {
   if (result.error) throw new Error(result.error);
   const art = await artwork(FS, result.artworkPaths, options.optimizeArtwork);
   const movies = new Map<string, Blob>();
-  let skipped: VideoFailure | undefined;
-  if (options.benchmark && result.videoPaths.length !== 1)
-    throw new Error('Choose a benchmark song with one shared video.');
+  let skipped = false;
   const sources = result.videoPaths.filter(path =>
     /\.(3gp|asf|avi|flv|m4v|mkv|mov|mp4|mpe?g|m2?ts|ogv|webm|wmv)$/i.test(path));
   // Converted movies replace their originals and share the limit with every other file.
   let budget = songLimit - totalBytes(FS, result.songDirectory);
   for (const path of sources) budget += FS.stat(path).size;
   for (const path of sources) {
-    const source = FS.readFile(path);
-    const movie = source.length < 4 ? 'unsupported' :
-      (!options.benchmark && await decode(source, budget, options.quality ?? 'balanced')) ||
-      await convert(importer, source, budget, options);
-    if (movie instanceof Blob) {
+    const movie = await decode(FS.readFile(path), budget, options.quality ?? 'balanced');
+    if (movie) {
       budget -= movie.size;
       movies.set(path, movie);
     } else {
-      skipped = movie;
+      skipped = true;
       FS.unlink(path);
     }
   }
-  if (options.benchmark && !movies.size) throw new Error('Need 32 seconds of decodable video.');
   const video = movies.size;
-  const stream = await pack(FS, result.songDirectory, movies, options.benchmark ? '.ccb' : '.ccv');
+  const stream = await pack(FS, result.songDirectory, movies);
   return { title: result.title, artist: result.artist, difficulties: result.chartCount,
            video, skipped, art, stream };
 }
