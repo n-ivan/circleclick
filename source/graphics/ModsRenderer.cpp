@@ -51,14 +51,18 @@ void Renderer::modsScreen(bool top)
             canvas.text("Turn off every mod, including No Fail.", 30, 184, 15, 338);
         } else {
             canvas.text("Return to library", 29, 155, 23, 242);
-            canvas.text("Your active mods apply to the next chart.", 30, 184, 15, 338);
+            canvas.text("Your active mods apply to the next song you play.", 30, 184, 15, 338);
         }
         return;
     }
     C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
     canvas.text("Mods", 11, 19, 24, 90);
-    canvas.text(app.saveFailed ? "Settings not saved" : "A  Toggle   /   B or X  Close",
-                217, 19, 14, 185, app.saveFailed ? alert : lilac, true);
+    if (app.saveFailed) {
+        canvas.text("Settings not saved", 217, 19, 14, 185, alert, true);
+    } else {
+        canvas.prompt({"B"}, "Close", 172, 19, 15, 70, lilac, true);
+        canvas.prompt({"A"}, "Toggle", 260, 19, 15, 80, lilac, true);
+    }
     for (int tile = 0; tile < ModsMenu::count; ++tile) {
         int x = ModsMenu::column(tile), y = ModsMenu::row(tile);
         bool isMod = tile < ModsMenu::clear;

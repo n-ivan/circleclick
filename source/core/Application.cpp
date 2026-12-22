@@ -141,6 +141,8 @@ bool Application::choose(u32 down, Renderer& renderer)
     bool accepting = menu.progressionAccepting;
     int focus = menu.focus, tab = menu.tab, expanded = menu.expanded;
     bool difficulty = menu.onDifficulty;
+    bool choosing = menu.choosingFilter;
+    int filterRow = menu.filterRow;
     Action action;
     if (menu.page == Page::Storage) {
         if (button != Button::None) {
@@ -153,7 +155,7 @@ bool Application::choose(u32 down, Renderer& renderer)
         action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
                                         : menu.press(button);
     }
-    if (button != Button::None && (page == Page::Mods || menu.page == Page::Mods || wasProgression || menu.progression()))
+    if (button != Button::None && (page == Page::Mods || menu.page == Page::Mods || wasProgression || menu.progression() || choosing || menu.choosingFilter))
         waitForLift = touching;
     if (menu.page != page || menu.progressionTab != progressionTab || menu.progressionRow != progressionRow)
         progressionMessage = nullptr;
@@ -173,12 +175,13 @@ bool Application::choose(u32 down, Renderer& renderer)
             (page == Page::Mods && menu.page == Page::Library) ||
             (page != menu.page && (menu.page == Page::Home || menu.page == Page::Pause)))
             audio.menu(Sound::Back);
-        else if (action != Action::None || page != menu.page ||
+        else if (action != Action::None || page != menu.page || choosing != menu.choosingFilter ||
                  (progressionConfirmation == Action::None && menu.progressionConfirmation != Action::None))
             audio.menu(Sound::Confirm);
         else if (focus != menu.focus || tab != menu.tab || expanded != menu.expanded ||
                  difficulty != menu.onDifficulty || previous != menu.selected() ||
                  progressionTab != menu.progressionTab || progressionRow != menu.progressionRow ||
+                 filterRow != menu.filterRow ||
                  (menu.progressionConfirmation != Action::None && accepting != menu.progressionAccepting))
             audio.menu(Sound::Move);
     }
@@ -275,8 +278,11 @@ bool Application::choose(u32 down, Renderer& renderer)
         break;
     }
     case Action::Filter:
-        menu.filter = static_cast<Filter>((int(menu.filter) + 1) % 4);
         menu.refresh(songs, profile);
+        break;
+    case Action::ToggleFavourite:
+        menu.toggleFavourite(songs, profile);
+        saveProfile();
         break;
     case Action::NewCollection:
     case Action::OpenCollection:
@@ -511,7 +517,7 @@ bool Application::input(Renderer& renderer)
         if (!(hidKeysHeld() & KEY_TOUCH))
             waitForLift = false;
         touchPosition touch{};
-        if (!waitForLift && (down & KEY_TOUCH) && !music.error())
+        if (!waitForLift && (down & KEY_TOUCH))
             hidTouchRead(&touch);
         bool buttons = touch.py >= 187 && touch.py < 232;
         if ((down & KEY_B) || (buttons && touch.px >= 10 && touch.px < 155)) {

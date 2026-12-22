@@ -239,16 +239,18 @@ paused to reopen the browser.
 | --- | --- |
 | B | Return home, or cancel loading. You can also tap the top-left arrow. |
 | L | Search titles, artists, mappers and difficulty names with the system keyboard. Submit a blank search to clear it. |
-| SELECT | Cycle all, favourites, played and unplayed songs |
+| SELECT | Open the filter list: All, Favourites, Played or Unplayed. An active collection can be cleared there. You can also tap the filter button. |
+| R | Add or remove the selected song as a favourite |
 | X | Open [Mods](mod-controls.md) and choose gameplay effects |
 | Y | Open [Records](progression.md) for scores by difficulty, mod combinations and collections |
 
-To favourite a song, open **Records → Collections → Favourites → Add selected song**.
+Favourite songs have a heart on their banner. A Guest's favourites last for the
+session. You can also manage them under **Records → Collections → Favourites**.
 
 Search ignores ASCII case. Played means any difficulty has reached Results.
 Favourites follow the audio file, while personal bests and play counts
 follow the selected chart. Returning Home restores the full library.
-Tap Clear filters if no songs match.
+Press A or tap Clear filters if no songs match.
 
 Results shows your grade, score, combo, accuracy and judgment totals.
 The timing graph groups circle hits and slider heads in 20 ms bins.

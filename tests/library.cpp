@@ -44,7 +44,7 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - searches match metadata and preserv
     menu.query = "missing";
     menu.refresh(songs, profile);
     CHECK(menu.selected() == -1);
-    CHECK(menu.press(Button::Confirm) == Action::None);
+    CHECK(menu.press(Button::Confirm) == Action::Reset);
     menu.touch(true, 160, 123);
     CHECK(menu.touch(false, 0, 0) == Action::Reset);
     menu.press(Button::Back);
@@ -76,21 +76,155 @@ TEST_CASE_FIXTURE(LibraryFixture, "Library - filters use the whole song")
 
 TEST_CASE_FIXTURE(LibraryFixture, "Library - toolbar and buttons select the same actions")
 {
-    int column = 120;
-    for (auto [button, action] : {std::pair{Button::Previous, Action::Search},
-                                 {Button::Filter, Action::Filter}}) {
-        CHECK(menu.press(button) == action);
+    auto tap = [&](int column) {
         menu.touch(true, column, 15);
-        CHECK(menu.touch(false, 0, 0) == action);
-        column += 80;
-    }
+        return menu.touch(false, 0, 0);
+    };
+    CHECK(menu.press(Button::Previous) == Action::Search);
+    CHECK(tap(LibraryCards::modsRight) == Action::Search);
+    CHECK(tap(LibraryCards::searchRight - 1) == Action::Search);
+    menu.press(Button::Filter);
+    CHECK(menu.choosingFilter);
+    menu.press(Button::Back);
+    tap(LibraryCards::searchRight);
+    CHECK(menu.choosingFilter);
+    menu.press(Button::Back);
+    tap(LibraryCards::modsRight - 1);
+    REQUIRE(menu.page == Page::Mods);
+    menu.press(Button::Back);
     menu.press(Button::Favourite);
     REQUIRE(menu.page == Page::Records);
     menu.press(Button::Back);
     REQUIRE(menu.page == Page::Library);
-    menu.touch(true, column, 15);
-    menu.touch(false, 0, 0);
+    tap(LibraryCards::filterRight);
     CHECK(menu.page == Page::Records);
+    menu.press(Button::Back);
+    tap(LibraryCards::backWidth - 1);
+    CHECK(menu.page == Page::Home);
+}
+
+TEST_CASE_FIXTURE(LibraryFixture, "Library - A clears everything that hid the songs")
+{
+    REQUIRE(profile.createCollection("Mine"));
+    menu.collectionFilter = "Mine";
+    menu.filter = Filter::Played;
+    menu.query = "missing";
+    menu.refresh(songs, profile);
+    REQUIRE(menu.groups.empty());
+    REQUIRE(menu.press(Button::Confirm) == Action::Reset);
+    menu.query.clear();
+    menu.collectionFilter.clear();
+    menu.filter = Filter::All;
+    menu.refresh(songs, profile);
+    CHECK(menu.groups.size() == 3);
+}
+
+TEST_CASE_FIXTURE(LibraryFixture, "Library - the filter list chooses with buttons or a tap")
+{
+    auto tap = [&](int column, int row) {
+        menu.touch(true, column, row);
+        return menu.touch(false, 0, 0);
+    };
+    auto rowAt = [](int index) { return Menu::filterTop + index * Menu::filterStep + 10; };
+    int song = menu.selected();
+    menu.press(Button::Filter);
+    REQUIRE(menu.choosingFilter);
+    for (auto button : {Button::Toggle, Button::Previous, Button::Next, Button::Favourite, Button::Left})
+        CHECK(menu.press(button) == Action::None);
+    CHECK(menu.page == Page::Library);
+    CHECK(menu.selected() == song);
+    menu.press(Button::Down);
+    menu.press(Button::Down);
+    CHECK(menu.selected() == song);
+    REQUIRE(menu.press(Button::Confirm) == Action::Filter);
+    CHECK(menu.filter == Filter::Played);
+    CHECK_FALSE(menu.choosingFilter);
+
+    for (auto button : {Button::Back, Button::Filter}) {
+        menu.press(Button::Filter);
+        menu.press(Button::Down);
+        menu.press(button);
+        CHECK_FALSE(menu.choosingFilter);
+        CHECK(menu.filter == Filter::Played);
+        CHECK(menu.page == Page::Library);
+    }
+
+    menu.press(Button::Filter);
+    CHECK(tap(160, rowAt(3)) == Action::Filter);
+    CHECK(menu.filter == Filter::Unplayed);
+
+    // Taps and drags while the list is open never reach the library behind it.
+    menu.refresh(songs, profile);
+    int scroll = menu.scrollPosition();
+    for (auto [column, row] : {std::pair{20, 15}, {70, 15}, {300, 15}, {10, 100}, {310, 230}}) {
+        menu.press(Button::Filter);
+        CHECK(tap(column, row) == Action::None);
+        CHECK_FALSE(menu.choosingFilter);
+        CHECK(menu.page == Page::Library);
+        CHECK(menu.expanded == -1);
+    }
+    menu.press(Button::Filter);
+    menu.touch(true, 160, rowAt(0));
+    menu.touch(true, 160, 40);
+    CHECK(menu.touch(false, 0, 0) == Action::None);
+    CHECK(menu.choosingFilter);
+    CHECK(menu.scrollPosition() == scroll);
+    CHECK(menu.filter == Filter::Unplayed);
+}
+
+TEST_CASE_FIXTURE(LibraryFixture, "Library - the filter list can leave a collection")
+{
+    REQUIRE(profile.createCollection("Mine"));
+    REQUIRE(profile.toggleCollectionSong(0, songs[0].audio));
+    menu.collectionFilter = "Mine";
+    menu.refresh(songs, profile);
+    REQUIRE(menu.groups.size() == 1);
+    menu.press(Button::Filter);
+    menu.press(Button::Up);
+    REQUIRE(menu.press(Button::Confirm) == Action::Filter);
+    CHECK(menu.collectionFilter.empty());
+    CHECK(menu.filter == Filter::All);
+    menu.refresh(songs, profile);
+    CHECK(menu.groups.size() == 3);
+    CHECK(menu.filterRows() == 4);
+}
+
+TEST_CASE_FIXTURE(LibraryFixture, "Library - R adds and removes favourites without losing your place")
+{
+    REQUIRE(menu.press(Button::Next) == Action::ToggleFavourite);
+    menu.toggleFavourite(songs, profile);
+    CHECK(profile.favourite(songs[0].audio));
+    CHECK(menu.selected() == 1);
+    menu.toggleFavourite(songs, profile);
+    CHECK_FALSE(profile.favourite(songs[0].audio));
+
+    for (int index : {0, 2, 3})
+        profile.toggleFavourite(songs[index].audio);
+    menu.filter = Filter::Favourites;
+    menu.refresh(songs, profile);
+    menu.move(1);
+    REQUIRE(menu.selected() == 2);
+    menu.toggleFavourite(songs, profile);
+    CHECK(menu.selected() == 3);
+    menu.toggleFavourite(songs, profile);
+    CHECK(menu.selected() == 1);
+    menu.toggleFavourite(songs, profile);
+    CHECK(menu.groups.empty());
+    CHECK(menu.press(Button::Next) == Action::None);
+}
+
+TEST_CASE("Library - an empty library has no search, filter or favourite")
+{
+    Menu menu;
+    menu.show(Page::Library);
+    for (auto button : {Button::Previous, Button::Filter, Button::Next, Button::Confirm})
+        CHECK(menu.press(button) == Action::None);
+    for (int column : {120, 200}) {
+        menu.touch(true, column, 15);
+        CHECK(menu.touch(false, 0, 0) == Action::None);
+    }
+    CHECK_FALSE(menu.choosingFilter);
+    CHECK(menu.page == Page::Library);
 }
 
 TEST_CASE_FIXTURE(LibraryFixture, "Library - navigation follows visible rows and only confirmation expands songs")
