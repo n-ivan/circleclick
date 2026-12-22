@@ -737,6 +737,7 @@ bool Application::input(Renderer& renderer)
 void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     createAppDirectory();
+    storage.removeInterruptedImports();
     Player remembered = players.last();
     if (remembered.id.empty()) {
         remembered.guest = true;

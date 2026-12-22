@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <cstdio>
 #include <dirent.h>
 #include <fcntl.h>
@@ -36,12 +37,24 @@ namespace
 constexpr std::uint32_t maxArchiveBytes = 1024 * 1024 * 1024;
 constexpr std::uint32_t maxOutputBytes = 512 * 1024 * 1024;
 constexpr std::size_t maxEntries = 4096;
+constexpr unsigned maxStages = 4096;
+constexpr std::string_view stagePrefix = ".cc-import-";
 constexpr std::size_t maxPaths = 8192;
 constexpr std::size_t maxName = 768;
 constexpr std::size_t bufferSize = 32 * 1024;
 
-using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
-using Directory = std::unique_ptr<DIR, decltype(&closedir)>;
+struct FileCloser
+{
+    void operator()(FILE* file) const { std::fclose(file); }
+};
+
+struct DirectoryCloser
+{
+    void operator()(DIR* directory) const { closedir(directory); }
+};
+
+using File = std::unique_ptr<FILE, FileCloser>;
+using Directory = std::unique_ptr<DIR, DirectoryCloser>;
 using ReadExact = std::function<bool(void*, std::size_t)>;
 
 std::string folded(std::string_view path)
@@ -391,6 +404,11 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
     return {};
 }
 
+std::string stageName(unsigned index)
+{
+    return std::string(stagePrefix) + std::to_string(index);
+}
+
 struct Stage
 {
     std::string root;
@@ -399,8 +417,8 @@ struct Stage
 
     bool create(const std::string& songs)
     {
-        for (unsigned i = 0; i < maxEntries; ++i) {
-            auto path = child(songs, ".cc-import-" + std::to_string(i));
+        for (unsigned i = 0; i < maxStages; ++i) {
+            auto path = child(songs, stageName(i));
             if (mkdir(path.c_str(), 0700) == 0) {
                 root = std::move(path);
                 return true;
@@ -608,7 +626,7 @@ Result destinationStatus(const std::string& songs, const std::string& name)
         return failure("Cannot check the song destination.");
 
     // Mirror FAT's ASCII case aliases on case-sensitive host filesystems.
-    Directory directory(opendir(songs.c_str()), closedir);
+    Directory directory(opendir(songs.c_str()));
     if (!directory)
         return failure("Cannot read the Songs directory.");
     const auto key = folded(name);
@@ -749,7 +767,7 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
     if (destination.status != Status::Imported)
         return destination;
 
-    File file(std::fopen(archive.c_str(), "rb"), std::fclose);
+    File file(std::fopen(archive.c_str(), "rb"));
     if (!file)
         return failure("Cannot open the .osz archive.");
     Plan plan;
@@ -793,11 +811,22 @@ Result runStream(const std::string& archiveName, const std::string& songs, std::
 }
 }
 
+bool isStagingFolder(std::string_view name)
+{
+    if (name.substr(0, stagePrefix.size()) != stagePrefix)
+        return false;
+    unsigned index = 0;
+    const auto digits = name.substr(stagePrefix.size());
+    const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), index);
+    // Comparing the whole name also rejects leading zeros and trailing characters.
+    return parsed.ec == std::errc{} && index < maxStages && name == stageName(index);
+}
+
 ArchiveList scanArchives(const std::string& importDirectory)
 {
     if (!ensureDirectory(importDirectory))
         return {{}, "Cannot create or open the Import directory."};
-    Directory directory(opendir(importDirectory.c_str()), closedir);
+    Directory directory(opendir(importDirectory.c_str()));
     if (!directory)
         return {{}, "Cannot open the Import directory."};
     ArchiveList result;

@@ -299,6 +299,54 @@ TEST_CASE("Storage - wireless transfer opens from the overview and stays modal u
     CHECK(view.press(storage, Button::Back) == Action::CloseStorage);
 }
 
+TEST_CASE("Storage - startup removes interrupted imports and leaves everything else in Songs")
+{
+    Fixture fixture;
+    Storage storage(fixture.root.string());
+    storage.removeInterruptedImports();
+    CHECK_FALSE(fs::exists(fixture.root / "Songs"));
+
+    fixture.write("outside/keep.osu", "untouched");
+    const std::vector<fs::path> kept = {
+        "Songs/Real/song.ogg", "Songs/Real/.cc-import-0/nested.wav", "Songs/.cc-import-/a", "Songs/.cc-import-1x/a",
+        "Songs/.cc-import-01/a", "Songs/.cc-import-4096/a", "Songs/.cc-import--1/a", "Songs/.cc-import-1 copy/a",
+        "Songs/cc-import-1/a", "Songs/.CC-IMPORT-1/a", "Songs/.cc-import-99999999999999999999/a",
+        "Songs/.cc-import-5", ".cc-import-0/a", "Import/.cc-import-0/a"};
+    for (const auto& path : kept)
+        fixture.write(path, "untouched");
+    fs::create_directory_symlink("../outside", fixture.root / "Songs/.cc-import-7");
+    const auto before = storage.usage();
+    REQUIRE(before.songsKnown);
+
+    fixture.write("Songs/.cc-import-0/map.osu", chart);
+    fixture.write("Songs/.cc-import-0/effects/deep/hit.wav", std::string(2048, 'x'));
+    fs::create_directory_symlink("../../outside", fixture.root / "Songs/.cc-import-0/link");
+    fs::create_directory(fixture.root / "Songs/.cc-import-12");
+    fixture.write("Songs/.cc-import-4095/song.ogg", "audio");
+    CHECK(storage.usage().songs > before.songs + 2048);
+
+    CHECK(storage.removeInterruptedImports());
+    for (auto name : {".cc-import-0", ".cc-import-12", ".cc-import-4095"})
+        CHECK_FALSE(fs::exists(fixture.root / "Songs" / name));
+    CHECK(storage.usage().songs == before.songs);
+    for (const auto& path : kept) {
+        CAPTURE(path.string());
+        CHECK(fs::is_regular_file(fixture.root / path));
+    }
+    CHECK(fs::is_symlink(fixture.root / "Songs/.cc-import-7"));
+    CHECK(fs::is_regular_file(fixture.root / "outside/keep.osu"));
+    CHECK(storage.removeInterruptedImports());
+}
+
+TEST_CASE("Storage - interrupted import cleanup does not follow a redirected song directory")
+{
+    Fixture fixture;
+    fixture.write("elsewhere/.cc-import-0/map.osu", chart);
+    fs::create_directory_symlink("elsewhere", fixture.root / "Songs");
+    CHECK_FALSE(Storage(fixture.root.string()).removeInterruptedImports());
+    CHECK(fs::exists(fixture.root / "elsewhere/.cc-import-0/map.osu"));
+}
+
 TEST_CASE("Storage - full reset clears every player and installed song but preserves imports and unrelated data")
 {
     Fixture fixture;

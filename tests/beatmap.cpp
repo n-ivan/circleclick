@@ -41,6 +41,30 @@ TEST_CASE("Beatmap - invalid inputs, path validation and sorting")
     std::remove(path);
 }
 
+TEST_CASE("Beatmap - spaces and tabs around headers, keys and values do not reject a chart")
+{
+    const char* path = "build/whitespace-test.osu";
+    auto file = std::fopen(path, "wb");
+    REQUIRE(file);
+    std::fputs("osu file format v14 \r\n[General] \r\nAudioFilename: my song.mp3 \t\r\nMode : 0 \r\n"
+               "[Metadata]\t\r\nTitle:\t Two  Words \r\nArtist : Someone\t\r\nCreator:Mapper \r\n"
+               "Version: Hard: Part 2 \r\n[Difficulty] \r\nCircleSize: 3 \r\n"
+               "[HitObjects] \r\n100,100,200,1,0 \r\n", file);
+    std::fclose(file);
+    for (bool full : {false, true}) {
+        Beatmap map;
+        REQUIRE(map.load(path, full));
+        CHECK(map.audio == "build/my song.mp3");
+        CHECK(map.title == "Two  Words");
+        CHECK(map.artist == "Someone");
+        CHECK(map.creator == "Mapper");
+        CHECK(map.version == "Hard: Part 2");
+        CHECK(map.size == 3);
+        CHECK(map.circles == 1);
+    }
+    std::remove(path);
+}
+
 TEST_CASE("Beatmap - long segmented sliders load without relaxing individual curve limits")
 {
     const char* path = "build/long-slider.osu";
