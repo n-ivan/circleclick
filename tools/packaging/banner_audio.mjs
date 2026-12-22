@@ -1,15 +1,9 @@
-// Generate CircleClick's original HOME Menu cue as 16-bit PCM.
+// Generate the silent 16-bit PCM track that a HOME Menu banner requires.
 import { writeFileSync } from 'node:fs';
 
 const RATE = 22050;
 const DURATION = 0.64;
-const NOTES = [[0, 523.25], [0.10, 659.25], [0.20, 783.99], [0.34, 1046.50]];
 const PCM_HEADER_SIZE = 44;
-
-function roundEven(value) {
-  const lower = Math.floor(value);
-  return value - lower === 0.5 && lower % 2 === 0 ? lower : Math.round(value);
-}
 
 function makeWav() {
   const samples = Math.round(RATE * DURATION);
@@ -27,21 +21,6 @@ function makeWav() {
   wav.writeUInt16LE(16, 34);
   wav.write('data', 36, 'ascii');
   wav.writeUInt32LE(bytes, 40);
-
-  for (let index = 0; index < samples; ++index) {
-    const time = index / RATE;
-    let value = 0;
-    for (const [start, frequency] of NOTES) {
-      const age = time - start;
-      if (age < 0 || age >= 0.29) continue;
-      const attack = Math.min(age / 0.009, 1);
-      const decay = (1 - age / 0.29) ** 3;
-      const phase = 2 * Math.PI * frequency * age;
-      const tone = Math.sin(phase) + 0.23 * Math.sin(2 * phase);
-      value += 0.17 * attack * decay * tone;
-    }
-    wav.writeInt16LE(roundEven(value * 32767), PCM_HEADER_SIZE + index * 2);
-  }
   return wav;
 }
 

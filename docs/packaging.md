@@ -102,15 +102,15 @@ dumps outside version control. Normal builds only need the finished logo.
 ### Refresh the HOME Menu banner
 
 Normal CIA builds use the checked-in `tools/packaging/circleclick.bnr`.
-After changing the vinyl, wordmark, sound cue or animation, run `make banner`
+After changing the vinyl, wordmark or animation, run `make banner`
 and then `make test-cia`. Commit the refreshed banner with the source changes.
 Only regeneration needs [bannertool 1.2.3](https://github.com/carstene1ns/3ds-bannertool),
 and ImageMagick 7. Put bannertool in `build/toolchain/` or on PATH,
 or pass `BANNERTOOL=/path/to/bannertool`. Use `MAGICK=convert` for ImageMagick 6.
 
 `make banner` builds `build/packaging/banner.png` from `assets/stereo/vinyl.png`
-and `assets/stereo/wordmark.png`. The banner includes a
-short synthesized note cue. The build adds a looping 120-frame material
+and `assets/stereo/wordmark.png`. The banner's
+audio track is silent. The build adds a looping 120-frame material
 animation to bannertool's picture model. The V texture coordinate is
 keyframed so the artwork drifts up and down. Regeneration also leaves a flat
 picture banner at `build/packaging/banner-flat.bnr`. If needed, select it
