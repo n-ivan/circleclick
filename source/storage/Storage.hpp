@@ -23,6 +23,8 @@ struct StorageFolder {
     std::uint64_t bytes = 0;
     std::vector<StorageChart> charts;
     int broken = 0;
+    // Audio and artwork at the top of the folder that aren't empty. Only filled by indexed scans.
+    std::vector<std::string> media{};
 };
 
 struct StorageUsage {
@@ -37,7 +39,7 @@ public:
     explicit Storage(std::string root) : root(std::move(root)) {}
     // Pass songBytes when the size of Songs is already known, to avoid walking every song.
     StorageUsage usage(const std::string& playerRoot = {}, std::optional<std::uint64_t> songBytes = {}) const;
-    // An index supplies charts it already knows and collects the rest.
+    // An index supplies charts it already knows and collects the rest. It also fills in media.
     bool scan(ChartIndex* index = nullptr);
     // Updates one folder after a change. The result matches a full scan.
     bool rescan(const std::string& name);

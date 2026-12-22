@@ -104,6 +104,9 @@ bool scanFolder(const std::string& songs, const std::string& name, StorageFolder
         if (entry.kind != files::Kind::File)
             return true;
         folder.bytes += entry.bytes;
+        if (index && entry.bytes && (extension(file, ".mp3") || extension(file, ".ogg") || extension(file, ".jpg") ||
+                                     extension(file, ".jpeg") || extension(file, ".png")))
+            folder.media.push_back(file);
         if (component(file) && extension(file, ".osu")) {
             const auto* known = index ? index->find(name, file, entry.bytes) : nullptr;
             auto chart = known ? *known : describeChart(path, file, entry.bytes);

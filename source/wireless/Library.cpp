@@ -215,8 +215,11 @@ std::string describeSong(const std::string& songs, const practice::StorageFolder
     const auto folder = songs + "/" + song.name;
     std::string charts, title, artist;
     bool art = false, playable = false;
-    // Difficulties usually share their audio and artwork, so look each file up once.
+    // Looking a file up is slow on the console. Most were seen in the folder listing, and
+    // difficulties usually share the rest.
     std::map<std::string, bool> assets;
+    for (const auto& file : song.media)
+        assets.emplace(folder + "/" + file, true);
     const auto present = [&](const std::string& path) {
         const auto [found, added] = assets.try_emplace(path);
         if (added)
