@@ -45,12 +45,27 @@ void skipIcon(float center, float row, float direction)
     C2D_DrawRectSolid(center + direction * 5 - 1, row - 6, 0, 2, 12, white);
 }
 
+void heart(float x, float y, u32 color, float size)
+{
+    C2D_DrawCircleSolid(x - size * .48f, y - size * .25f, 0, size * .55f, color);
+    C2D_DrawCircleSolid(x + size * .48f, y - size * .25f, 0, size * .55f, color);
+    C2D_DrawTriangle(x - size, y, color, x + size, y, color, x, y + size, color, 0);
+}
+
+void resultButtons(const Canvas& canvas)
+{
+    button(10, 187, 145, 45, slate);
+    button(165, 187, 145, 45, pink);
+    canvas.prompt({"B"}, "Songs", 82, 208, 20, 124, white, true);
+    canvas.prompt({"A"}, "Retry", 237, 208, 20, 124, white, true);
+}
+
 void playerBadge(const Canvas& canvas, const Player& player)
 {
     rounded(15, 4, 290, 28, 14, dark);
     canvas.text(player.guest ? "Guest" : "Mii", 27, 17, 15, 46, cyan);
-    canvas.text(player.guest ? "Session only" : player.name.c_str(), 79, 17, 18, 141);
-    canvas.text("Y  Switch", 229, 17, 16, 67, cyan);
+    canvas.name(player.guest ? "Session only" : player.name.c_str(), 79, 17, 18, 141);
+    canvas.prompt({"Y"}, "Switch", 229, 17, 15, 70, cyan);
 }
 
 void playerDialog(const Canvas& canvas, const Application& app)
@@ -58,7 +73,7 @@ void playerDialog(const Canvas& canvas, const Application& app)
     C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(4, 6, 22, 232));
     if (app.playerPanel == Application::PlayerPanel::Error) {
         canvas.text(app.playerError, 160, 110, 18, 299, white, true);
-        canvas.text("A  OK", 160, 151, 17, 120, cyan, true);
+        canvas.prompt({"A"}, "OK", 160, 151, 16, 120, cyan, true);
         return;
     }
     canvas.text("Switch player", 160, 32, 29, 270, white, true);
@@ -68,7 +83,7 @@ void playerDialog(const Canvas& canvas, const Application& app)
         button(24, y, 272, 42, i ? slate : pink, i == app.playerRow);
         canvas.text(i ? "Play as Guest" : "Choose a Mii", 160, y + 20, 21, 230, white, true);
     }
-    canvas.text("B  Cancel", 160, 212, 17, 150, cyan, true);
+    canvas.prompt({"B"}, "Cancel", 160, 212, 16, 150, cyan, true);
 }
 
 void home(const Canvas& canvas, const Application& app)
@@ -88,6 +103,9 @@ void home(const Canvas& canvas, const Application& app)
             C2D_DrawRectSolid(column - 6, center - 6, 0, 4, 12, white);
             C2D_DrawRectSolid(column + 2, center - 6, 0, 4, 12, white);
         }
+        canvas.prompt({"L"}, "", column - 122, center, 14, 25);
+        canvas.prompt({"X"}, "", column + 24, center, 13, 18);
+        canvas.prompt({"R"}, "", column + 104, center, 14, 25);
     }
     if (app.saveFailed)
         canvas.text("Settings not saved", 157, 18, 15, 180, white, true);
@@ -114,6 +132,8 @@ void home(const Canvas& canvas, const Application& app)
     canvas.text("Stats", 218, stats + 23, 28, 74);
 }
 
+constexpr const char* filterNames[] = {"All", "Favourites", "Played", "Unplayed"};
+
 void songInfo(const Canvas& canvas, const Application& app, StereoView view)
 {
     const auto& menu = app.menu;
@@ -124,12 +144,23 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     C2D_DrawRectangle(0, 0, 0, 400, 240, shade, edge, shade, edge);
     char line[128];
     C2D_ViewTranslate(view.hudShift(), 0);
-    canvas.name(map.title.c_str(), 15, 47, 52, 255);
-    canvas.text(map.artist.c_str(), 16, 85, 30, 231, cyan);
+    canvas.name(map.title.c_str(), 15, 47, 40, 223);
+    canvas.name(map.artist.c_str(), 16, 85, 30, 219, cyan);
     std::snprintf(line, sizeof(line), "Mapped by %.86s", map.creator.empty() ? "Unknown" : map.creator.c_str());
-    canvas.text(line, 16, 111, 17, 225);
+    canvas.name(line, 16, 111, 17, 219);
     rounded(15, 132, 116, 25, 12, pink);
-    canvas.text(map.version.c_str(), 73, 143, 19, 99, white, true);
+    canvas.name(map.version.c_str(), 73, 143, 19, 99, white, true);
+    canvas.prompt({"R"}, app.profile.favourite(map.audio) ? "Unfavourite" : "Favourite", 141, 144, 15, 98, lilac);
+    char filtered[128]{};
+    if (!menu.collectionFilter.empty())
+        std::snprintf(filtered, sizeof(filtered), "Collection: %.28s%s%s%s%.60s", menu.collectionFilter.c_str(),
+                      menu.filter == Filter::All ? "" : " / ",
+                      menu.filter == Filter::All ? "" : filterNames[int(menu.filter)],
+                      menu.query.empty() ? "" : "   Search: ", menu.query.c_str());
+    else if (!menu.query.empty())
+        std::snprintf(filtered, sizeof(filtered), "Search: %.100s", menu.query.c_str());
+    if (filtered[0])
+        canvas.name(filtered, 16, 13, 15, app.batteryWarning() == BatteryWarning::None ? 370 : 250, lilac);
     const auto& entry = app.profile.record(map.path);
     rounded(242, 68, 149, 113, 9, navy);
     canvas.text("PERSONAL BEST", 316, 84, 14, 133, lilac, true);
@@ -154,7 +185,7 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     canvas.text(line, 22, 211, 16, 241);
     rounded(291, 197, 101, 31, 7, navy);
     auto mods = modLabel(app.controls.activeMods());
-    canvas.text("X  Mods", 341, mods.empty() ? 211 : 205, 14, 91, cyan, true);
+    canvas.prompt({"X"}, "Mods", 341, mods.empty() ? 212 : 205, 13, 91, cyan, true);
     if (!mods.empty())
         canvas.text(mods.c_str(), 341, 218, 13, 92, white, true);
     C2D_ViewReset();
@@ -207,7 +238,11 @@ void songCard(const Canvas& canvas, const Application& app, LibraryCard card)
         C2D_DrawTriangle(left + 3, top + 17, arrow, left + 8, top + 21, arrow, left + 3, top + 25, arrow, 0);
     float textLeft = left + 17;
     canvas.name(map.title.c_str(), textLeft, top + 11, 20, 226);
-    canvas.text(map.artist.c_str(), textLeft, top + 29, 15, 151, lilac);
+    canvas.name(map.artist.c_str(), textLeft, top + 29, 15, 151, lilac);
+    if (app.profile.favourite(map.audio)) {
+        C2D_DrawCircleSolid(303, top + 9, 0, 8, dark);
+        heart(303, top + 9, pink, 5);
+    }
     int shown = std::min(10, group.count);
     for (int index = 0; index < shown; ++index) {
         float column = textLeft + 158 + index * 7;
@@ -217,7 +252,7 @@ void songCard(const Canvas& canvas, const Application& app, LibraryCard card)
     if (group.count > shown)
         canvas.text("+", textLeft + 230, top + 28, 14, 9);
     if (selected && app.menuPlaying())
-        bars(280, top + 27, white, app.menu.age);
+        bars(280, top + 34, white, app.menu.age);
 }
 
 void difficultyCard(const Canvas& canvas, const Application& app, LibraryCard card)
@@ -237,8 +272,8 @@ void difficultyCard(const Canvas& canvas, const Application& app, LibraryCard ca
     if (!active)
         C2D_DrawCircleSolid(left + 6, top + 13, 0, 1.8f, color);
     float available = 220 - left;
-    canvas.text(map.version.c_str(), left + 17, top + 8, 15, available, white);
-    canvas.text(map.creator.c_str(), left + 17, top + 20, 12, available, active ? white : lilac);
+    canvas.name(map.version.c_str(), left + 17, top + 8, 15, available, white);
+    canvas.name(map.creator.c_str(), left + 17, top + 20, 12, available, active ? white : lilac);
     rounded(240, top + 5, 68, 17, 8, active ? color : navy);
     if (best.rank != Rank::Failed) {
         char score[32];
@@ -270,40 +305,45 @@ void songList(const Canvas& canvas, const Application& app)
         }
         C2D_DrawRectSolid(0, 0, 0, 320, LibraryCards::top, navy);
     }
-    button(4, 3, LibraryCards::backWidth - 8, 25, slate);
-    canvas.prompt({"B"}, "", 9, 14, 16, 20);
-    C2D_DrawLine(33, 15, white, 48, 15, white, 2, 0);
-    for (int side : {-1, 1})
-        C2D_DrawLine(33, 15, white, 39, 15 + side * 6, white, 2, 0);
+    using Cards = LibraryCards;
     bool mods = app.controls.activeMods() != 0;
-    constexpr int modsWidth = ModsMenu::libraryRight - LibraryCards::backWidth;
-    button(LibraryCards::backWidth + 2, 3, modsWidth - 4, 25, mods ? cyan : slate);
-    canvas.prompt({"X"}, "Mods", LibraryCards::backWidth + modsWidth / 2, 14, 14, modsWidth - 6, mods ? navy : white, true);
-    const char* filters[] = {"All", "Faves", "Played", "Unplayed"};
-    auto tool = [&](int left, int right, const char* label, bool active) {
-        button(left + 4, 3, right - left - 8, 25, active ? cyan : slate);
-        canvas.text(label, (left + right) / 2, 14, 15, right - left - 16, active ? navy : white, true);
+    auto tool = [&](int left, int right, const char* key, const char* label, bool active) {
+        button(left + 2, 3, right - left - 4, 25, active ? cyan : slate);
+        canvas.prompt({key}, label, (left + right) / 2, 14, 13, right - left - 7, active ? navy : white, true);
     };
-    tool(240, 320, "Y  Records", false);
+    button(2, 3, Cards::backWidth - 4, 25, slate);
+    canvas.prompt({"B"}, "", 5, 14, 13, 18);
+    C2D_DrawLine(25, 15, white, 36, 15, white, 2, 0);
+    for (int side : {-1, 1})
+        C2D_DrawLine(25, 15, white, 30, 15 + side * 5, white, 2, 0);
+    tool(Cards::backWidth, Cards::modsRight, "X", "Mods", mods);
+    tool(Cards::filterRight, 320, "Y", "Records", false);
     if (app.songs.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
-        canvas.text("Copy beatmaps to /circleclick/Songs/", 160, 112, 15, 304, lilac, true);
-        canvas.text("Restart after adding songs", 160, 138, 15, 304, lilac, true);
+        canvas.text("Add songs in Settings > Storage", 160, 116, 18, 304, lilac, true);
+        canvas.text("with Wireless transfer or Import songs.", 160, 142, 18, 304, lilac, true);
         return;
     }
-    const char* filter = filters[int(menu.filter)];
-    char collection[64];
-    if (!menu.collectionFilter.empty()) {
-        std::snprintf(collection, sizeof(collection), "%s%s%s", menu.collectionFilter.c_str(),
-                      menu.filter == Filter::All ? "" : " / ", menu.filter == Filter::All ? "" : filter);
-        filter = collection;
-    }
-    tool(ModsMenu::libraryRight, 160, menu.query.empty() ? "Search" : menu.query.c_str(), !menu.query.empty());
-    tool(160, 240, filter, menu.filter != Filter::All || !menu.collectionFilter.empty());
+    // A search or collection name replaces the button's label, cut short if needed.
+    auto chosen = [&](int left, int right, const char* key, const std::string& value) {
+        button(left + 2, 3, right - left - 4, 25, cyan);
+        float icon = std::strlen(key) > 1 ? 34 : 23;
+        canvas.prompt({key}, "", left + 5, 14, 13, icon, navy);
+        float space = right - left - 10 - icon;
+        canvas.name(value.c_str(), left + 5 + icon + space / 2, 14, 14, space, navy, true);
+    };
+    if (menu.query.empty())
+        tool(Cards::modsRight, Cards::searchRight, "L", "Search", false);
+    else
+        chosen(Cards::modsRight, Cards::searchRight, "L", menu.query);
+    if (menu.collectionFilter.empty())
+        tool(Cards::searchRight, Cards::filterRight, "SEL", filterNames[int(menu.filter)], menu.filter != Filter::All);
+    else
+        chosen(Cards::searchRight, Cards::filterRight, "SEL", menu.collectionFilter);
     if (menu.groups.empty()) {
         canvas.text("No matching songs", 160, 76, 24, 292, white, true);
         button(58, 105, 204, 43, pink);
-        canvas.text("Clear filters", 160, 125, 22, 182, white, true);
+        canvas.prompt({"A"}, "Clear filters", 160, 126, 20, 190, white, true);
         return;
     }
     if (app.loading) {
@@ -312,9 +352,31 @@ void songList(const Canvas& canvas, const Application& app)
     }
     if (app.loadFailed || app.saveFailed || (app.profileSaveFailed && menu.pulse)) {
         rounded(24, 63, 272, 44, 8, dark);
-        canvas.text(app.loadFailed ? "Cannot read chart" : app.saveFailed ? "Settings not saved" : "Profile not saved",
+        canvas.text(app.loadFailed ? "Cannot read difficulty" : app.saveFailed ? "Settings not saved" : "Profile not saved",
                     160, 84, 21, 255, white, true);
     }
+}
+
+void filterList(const Canvas& canvas, const Menu& menu)
+{
+    C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(4, 6, 22, 205));
+    int rows = menu.filterRows();
+    rounded(Menu::filterLeft - 8, Menu::filterTop - 8, Menu::filterWidth + 16, Menu::filterStep * rows + 12, 10, navy);
+    canvas.text("Show", 160, 18, 20, 200, white, true);
+    for (int i = 0; i < rows; ++i) {
+        int row = Menu::filterTop + i * Menu::filterStep;
+        bool current = i == int(menu.filter);
+        button(Menu::filterLeft, row, Menu::filterWidth, Menu::filterHeight, slate, i == menu.filterRow);
+        if (i == 4) {
+            canvas.text("Clear collection", 160, row + 10, 15, 200, white, true);
+            canvas.name(menu.collectionFilter.c_str(), 160, row + 24, 13, 200, cyan, true);
+            continue;
+        }
+        if (current)
+            C2D_DrawCircleSolid(Menu::filterLeft + 18, row + 16, 0, 5, cyan);
+        canvas.text(filterNames[i], 160, row + 16, 19, 160, current ? cyan : white, true);
+    }
+    canvas.prompt({"B"}, "Close", 160, 229, 15, 120, cyan, true);
 }
 
 void pauseInfo(const Canvas& canvas, const Application& app, StereoView view)
@@ -322,8 +384,8 @@ void pauseInfo(const Canvas& canvas, const Application& app, StereoView view)
     canvas.songBackground(app.selected.background, view);
     C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(6, 9, 33, 183));
     canvas.text("PAUSED", 200 + view.letterShift(), 49, 51, 280, white, true);
-    canvas.text(app.selected.title.c_str(), 200, 91, 26, 370, white, true);
-    canvas.text(app.selected.version.c_str(), 200, 116, 19, 352, cyan, true);
+    canvas.name(app.selected.title.c_str(), 200, 91, 26, 370, white, true);
+    canvas.name(app.selected.version.c_str(), 200, 116, 19, 352, cyan, true);
     const auto& chart = app.chart;
     char line[48];
     rounded(14, 138, 372, 61, 12, navy);
@@ -354,13 +416,17 @@ void pauseButtons(const Canvas& canvas, const Application& app)
         button(16, row, 288, Menu::pauseHeight, active ? pink : slate, active);
         canvas.text(labels[i], 160, row + 19, 23, 244, white, true);
     }
-    char line[80];
-    canvas.text("START or B to resume", 160, 207, 16, 300, white, true);
-    std::snprintf(line, sizeof(line), "L / R  %+d ms", app.controls.offset);
-    if (app.controls.mode != Mode::Touch)
-        std::snprintf(line, sizeof(line), "L / R  %+d ms     X / Y  Bind %s / %s", app.controls.offset,
-                      keys[app.controls.buttons[0]].name, keys[app.controls.buttons[1]].name);
-    canvas.text(app.saveFailed ? "Settings not saved" : line, 160, 227, 15, 303, cyan, true);
+    bool binds = app.controls.mode != Mode::Touch && !app.saveFailed;
+    char line[40];
+    canvas.prompt({"B", "START"}, "Resume", 84, 208, 14, 150, white, true);
+    std::snprintf(line, sizeof(line), "Offset %+d ms", app.controls.offset);
+    canvas.prompt({"L", "R"}, line, 236, 208, 14, 150, cyan, true);
+    if (app.saveFailed)
+        canvas.text("Settings not saved", 160, 228, 15, 303, alert, true);
+    for (int i = 0; binds && i < 2; ++i) {
+        std::snprintf(line, sizeof(line), "Hit %d: %s", i + 1, keys[app.controls.buttons[i]].name);
+        canvas.prompt({i ? "Y" : "X"}, line, i ? 236 : 84, 228, 14, 150, cyan, true);
+    }
 }
 
 }
@@ -383,8 +449,8 @@ void Renderer::results(StereoView view)
     if (view.top) {
         canvas.songBackground(app.selected.background, view);
         C2D_DrawRectSolid(0, 0, 0, 400, 240, C2D_Color32(6, 9, 33, 168));
-        canvas.text(app.selected.title.c_str(), 16, 25, 31, 260);
-        canvas.text(app.selected.version.c_str(), 17, 53, 18, chart.bonus ? 145 : 238, lilac);
+        canvas.name(app.selected.title.c_str(), 16, 25, 31, 260);
+        canvas.name(app.selected.version.c_str(), 17, 53, 18, chart.bonus ? 145 : 238, lilac);
         if (chart.bonus) {
             std::snprintf(line, sizeof(line), "+%d spin", chart.bonus);
             canvas.text(line, 215, 53, 16, 90, cyan, true);
@@ -457,10 +523,20 @@ void Renderer::results(StereoView view)
     } else {
         canvas.text("No timed hits", 160, 126, 20, 270, lilac, true);
     }
-    button(10, 187, 145, 45, slate);
-    button(165, 187, 145, 45, pink);
-    canvas.text("B   Songs", 82, 207, 22, 124, white, true);
-    canvas.text("A   Retry", 237, 207, 22, 124, white, true);
+    resultButtons(canvas);
+}
+
+void Renderer::playbackError(bool top)
+{
+    Canvas canvas{buffer, menuFont, art, backgrounds};
+    C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, navy);
+    if (!top) {
+        resultButtons(canvas);
+        return;
+    }
+    canvas.text("Playback unavailable", 200, 82, 30, 370, white, true);
+    canvas.text(app.audio.available() ? "Check the song's audio file." : "DSP unavailable",
+                200, 128, 20, 370, lilac, true);
 }
 
 void Renderer::menuScreen(bool top, float eye)
@@ -504,7 +580,7 @@ void Renderer::menuScreen(bool top, float eye)
             std::snprintf(line, sizeof(line), "%.110s    /    %.110s", map.artist.c_str(), map.title.c_str());
             title = line;
         }
-        canvas.text(title, 13, 224, 19, 334);
+        canvas.name(title, 13, 224, 19, 334);
         if (app.menuPlaying())
             bars(362, 233, cyan, menu.age);
     } else {
@@ -520,6 +596,8 @@ void Renderer::menuScreen(bool top, float eye)
             home(canvas, app);
         } else if (menu.page == Page::Library) {
             songList(canvas, app);
+            if (menu.choosingFilter)
+                filterList(canvas, app.menu);
         } else if (menu.page == Page::Settings) {
             settings();
         }
@@ -533,8 +611,9 @@ void Renderer::menuScreen(bool top, float eye)
         std::snprintf(line, sizeof(line), "Bind hit %d", app.binding + 1);
         canvas.text(line, 160, 84, 22, 278, white, true);
         canvas.text("Flick the Circle Pad or press a button", 160, 112, 17, 280, cyan, true);
-        canvas.text("L / R / D-pad / A / B / X / Y", 160, 135, 15, 280, white, true);
-        canvas.text("Choose an unused input or START to cancel", 160, 161, 15, 276, lilac, true);
+        canvas.prompt({"L", "R", "A", "B", "X", "Y"}, "or D-pad", 160, 136, 14, 280, white, true);
+        canvas.text("Choose an unused input.", 160, 157, 14, 276, lilac, true);
+        canvas.prompt({"START"}, "Cancel", 160, 174, 13, 276, lilac, true);
     }
     if (top && app.controls.performance && stats[0]) {
         rounded(135, 3, 261, 17, 5, dark);

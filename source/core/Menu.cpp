@@ -80,6 +80,51 @@ void Menu::refresh(const std::vector<Beatmap>& maps, const Profile& profile)
     pulse = 10;
 }
 
+void Menu::toggleFavourite(const std::vector<Beatmap>& maps, Profile& profile)
+{
+    if (groups.empty())
+        return;
+    int place = song;
+    int current = groups[song].catalogIndex;
+    profile.toggleFavourite(maps[groups[song].first].audio);
+    refresh(maps, profile);
+    // A song that left the Favourites list hands its place to the next one.
+    if (!groups.empty() && groups[song].catalogIndex != current) {
+        song = std::min(place, int(groups.size()) - 1);
+        onDifficulty = false;
+        reveal(true);
+    }
+}
+
+void Menu::openFilters()
+{
+    if (catalog.empty())
+        return;
+    choosingFilter = true;
+    filterRow = int(filter);
+    touching = false;
+    tapFrames = 0;
+}
+
+Action Menu::filterPress(Button button)
+{
+    if (button == Button::Up || button == Button::Down) {
+        filterRow = (filterRow + (button == Button::Up ? filterRows() - 1 : 1)) % filterRows();
+    } else if (button == Button::Back || button == Button::Filter) {
+        choosingFilter = false;
+        touching = false;
+    } else if (button == Button::Confirm) {
+        choosingFilter = false;
+        touching = false;
+        if (filterRow == 4)
+            collectionFilter.clear();
+        else
+            filter = static_cast<Filter>(filterRow);
+        return Action::Filter;
+    }
+    return Action::None;
+}
+
 Action Menu::setting(int row) const
 {
     static constexpr Action items[tabs][5] = {
@@ -160,6 +205,7 @@ void Menu::show(Page destination)
         onDifficulty = false;
     }
     tapFrames = 0;
+    choosingFilter = false;
     bool returningFromMods = page == Page::Mods;
     page = destination;
     if (progression()) {
@@ -316,6 +362,8 @@ Action Menu::press(Button button)
         touching = false;
         return progressionPress(button);
     }
+    if (choosingFilter)
+        return filterPress(button);
     if (button == Button::Back) {
         if (page == Page::Pause)
             return Action::Resume;
@@ -352,8 +400,10 @@ Action Menu::press(Button button)
         if (button == Button::Confirm)
             show(focus == 0 ? Page::Library : focus == 1 ? Page::Settings : Page::Stats);
     } else if (page == Page::Library) {
-        if (button == Button::Previous) return Action::Search;
-        if (button == Button::Filter) return Action::Filter;
+        if (button == Button::Previous) return catalog.empty() ? Action::None : Action::Search;
+        if (button == Button::Filter) openFilters();
+        if (button == Button::Next && !groups.empty()) return Action::ToggleFavourite;
+        if (button == Button::Confirm && groups.empty() && !catalog.empty()) return Action::Reset;
         if (button == Button::Toggle) {
             show(Page::Mods);
             return Action::None;
@@ -519,6 +569,18 @@ Action Menu::tap(int column, int row)
     }
     if (progression())
         return progressionTap(column, row);
+    if (choosingFilter) {
+        int y = row - filterTop;
+        bool inside = column >= filterLeft && column < filterLeft + filterWidth;
+        if (inside && y >= 0 && y < filterStep * filterRows() && y % filterStep < filterHeight) {
+            filterRow = y / filterStep;
+            return filterPress(Button::Confirm);
+        }
+        // The panel around the rows ignores taps. Anywhere else closes it.
+        bool panel = column >= filterLeft - 8 && column < filterLeft + filterWidth + 8 &&
+                     y >= -8 && y < filterStep * filterRows() + 4;
+        return panel ? Action::None : filterPress(Button::Back);
+    }
     if (page == Page::Pause) {
         int y = row - pauseTop;
         if (column >= 16 && column < 304 && y >= 0 && y < pauseStep * pauseCount && y % pauseStep < pauseHeight) {
@@ -549,11 +611,10 @@ Action Menu::tap(int column, int row)
         tapFrames = 0;
         if (row < LibraryCards::top) {
             if (column < LibraryCards::backWidth) return press(Button::Back);
-            if (column < ModsMenu::libraryRight) return press(Button::Toggle);
-            if (column >= 240) return press(Button::Favourite);
-            if (catalog.empty()) return Action::None;
-            if (column < 160) return Action::Search;
-            return Action::Filter;
+            if (column < LibraryCards::modsRight) return press(Button::Toggle);
+            if (column >= LibraryCards::filterRight) return press(Button::Favourite);
+            if (column < LibraryCards::searchRight) return press(Button::Previous);
+            return press(Button::Filter);
         }
         if (groups.empty() && !catalog.empty() && row >= 100 && row < 160)
             return Action::Reset;
@@ -602,12 +663,12 @@ Action Menu::touch(bool contact, int column, int row)
         startRow = row;
         dragOrigin = scroll;
         dragged = false;
-    } else if (contact && page == Page::Library && startRow >= LibraryCards::top &&
+    } else if (contact && page == Page::Library && !choosingFilter && startRow >= LibraryCards::top &&
                startRow < LibraryCards::bottom && (dragged || std::abs(row - startRow) >= 5 || std::abs(column - startColumn) >= 5)) {
         scroll = targetScroll = std::clamp(dragOrigin + startRow - row, 0, scrollLimit());
         tapFrames = 0;
         dragged = true;
-    } else if (contact && page == Page::Mods &&
+    } else if (contact && (page == Page::Mods || choosingFilter) &&
                (std::abs(row - startRow) >= 5 || std::abs(column - startColumn) >= 5)) {
         dragged = true;
     } else if (!contact && touching) {

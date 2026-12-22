@@ -21,7 +21,8 @@ Open **Collections** from Records and press **Y** or tap **New** to name a
 collection. Open it and choose **Add selected song** to save the song that
 was highlighted in the Library. A song's membership covers all its
 difficulties. Open a different collection to add the same song there too.
-**Favourites** works as a built-in collection.
+**Favourites** works as a built-in collection; R in the Library adds or removes
+the selected song.
 
 Choose **Browse this collection** to filter the Library, then use search or
 the usual play-status filter to narrow it further. Choose **All songs** in

@@ -62,7 +62,6 @@ private:
     std::vector<HitLabel> labels;
     void hitLabel(int slot, int number, const char* message, Point center, float height, float limit, u32 shade, u32 color);
 
-    void label(float center, float row, const char* message, u32 color, float size = .48f);
     C2D_Font menuFont = nullptr;
     HitSkin skin;
     void cursor(bool top);
@@ -100,6 +99,7 @@ private:
     void results(StereoView view);
     void topScreen();
     void tablet();
+    void playbackError(bool top);
     void batteryIndicator(bool playfield);
 };
 

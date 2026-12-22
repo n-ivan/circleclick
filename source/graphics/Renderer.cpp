@@ -194,13 +194,6 @@ void Renderer::batteryIndicator(bool playfield)
     C2D_DrawRectSolid(375, 7, 0, critical ? 2 : 5, 5, color);
 }
 
-void Renderer::label(float center, float row, const char* message, u32 color, float size)
-{
-    C2D_Text text;
-    C2D_TextParse(&text, buffer, message);
-    C2D_DrawText(&text, C2D_WithColor | C2D_AlignCenter, center, row, 0, size, size, color);
-}
-
 void Renderer::prepareNotes(GameplayView view)
 {
     const Chart& chart = app.chart;
@@ -292,13 +285,11 @@ const char* Renderer::modeName() const
 
 void Renderer::topScreen()
 {
-    C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
     if (app.music.error()) {
-        label(200, 48, "Playback unavailable", mint, .65f);
-        label(200, 96, app.audio.available() ? "Check the beatmap audio file" : "DSP unavailable", white);
-        label(200, 156, "A   Retry     B   Songs", mint);
+        playbackError(true);
         return;
     }
+    C2D_DrawRectSolid(40, 0, 0, 320, 240, panel);
     dashboard(true);
 }
 
@@ -309,7 +300,7 @@ void Renderer::tablet()
         return;
     }
     if (app.music.error()) {
-        label(160, 104, "A   Retry      B   Songs", mint, .6f);
+        playbackError(false);
         return;
     }
     if (app.controls.mode != Mode::Tablet) {

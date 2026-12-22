@@ -9,7 +9,7 @@ namespace practice {
 enum class Page { Home, Library, Settings, Storage, Stats, Pause, Countdown, Hidden, Mods, Records, Collection };
 class Profile;
 enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, MusicVolume, HitVolume, UiVolume,
-                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Reset, Resume, Restart, Songs, Exit, SwitchPlayer,
+                    NoFail, Performance, Dim, ToggleMusic, Search, Filter, Reset, ToggleFavourite, Resume, Restart, Songs, Exit, SwitchPlayer,
                     OpenStorage, CloseStorage, StorageBudget, ManageBeatmaps, Import, CleanCache, ClearCache,
                     StartWireless, StopWireless, ResetSettings, ResetScores, ResetAppData, DeleteChart, DeleteFolder,
                     ToggleMod, ClearMods,
@@ -34,7 +34,9 @@ struct LibraryCard {
 };
 
 struct LibraryCards {
-    static constexpr int top = 33, bottom = 240, backWidth = 60;
+    static constexpr int top = 33, bottom = 240;
+    // Right edges of the toolbar buttons. Records takes the rest.
+    static constexpr int backWidth = 42, modsRight = 96, searchRight = 164, filterRight = 252;
     static constexpr int songHeight = 43, difficultyHeight = 30;
     std::array<LibraryCard, (bottom - top) / difficultyHeight + 2> rows{};
     int count = 0;
@@ -50,6 +52,12 @@ struct Menu {
     static constexpr int sliderLeft = 121, sliderWidth = 126;
     static constexpr int tabs = 4;
     static constexpr int exitLeft = 225;
+    static constexpr int filterLeft = 50, filterWidth = 220, filterTop = 41, filterStep = 36, filterHeight = 32;
+    bool choosingFilter = false;
+    int filterRow = 0;
+    // One row for each Filter, then one to leave an active collection.
+    int filterRows() const { return collectionFilter.empty() ? 4 : 5; }
+    void toggleFavourite(const std::vector<Beatmap>& maps, Profile& profile);
     bool fromLauncher = false;
     bool showExit() const { return fromLauncher && page == Page::Settings && settingsOrigin == Page::Home; }
     int visibleTabs() const { return tabs + (settingsOrigin == Page::Home); }
@@ -127,6 +135,8 @@ private:
     int startRow = 0;
     int startColumn = 0;
     Action tap(int column, int row);
+    void openFilters();
+    Action filterPress(Button button);
     Action progressionPress(Button button);
     Action progressionTap(int column, int row);
     void switchProgressionTab(int next);
