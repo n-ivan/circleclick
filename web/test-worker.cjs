@@ -3,13 +3,22 @@ const { crc32 } = require('node:zlib');
 const { zipSync, strToU8 } = require('fflate');
 
 global.self = global;
-global.importScripts = () => { global.createImporter = require('../build/romfs/web/importer.js'); };
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const web = join(__dirname, '../build/romfs/web');
+let decoderLoads = 0;
+global.importScripts = name => {
+  if (name === '/decoder.js') global.createDecoder = require(web + name);
+  else global.createImporter = require(web + name);
+};
+global.fetch = async name => { decoderLoads++; return new Response(readFileSync(web + name)); };
 require('../build/romfs/web/worker.js');
 
 async function prepare(contents, skipVideo, decode, quality) {
   const file = new File([contents], 'Example.osz');
   let result;
   global.postMessage = data => {
+    if (data.progress) return;
     if (data.port) decode(data.port);
     else result = data;
   };
@@ -51,6 +60,28 @@ async function unpackStream(stream) {
   return files;
 }
 
+// Rebuild each frame from a CCV2 stream and read the number drawn as eight vertical bars.
+function numbers(stream) {
+  const width = stream.readUInt16LE(8), count = stream.readUInt32LE(12);
+  const height = width === 400 ? 240 : width / 2, tiles = width * height / 64;
+  const image = Buffer.alloc(tiles * 32), found = [];
+  let offset = Math.ceil((16 + count) / 512) * 512;
+  for (let frame = 0; frame < count; frame++) {
+    const sectors = stream[16 + frame], record = stream.subarray(offset, offset += sectors * 512);
+    if (sectors === Math.ceil(tiles / 16)) record.copy(image, 0, 0, image.length);
+    else for (let tile = 0, from = Math.ceil(tiles / 8); tile < tiles; tile++)
+      if (record[tile >> 3] & (1 << (tile & 7))) { record.copy(image, tile * 32, from, from + 32); from += 32; }
+    let number = 0;
+    for (let bit = 0; bit < 8; bit++) {
+      const tile = Math.floor(height / 16) * width / 8 + Math.floor((bit + 0.5) * width / 64);
+      if (image[tile * 32 + 7] > 128) number |= 1 << bit; // Red of the first block
+    }
+    found.push(number);
+  }
+  assert.equal(offset, stream.length);
+  return found;
+}
+
 async function test() {
   const chart = strToU8(`osu file format v14
 [General]
@@ -78,6 +109,22 @@ Artist: Test artist
   }
   const movieChart = strToU8(new TextDecoder().decode(chart).replace('[HitObjects]',
     '[Events]\nVideo,-250,"intro.avi"\n[HitObjects]'));
+  assert.equal(decoderLoads, 0, 'Songs without a converted video must not download the decoder.');
+  const noBrowser = () => assert.fail('The built-in decoder should have opened this movie.');
+  // The names mislead on purpose: beatmaps often do.
+  for (const clip of ['numbered.webm', 'numbered.mp4', 'numbered.avi']) {
+    const song = zipSync({ 'A.osu': movieChart, 'sound.mp3': audio,
+                           'intro.avi': readFileSync(join(__dirname, 'fixtures', clip)) });
+    for (const [quality, step] of [['balanced', 1], ['saver', 2], ['native', 1]]) {
+      const result = await prepare(song, false, noBrowser, quality);
+      assert.equal(result.error, undefined);
+      assert.equal(result.video, 1);
+      const stream = Buffer.from((await unpackStream(result.stream))['intro.avi.ccv']);
+      assert.deepEqual(numbers(stream), Array.from({ length: 120 / step }, (_, index) => index * step),
+                       `${clip} ${quality}`);
+    }
+  }
+  // Anything the decoder can't open goes to the browser's own player.
   const movie = zipSync({ 'A.osu': movieChart, 'B.osu': movieChart, 'sound.mp3': audio,
                           'intro.avi': strToU8('test movie') });
   // Supply canvas pixels instead of a browser decoder. Exercise the actual
@@ -141,7 +188,8 @@ Artist: Test artist
   assert.deepEqual(Object.keys(await unpackStream(skipped.stream)).sort(), ['A.osu', 'B.osu', 'sound.mp3']);
   const invalid = await prepare(zipSync({ 'sound.mp3': audio }), false);
   assert.ok(invalid.error && !invalid.stream);
-  console.log('Worker emitted valid CCS1 streams, preserved prepared files and rejected unplayable sets.');
+  console.log('Worker converted every numbered frame in order, emitted valid CCS1 streams, preserved prepared files and rejected unplayable sets.');
 }
 
-test().catch(error => { console.error(error); process.exitCode = 1; });
+// An unanswered port would keep Node running.
+test().catch(error => { console.error(error); process.exit(1); });

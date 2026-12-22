@@ -44,7 +44,7 @@ EMXX ?= $(if $(wildcard build/emsdk/upstream/emscripten/em++),build/emsdk/upstre
 WASM_SOURCES := wasm/Importer.cpp wasm/Video.cpp source/storage/Import.cpp source/storage/Files.cpp source/beatmap/Beatmap.cpp \
                 source/beatmap/BeatmapParser.cpp source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp
 WEB_FILES := index.html style.css app.js worker.js logo.png
-WEB_TARGETS := $(ROMFS)/web/index.html $(ROMFS)/web/importer.js
+WEB_TARGETS := $(ROMFS)/web/index.html $(ROMFS)/web/importer.js $(ROMFS)/web/decoder.js
 
 # Each compiler produces multiple files. Repair partial builds on older Make versions too.
 .PHONY: missing-web-output
@@ -53,6 +53,9 @@ $(ROMFS)/web/index.html: missing-web-output
 endif
 ifeq ($(wildcard $(ROMFS)/web/importer.wasm),)
 $(ROMFS)/web/importer.js: missing-web-output
+endif
+ifeq ($(wildcard $(ROMFS)/web/decoder.wasm.gz),)
+$(ROMFS)/web/decoder.js: missing-web-output
 endif
 
 .PHONY: web test-web manager
@@ -73,6 +76,23 @@ $(ROMFS)/web/importer.js: $(WASM_SOURCES) $(wildcard source/storage/*.hpp source
 		-sMODULARIZE=1 -sEXPORT_NAME=createImporter -sEXPORTED_FUNCTIONS=_cc_prepare,_cc_pixels,_cc_encode \
 		-sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 \
 		-sENVIRONMENT=worker,node -o $@
+
+# FFmpeg takes minutes to compile, so it rebuilds only when its script changes.
+FFMPEG_DIR := build/ffmpeg-wasm
+FFMPEG := $(FFMPEG_DIR)/ffmpeg-7.1.1
+$(FFMPEG_DIR)/.built: wasm/build_ffmpeg.sh
+	EMXX="$(EMXX)" sh $< $(FFMPEG_DIR)
+
+$(ROMFS)/web/decoder.js: wasm/Decoder.cpp wasm/Video.cpp $(FFMPEG_DIR)/.built Makefile
+	mkdir -p $(@D) build/web-decoder
+	$(EMXX) -std=c++17 -O3 -msimd128 -I$(FFMPEG) wasm/Decoder.cpp wasm/Video.cpp \
+		$(addprefix $(FFMPEG)/,libavcodec/aom_film_grain.o libavformat/libavformat.a libavcodec/libavcodec.a \
+		libswscale/libswscale.a libavutil/libavutil.a) --no-entry -sSTACK_SIZE=1048576 \
+		-sMODULARIZE=1 -sEXPORT_NAME=createDecoder -sEXPORTED_FUNCTIONS=_cc_open,_cc_frame,_malloc \
+		-sEXPORTED_RUNTIME_METHODS=HEAPU8 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=worker,node \
+		-sFILESYSTEM=0 -sINCOMING_MODULE_JS_API=wasmBinary -o build/web-decoder/decoder.js
+	gzip -9nc build/web-decoder/decoder.wasm > $(@D)/decoder.wasm.gz
+	cp build/web-decoder/decoder.js $@
 
 test-web: web
 	node wasm/test_importer.cjs $(ROMFS)/web/importer.js

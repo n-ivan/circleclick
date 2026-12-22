@@ -35,6 +35,7 @@ export function prepare(file: File, options: Options, signal: AbortSignal,
     };
     signal.addEventListener('abort', cancel, { once: true });
     worker.onmessage = ({ data }) => {
+      if (data.progress) return progress(data.progress);
       if (data.port) {
         void decodeMovie(data.video, data.port, decoding.signal, progress, options.benchmark, options.quality);
         return;

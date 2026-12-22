@@ -1,5 +1,5 @@
 import type { Options, Prepared } from './prepare';
-import { formats, frameBytes, type VideoFailure } from './video';
+import { formats, frameBytes, maxFrames, type Quality, type VideoFailure } from './video';
 import { VideoPack } from './videoPack';
 
 interface FileSystem {
@@ -29,6 +29,12 @@ declare function createImporter(): Promise<{
   _cc_pixels(): number;
   _cc_encode(layout: number): number;
   ccall(name: string, result: string, types: string[], args: (string | number)[]): string;
+}>;
+declare function createDecoder(options: { wasmBinary: ArrayBuffer }): Promise<{
+  HEAPU8: Uint8Array;
+  _malloc(size: number): number;
+  _cc_open(data: number, size: number): number;
+  _cc_frame(seconds: number, layout: number): number;
 }>;
 
 const songLimit = 512 * 1024 * 1024;
@@ -71,6 +77,57 @@ function benchFrame(out: Uint8Array, index: number, count: number, importer: Imp
   const big = encode(importer, large, 1);
   if (!(index % 2)) put(3.5 * count + 2 * index, big);
   put(5.5 * count + 4 * index, big);
+}
+
+let decoderBinary: Promise<ArrayBuffer> | undefined;
+
+async function loadDecoder() {
+  const { body, ok } = await fetch('/decoder.wasm.gz');
+  if (!ok || !body) throw new Error('Decoder unavailable');
+  importScripts('/decoder.js');
+  return new Response(body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
+// Decode in order with our own FFmpeg build. It needs no visible tab, HTTPS or installed codec.
+// Returns nothing if the movie can't be opened here, so the caller can try the browser's player.
+async function decode(source: Uint8Array, budget: number, quality: Quality) {
+  const { width, height, fps, layout } = formats[quality];
+  let pack: VideoPack | undefined;
+  let count = 0;
+  let frame: (index: number) => Uint8Array;
+  try {
+    // This also defines createDecoder, so wait before using it.
+    const wasmBinary = await (decoderBinary ??= loadDecoder());
+    // A new instance per movie frees the last one's memory.
+    const decoder = await createDecoder({ wasmBinary });
+    const data = decoder._malloc(source.length);
+    if (!data) return;
+    decoder.HEAPU8.set(source, data);
+    count = Math.ceil(decoder._cc_open(data, source.length) * fps / 1000);
+    if (count < 1 || count > maxFrames) return;
+    frame = index => {
+      // Aim inside the frame, as the browser converter does.
+      const start = decoder._cc_frame((index + 0.3) / fps, layout);
+      if (!start) throw new Error('Video unavailable');
+      return decoder.HEAPU8.subarray(start, start + width * height / 2);
+    };
+  } catch (error) {
+    console.warn('Using the browser to decode this video.', error);
+    return;
+  }
+  for (let index = 0; index < count; ++index) {
+    let texture;
+    try {
+      texture = frame(index);
+    } catch (error) {
+      console.warn('Using the browser to decode this video.', error);
+      return;
+    }
+    pack ??= new VideoPack(quality, count, budget);
+    pack.append(texture);
+    if (index % fps === 0) postMessage({ progress: `Converting video · ${Math.floor(100 * index / count)}%` });
+  }
+  return pack!.finish();
 }
 
 function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: number, options: Options) {
@@ -237,7 +294,9 @@ async function run(file: File, options: Options): Promise<Prepared> {
   for (const path of sources) budget += FS.stat(path).size;
   for (const path of sources) {
     const source = FS.readFile(path);
-    const movie = source.length >= 4 ? await convert(importer, source, budget, options) : 'unsupported';
+    const movie = source.length < 4 ? 'unsupported' :
+      (!options.benchmark && await decode(source, budget, options.quality ?? 'balanced')) ||
+      await convert(importer, source, budget, options);
     if (movie instanceof Blob) {
       budget -= movie.size;
       movies.set(path, movie);

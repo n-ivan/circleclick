@@ -80,7 +80,11 @@ zlib port. Make runs `npm ci` in `web/` when the manifests change. Keep npm
 optional dependencies enabled for esbuild's platform binary. TypeScript
 checks the manager, esbuild bundles the UI and worker, and Emscripten
 compiles the C++ importer to WebAssembly. Only tests use fflate to build
-ZIP fixtures. Generated files go in `build/web` and `build/romfs/web`.
+ZIP fixtures. The first build also downloads FFmpeg 7.1.1, checks its SHA-256
+and compiles the video decoder's libraries in `build/ffmpeg-wasm`. This takes
+a minute or more and needs curl, tar with xz support and Make. It repeats only
+when `wasm/build_ffmpeg.sh` changes. If `EMXX` is a wrapper command instead
+of a path, put `emcc` on PATH too. Generated files go in `build/web` and `build/romfs/web`.
 
 ## Console
 

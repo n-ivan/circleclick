@@ -51,14 +51,19 @@ Reusing unchanged tiles reduces both transfer and storage by a content-dependent
 | Native | 400×240 | 30 | 82.6 |
 | Large | 512×256 | 30 | 112.5 |
 
-Try one song first. The browser decodes the first quoted
-`Video` or `1` event per difficulty. The WebAssembly worker converts each
-shared movie once. This runs locally, without WebCodecs, HTTPS or external
-services. Format support depends on the browser and its installed codecs.
-If a movie can't be decoded or stops responding, the preview says which and you
-can still send the charts with still artwork. Keep the tab visible, because
-browsers slow down hidden ones and a converted frame may then repeat. You can
-send other songs while a movie converts. An already installed folder isn't overwritten.
+Try one song first. The worker converts the movie in the first quoted
+`Video` or `1` event per difficulty, and each shared movie once. This runs
+locally, without WebCodecs, HTTPS or external services. You can send other
+songs while a movie converts. An already installed folder isn't overwritten.
+
+The worker decodes with [its own FFmpeg build](../wasm/API.md#video-decoder),
+downloaded from the console (about 1.4 MB) the first time a song needs it. It
+opens H.264, MPEG-1/2/4, DivX, Xvid, FLV, WMV, VP6, VP8, VP9 and Theora movies
+in any browser, even in a hidden tab. If it can't open one, such as HEVC or
+AV1, the page tries the browser's own player. That is slower, depends on
+installed codecs and may repeat frames in a hidden tab, so keep the tab visible.
+If both fail, the preview says why and you can still send the charts with
+still artwork.
 
 The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.
 The original `.osz` is untouched. Frames are cropped to 400:240 before

@@ -78,3 +78,17 @@ names must be valid UTF-8 and chart asset references must match the stored casin
 1 GiB for the input archive, 512 MiB of extracted files, and 4,096 ZIP entries.
 MEMFS does not apply the SD free-space reserve. Available browser memory can
 limit the practical archive size.
+
+## Video decoder
+
+`Decoder.cpp` is a separate module built by `make web`, so ordinary imports
+never download it. The page serves `decoder.js` and a gzipped `decoder.wasm.gz`,
+which the worker unpacks. Create one instance per movie:
+
+- `cc_open(data, size)` reads a whole movie from memory, which must stay
+  allocated. It returns the duration in milliseconds or a negative error.
+- `cc_frame(seconds, layout)` returns the ETC1 texture of the frame on screen at
+  that time, or null. Times must not decrease. Layouts match `cc_encode`.
+
+Change formats in [build_ffmpeg.sh](build_ffmpeg.sh). Keep `--enable-gpl` and
+`--enable-nonfree` off, because the game's builds ship the result.

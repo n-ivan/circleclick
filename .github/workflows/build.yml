@@ -53,7 +53,7 @@ jobs:
           DEVKIT: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
         run: |
           docker run --rm -v "$PWD:/src" -w /src "$DEVKIT" \
-            make -j2 all build/circleclick-cia.elf -o build/romfs/web/index.html -o build/romfs/web/importer.js
+            make -j2 all build/circleclick-cia.elf -o build/romfs/web/index.html -o build/romfs/web/importer.js -o build/romfs/web/decoder.js
       - name: Package and verify CIA
         run: make test-cia -o build/circleclick-cia.elf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -63,6 +63,7 @@ jobs:
           path: |
             circleclick.3dsx
             build/packaging/circleclick.cia
+            build/ffmpeg-wasm/ffmpeg-7.1.1.tar.xz
           if-no-files-found: error
           retention-days: 7
 
@@ -83,4 +84,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "CircleClick $GITHUB_REF_NAME" --generate-notes \
-            circleclick.3dsx build/packaging/circleclick.cia
+            circleclick.3dsx build/packaging/circleclick.cia build/ffmpeg-wasm/ffmpeg-7.1.1.tar.xz
