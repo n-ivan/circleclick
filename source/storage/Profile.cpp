@@ -1,8 +1,7 @@
 #include "storage/Profile.hpp"
 #include "gameplay/Mods.hpp"
+#include "storage/Files.hpp"
 #include "storage/ImportText.hpp"
-#include <sys/stat.h>
-#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -74,19 +73,10 @@ private:
     }
 };
 
-enum class Slot { Missing, Regular, Invalid };
-
-Slot slotStatus(const std::string& path)
+bool writable(const std::string& slot)
 {
-    struct stat info{};
-#ifdef __3DS__
-    int result = stat(path.c_str(), &info);
-#else
-    int result = lstat(path.c_str(), &info);
-#endif
-    if (result)
-        return errno == ENOENT ? Slot::Missing : Slot::Invalid;
-    return S_ISREG(info.st_mode) ? Slot::Regular : Slot::Invalid;
+    const auto kind = files::kind(slot);
+    return kind == files::Kind::Missing || kind == files::Kind::File;
 }
 
 std::uint64_t inspectSlot(std::ifstream& input, const std::string& path)
@@ -421,7 +411,7 @@ bool Profile::toggleCollectionSong(size_t index, const std::string& audio)
 bool Profile::save(const std::string& base)
 {
     auto path = base + (generation % 2 ? ".b" : ".a");
-    if (generation >= maxGeneration || slotStatus(path) == Slot::Invalid)
+    if (generation >= maxGeneration || !writable(path))
         return false;
     auto file = std::fopen(path.c_str(), "wb");
     if (!file)
@@ -468,7 +458,7 @@ bool Profile::save(const std::string& base)
 
 Profile::Reset Profile::resetScores(const std::string& base)
 {
-    if (slotStatus(base + ".a") == Slot::Invalid || slotStatus(base + ".b") == Slot::Invalid)
+    if (!writable(base + ".a") || !writable(base + ".b"))
         return Reset::Failed;
     Profile cleared;
     cleared.favourites = favourites;
@@ -584,9 +574,9 @@ bool Profile::load(const std::string& base)
     bool empty = true;
     for (int index = 0; index < 2; ++index) {
         auto path = base + (index ? ".b" : ".a");
-        auto status = slotStatus(path);
-        empty = empty && status == Slot::Missing;
-        if (status == Slot::Regular)
+        const auto kind = files::kind(path);
+        empty = empty && kind == files::Kind::Missing;
+        if (kind == files::Kind::File)
             generations[index] = inspectSlot(slots[index], path);
     }
     if (empty) {

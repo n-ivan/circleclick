@@ -1,11 +1,10 @@
 #include "storage/Storage.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "input/Controls.hpp"
+#include "storage/Files.hpp"
 #include "storage/Import.hpp"
 #include <algorithm>
 #include <cerrno>
-#include <cstdio>
-#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #ifdef __3DS__
@@ -17,19 +16,9 @@
 namespace practice {
 namespace {
 
-int inspect(const std::string& path, struct stat& info)
-{
-#ifdef __3DS__
-    return stat(path.c_str(), &info);
-#else
-    return lstat(path.c_str(), &info);
-#endif
-}
-
 bool directory(const std::string& path)
 {
-    struct stat info{};
-    return !inspect(path, info) && S_ISDIR(info.st_mode);
+    return files::kind(path) == files::Kind::Directory;
 }
 
 bool component(const std::string& name)
@@ -38,49 +27,40 @@ bool component(const std::string& name)
            name.find('\0') == std::string::npos;
 }
 
+// Keeps going after a failed visit so one unreadable item cannot hide the rest.
 template<class Visit>
-bool entries(const std::string& path, Visit visit)
+bool visitAll(const std::string& path, Visit visit)
 {
-    auto dir = opendir(path.c_str());
-    if (!dir)
-        return false;
     bool ok = true;
-    while (true) {
-        errno = 0;
-        auto entry = readdir(dir);
-        if (!entry) {
-            ok = !errno && ok;
-            break;
-        }
-        const std::string name = entry->d_name;
-        if (name != "." && name != "..")
-            ok = visit(name) && ok;
-    }
-    return !closedir(dir) && ok;
+    const bool read = files::entries(path, [&](std::string_view name) {
+        ok = visit(std::string(name)) && ok;
+        return true;
+    });
+    return read && ok;
 }
 
 bool bytesUsed(const std::string& path, std::uint64_t& bytes, bool missingAllowed = false)
 {
     struct stat info{};
-    if (inspect(path, info))
+    if (files::status(path, info))
         return missingAllowed && errno == ENOENT;
     if (S_ISREG(info.st_mode))
         bytes += info.st_size;
     if (!S_ISDIR(info.st_mode))
         return !missingAllowed;
-    return entries(path, [&](const std::string& name) { return bytesUsed(path + "/" + name, bytes); });
+    return visitAll(path, [&](const std::string& name) { return bytesUsed(path + "/" + name, bytes); });
 }
 
 bool removeTree(const std::string& path)
 {
     struct stat info{};
-    if (inspect(path, info))
+    if (files::status(path, info))
         return false;
     if (!S_ISDIR(info.st_mode))
         return !unlink(path.c_str());
     // Collect the names before removing entries so FAT directory iteration cannot skip any.
     std::vector<std::string> names;
-    if (!entries(path, [&](const std::string& name) {
+    if (!visitAll(path, [&](const std::string& name) {
         names.push_back(name);
         return true;
     }))
@@ -115,10 +95,10 @@ bool scanFolder(const std::string& songs, const std::string& name, StorageFolder
 {
     const auto path = songs + "/" + name;
     folder.name = name;
-    const bool complete = entries(path, [&](const std::string& file) {
+    const bool complete = visitAll(path, [&](const std::string& file) {
         auto item = path + "/" + file;
         struct stat info{};
-        if (inspect(item, info))
+        if (files::status(item, info))
             return false;
         if (S_ISDIR(info.st_mode))
             return bytesUsed(item, folder.bytes);
@@ -145,22 +125,6 @@ void sortFolders(std::vector<StorageFolder>& folders)
     });
 }
 
-enum class File { Missing, Regular, Unusable };
-
-File fileType(const std::string& path)
-{
-    struct stat info{};
-    if (inspect(path, info))
-        return errno == ENOENT ? File::Missing : File::Unusable;
-    return S_ISREG(info.st_mode) ? File::Regular : File::Unusable;
-}
-
-bool discard(const std::string& path)
-{
-    auto type = fileType(path);
-    return type == File::Missing || (type == File::Regular && !unlink(path.c_str()));
-}
-
 }
 
 StorageUsage Storage::usage(const std::string& playerRoot, std::optional<std::uint64_t> songBytes) const
@@ -168,7 +132,7 @@ StorageUsage Storage::usage(const std::string& playerRoot, std::optional<std::ui
     StorageUsage result;
     auto countFile = [&](const char* name, std::uint64_t& bytes) {
         struct stat info{};
-        if (inspect((playerRoot.empty() ? root : playerRoot) + "/" + name, info))
+        if (files::status((playerRoot.empty() ? root : playerRoot) + "/" + name, info))
             return errno == ENOENT;
         if (!S_ISREG(info.st_mode))
             return false;
@@ -206,15 +170,15 @@ bool Storage::resetAppData()
     for (const auto* name : {"Songs", "cache", "players"}) {
         const auto path = root + "/" + name;
         struct stat info{};
-        if (inspect(path, info)) {
+        if (files::status(path, info)) {
             if (errno != ENOENT)
                 return false;
         } else if (!S_ISDIR(info.st_mode) || !removeTree(path)) {
             return false;
         }
     }
-    return discard(root + "/last-player") && discard(root + "/last-player.new") &&
-           discard(root + "/last-player.backup");
+    return files::discard(root + "/last-player") && files::discard(root + "/last-player.new") &&
+           files::discard(root + "/last-player.backup");
 }
 
 bool Storage::scan()
@@ -222,11 +186,11 @@ bool Storage::scan()
     folders.clear();
     const auto songs = root + "/Songs";
     struct stat info{};
-    if (inspect(songs, info))
+    if (files::status(songs, info))
         return errno == ENOENT;
     if (!S_ISDIR(info.st_mode))
         return false;
-    bool ok = entries(songs, [&](const std::string& name) {
+    bool ok = visitAll(songs, [&](const std::string& name) {
         if (!component(name) || !directory(songs + "/" + name))
             return true;
         folders.emplace_back();
@@ -244,7 +208,7 @@ bool Storage::rescan(const std::string& name)
     folders.erase(std::remove_if(folders.begin(), folders.end(), [&](const auto& folder) { return folder.name == name; }),
                   folders.end());
     struct stat info{};
-    if (inspect(songs + "/" + name, info))
+    if (files::status(songs + "/" + name, info))
         return errno == ENOENT;
     if (!S_ISDIR(info.st_mode))
         return true;
@@ -268,7 +232,7 @@ bool Storage::removeChart(const std::string& folder, const std::string& file) co
     const auto path = songs + "/" + folder;
     const auto chart = path + "/" + file;
     return directory(root) && directory(songs) && directory(path) &&
-           fileType(chart) == File::Regular && !unlink(chart.c_str());
+           files::kind(chart) == files::Kind::File && !unlink(chart.c_str());
 }
 
 bool Storage::removeFolder(const std::string& folder) const
@@ -287,7 +251,7 @@ bool Storage::removeInterruptedImports() const
         return false;
     // Collect the names before removing entries so FAT directory iteration cannot skip any.
     std::vector<std::string> leftovers;
-    bool ok = entries(songs, [&](const std::string& name) {
+    bool ok = visitAll(songs, [&](const std::string& name) {
         if (Import::isStagingFolder(name) && directory(songs + "/" + name))
             leftovers.push_back(name);
         return true;
@@ -300,40 +264,26 @@ bool Storage::removeInterruptedImports() const
 bool loadSettings(Controls& controls, const std::string& path)
 {
     auto load = [&](const std::string& from) {
-        return fileType(from) == File::Regular && controls.load(from.c_str());
+        return files::kind(from) == files::Kind::File && controls.load(from.c_str());
     };
-    return load(path) || load(path + ".backup");
+    return load(path) || load(files::backupPath(path));
 }
 
 bool saveSettings(const Controls& controls, const std::string& path)
 {
-    const auto pending = path + ".new";
-    const auto backup = path + ".backup";
-    const auto current = fileType(path);
-    if (current == File::Unusable || fileType(backup) == File::Unusable || !discard(pending))
+    const auto pending = files::pendingPath(path);
+    const auto backup = files::backupPath(path);
+    const auto current = files::kind(path);
+    const bool usable = current == files::Kind::File || current == files::Kind::Missing;
+    const auto previous = files::kind(backup);
+    if (!usable || (previous != files::Kind::File && previous != files::Kind::Missing) || !files::discard(pending))
         return false;
-    if (!controls.save(pending.c_str())) {
-        discard(pending);
-        return false;
-    }
-    // SD rename requires an unused destination. Keep a readable fallback until the new file is installed.
-    Controls previous;
-    if (current == File::Regular) {
-        if (previous.load(path.c_str())) {
-            if (!discard(backup) || std::rename(path.c_str(), backup.c_str())) {
-                discard(pending);
-                return false;
-            }
-        } else if (!discard(path)) {
-            discard(pending);
-            return false;
-        }
-    }
-    if (std::rename(pending.c_str(), path.c_str())) {
-        discard(pending);
+    // A damaged file must not take the place of a readable backup.
+    if (!controls.save(pending.c_str()) || !files::replace(path, Controls{}.load(path.c_str()))) {
+        files::discard(pending);
         return false;
     }
-    discard(backup);
+    files::discard(backup);
     return true;
 }
 

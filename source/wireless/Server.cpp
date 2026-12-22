@@ -1,5 +1,6 @@
 #include "wireless/Server.hpp"
 #include "wireless/Library.hpp"
+#include "storage/Files.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +10,6 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
-#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -25,12 +25,7 @@ namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Time = Clock::time_point;
-
-struct FileCloser {
-    void operator()(std::FILE* file) const { std::fclose(file); }
-};
-
-using File = std::unique_ptr<std::FILE, FileCloser>;
+using files::File;
 
 constexpr std::size_t bufferSize = 8192;
 constexpr std::size_t textLimit = 8192;
