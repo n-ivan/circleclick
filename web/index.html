@@ -14,8 +14,7 @@
       <div class="brand"><img src="/logo.png" width="225" height="45" alt="CircleClick"></div>
       <nav class="tabs" aria-label="Workspace" hidden>
         <button type="button" data-page="library" aria-current="page">Library</button>
-        <button type="button" data-page="import">Import</button>
-        <button type="button" data-page="transfers">Transfers <span id="queue-count" class="count" hidden></span></button>
+        <button type="button" data-page="import">Import <span id="queue-count" class="count" hidden></span></button>
         <button type="button" data-page="storage">Storage</button>
       </nav>
       <div class="device" id="device" data-connection="waiting">
@@ -26,7 +25,20 @@
   </header>
 
   <main>
-    <section id="pair" class="pair-panel panel" aria-labelledby="pair-title">
+    <!-- Shown first, so a slow page load never flashes the pairing form at a paired browser. -->
+    <section id="connecting" class="connecting">
+      <span class="spinner" aria-hidden="true"></span>
+      <div role="status">
+        <h1 id="connecting-title">Connecting to your 3DS</h1>
+        <p id="connecting-text"></p>
+      </div>
+      <div id="connecting-actions" class="actions" hidden>
+        <button type="button" id="connect-again" class="primary">Try again</button>
+        <button type="button" id="new-code" class="secondary">Enter a new code</button>
+      </div>
+    </section>
+
+    <section id="pair" class="pair-panel panel" aria-labelledby="pair-title" hidden>
       <h1 id="pair-title">Pair with your 3DS</h1>
       <p>Enter the six-digit code shown on the Wireless transfer screen.</p>
       <form id="pair-form">
@@ -67,7 +79,7 @@
           </div>
         </div>
         <div class="selection" id="song-selection" hidden>
-          <label><input type="checkbox" id="select-page"> Select this page</label>
+          <label><input type="checkbox" id="select-page"> <span id="select-page-label">Select all</span></label>
           <span id="selected-count" aria-live="polite"></span>
           <button type="button" id="delete-songs" class="danger" disabled>Delete selected</button>
         </div>
@@ -80,55 +92,24 @@
       </section>
 
       <section id="import" aria-labelledby="import-title" hidden>
-        <div class="heading"><h1 id="import-title">Import beatmaps</h1></div>
+        <div class="heading">
+          <div><h1 id="import-title">Import</h1><p>Send .osz beatmaps to your 3DS.</p></div>
+          <button type="button" id="reconnect" class="secondary" data-refresh hidden>Reconnect</button>
+        </div>
         <div id="drop-zone" class="drop-zone">
           <span class="upload-mark" aria-hidden="true"><span></span></span>
           <p>Drop .osz files here</p>
-          <button type="button" id="pick-files" class="text-button">Choose files</button>
+          <button type="button" class="text-button">Choose files</button>
           <input id="files" type="file" accept=".osz" multiple hidden>
         </div>
-        <p id="import-feedback" class="error import-feedback" role="status" hidden></p>
-        <div class="import-layout">
-          <div>
-            <h2>Ready to transfer</h2>
-            <div id="previews" class="panel preview-list"></div>
-          </div>
-          <aside class="panel transfer-summary" aria-labelledby="summary-title">
-            <h2 id="summary-title">Transfer summary</h2>
-            <fieldset id="import-options">
-              <legend class="sr-only">Preparation options</legend>
-              <label><input type="checkbox" id="skip-video" checked> Skip videos</label>
-              <label for="video-quality">Video quality</label>
-              <select id="video-quality" disabled>
-                <option value="saver">Saver · 256×128 · 15 fps</option>
-                <option value="balanced" selected>Balanced · 256×128 · 30 fps</option>
-                <option value="native">Native · 400×240 · 30 fps</option>
-                <option value="large">Large · 512×256 · 30 fps</option>
-              </select>
-              <small id="video-hint" class="muted">Uncheck Skip videos to convert in this browser.</small>
-              <label><input type="checkbox" id="skip-storyboard" checked> Skip storyboards</label>
-              <label><input type="checkbox" id="optimize-art" checked> Optimize artwork</label>
-            </fieldset>
-            <dl class="totals">
-              <div><dt>Original size</dt><dd id="original-size">0 B</dd></div>
-              <div class="transfer-total"><dt>Transfer size</dt><dd id="transfer-size">0 B</dd></div>
-            </dl>
-            <p id="import-free" class="muted">Free space unavailable</p>
-            <button type="button" id="send" class="primary" disabled><span id="send-label">Send to 3DS</span><span aria-hidden="true">→</span></button>
-          </aside>
+        <p id="import-feedback" class="warning import-feedback" role="status" hidden></p>
+        <div id="import-list" class="panel import-list" hidden></div>
+        <div id="import-bar" class="import-bar" hidden>
+          <div><p id="import-summary"></p><p id="import-free" class="muted"></p></div>
+          <button type="button" id="clear-finished" class="quiet" hidden>Clear finished</button>
+          <button type="button" id="send" class="primary"></button>
         </div>
-      </section>
-
-      <section id="transfers" aria-labelledby="transfers-title" hidden>
-        <div class="heading">
-          <div><h1 id="transfers-title">Transfers</h1><p id="transfer-count"></p></div>
-          <div class="actions">
-            <button type="button" class="secondary" data-refresh>Refresh library</button>
-            <button type="button" class="quiet" id="clear-transfers" hidden>Clear finished</button>
-          </div>
-        </div>
-        <div id="transfer-list" class="panel"></div>
-        <p id="transfer-announcement" class="sr-only" role="status"></p>
+        <p id="import-announcement" class="sr-only" role="status"></p>
       </section>
 
       <section id="storage" aria-labelledby="storage-title" hidden>

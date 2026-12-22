@@ -89,6 +89,7 @@ test-web: web
 	node wasm/test_importer.cjs $(ROMFS)/web/importer.js
 	node web/test-worker.cjs
 	node web/test-video.mjs
+	node web/test-page.mjs
 
 manager: web build/manager-host
 	./build/manager-host

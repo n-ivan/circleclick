@@ -46,8 +46,8 @@ the second eye is drawn only when needed. The lower screen remains flat.
   ~16.7 to ~33.4 ms suggests a missed refresh. If play freezes while Peak
   stays near 16.7 ms, check audio clock progress as well as underruns.
   Check large rings, curved slider rims and reversals in each eye.
-- For video, import a test set through Wireless transfer with **Skip videos**
-  unchecked. Compare against the same chart without its `.ccv` file, at the
+- For video, import a test set through Wireless transfer with a **Video
+  background** chosen. Compare against the same chart without its `.ccv` file, at the
   same dim level. Verify both eyes agree, pause and restart follow the audio,
   and Double Time doesn't starve the music stream. Check for new underruns,
   frame drops and slow returns to the library, including with a slower SD card.

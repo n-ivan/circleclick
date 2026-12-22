@@ -1,4 +1,4 @@
-import type { Options, Prepared } from './prepare';
+import type { Contents, Options, Prepared } from './prepare';
 import { formats, maxFrames, type Quality } from './video';
 import { VideoPack } from './videoPack';
 
@@ -34,6 +34,7 @@ declare function createDecoder(options: { wasmBinary: ArrayBuffer }): Promise<{
   _cc_frame(seconds: number, layout: number): number;
 }>;
 
+const movieName = /\.(3gp|asf|avi|flv|m4v|mkv|mov|mp4|mpe?g|m2?ts|ogv|webm|wmv)$/i;
 const songLimit = 512 * 1024 * 1024;
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
@@ -60,7 +61,7 @@ async function loadDecoder() {
     return await new Response(body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   } catch (error) {
     console.error(error);
-    throw new Error('Could not download the video decoder. Reconnect and try again, or skip videos.');
+    throw new Error('Could not download the video decoder. Reconnect and try again, or leave the video out.');
   }
 }
 
@@ -198,6 +199,24 @@ async function artwork(fs: FileSystem, paths: string[], optimize: boolean) {
   return preview;
 }
 
+// The importer drops skipped files without mentioning them, so read the archive's own file list.
+function contents(archive: Uint8Array<ArrayBuffer>): Contents {
+  const found = { video: false, storyboard: false };
+  const view = new DataView(archive.buffer);
+  let end = archive.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) return found;
+  let entry = view.getUint32(end + 16, true);
+  while (entry + 46 <= end && view.getUint32(entry, true) === 0x02014b50) {
+    const length = view.getUint16(entry + 28, true);
+    const name = new TextDecoder().decode(archive.subarray(entry + 46, entry + 46 + length));
+    found.video ||= movieName.test(name);
+    found.storyboard ||= /\.osb$/i.test(name);
+    entry += 46 + length + view.getUint16(entry + 30, true) + view.getUint16(entry + 32, true);
+  }
+  return found;
+}
+
 async function run(file: File, options: Options): Promise<Prepared> {
   if (!/^[^/\\\0]+\.osz$/i.test(file.name) || file.size > 1024 ** 3)
     throw new Error('Choose an .osz archive up to 1 GiB.');
@@ -206,7 +225,8 @@ async function run(file: File, options: Options): Promise<Prepared> {
   const { FS, ccall } = importer;
   FS.mkdirTree('/job/input');
   const path = '/job/input/' + file.name;
-  FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+  const archive = new Uint8Array(await file.arrayBuffer());
+  FS.writeFile(path, archive);
   const result: ImportResult = JSON.parse(ccall('cc_prepare', 'string',
     ['string', 'string', 'number', 'number'],
     [path, '/job/songs', Number(options.skipVideo), Number(options.skipStoryboard)]));
@@ -215,8 +235,7 @@ async function run(file: File, options: Options): Promise<Prepared> {
   const art = await artwork(FS, result.artworkPaths, options.optimizeArtwork);
   const movies = new Map<string, Blob>();
   let skipped = false;
-  const sources = result.videoPaths.filter(path =>
-    /\.(3gp|asf|avi|flv|m4v|mkv|mov|mp4|mpe?g|m2?ts|ogv|webm|wmv)$/i.test(path));
+  const sources = result.videoPaths.filter(path => movieName.test(path));
   // Converted movies replace their originals and share the limit with every other file.
   let budget = songLimit - totalBytes(FS, result.songDirectory);
   for (const path of sources) budget += FS.stat(path).size;
@@ -233,7 +252,7 @@ async function run(file: File, options: Options): Promise<Prepared> {
   const video = movies.size;
   const stream = await pack(FS, result.songDirectory, movies);
   return { title: result.title, artist: result.artist, difficulties: result.chartCount,
-           video, skipped, art, stream };
+           contents: contents(archive), video, skipped, art, stream };
 }
 
 self.onmessage = async ({ data }) => {
