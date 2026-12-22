@@ -8,15 +8,13 @@
 
 namespace practice {
 
-// CCV1/CCB1 contain flat ETC1 streams. CCV2 stores an indexed sequence of
+// CCV1 contains a flat ETC1 stream. CCV2 stores an indexed sequence of
 // full frames and lossless tile changes. Only the reader touches SD or deltas.
 class VideoStream {
 public:
     static constexpr int width = 256, height = 128, bytes = width * height / 2;
     static constexpr int capacity = 8;
     using Buffers = std::array<void*, capacity>;
-    // Pack streams are stored in pass order, each with 1 s of warmup,
-    // 30 s of measurements and 1 s of read-ahead. Index zero is static.
     struct Format {
         int fps, scale;
         bool native;
@@ -24,12 +22,7 @@ public:
         constexpr int pixelHeight() const { return native ? 240 : height * scale; }
         constexpr int size() const { return pixelWidth() * pixelHeight() / 2; }
     };
-    static constexpr Format variants[] = {
-        {0, 0, false}, {15, 1, false}, {30, 1, false}, {60, 1, false}, {15, 2, false}, {30, 2, false}
-    };
-    static constexpr int seconds = 32;
-    static int offset(int pass);
-    explicit VideoStream(int pass = 0);
+    VideoStream();
     ~VideoStream();
     bool open(const char* path);
     void close();
@@ -42,13 +35,13 @@ public:
     Format layout() const { return format; }
     // Call only after the previous GPU queue has drained. An unavailable
     // frame means use the still image, never wait for the reader.
-    struct Selection { int slot = -1; bool wake = false; int frame = -1, buffered = 0; };
+    struct Selection { int slot = -1; bool wake = false; int frame = -1; };
     Selection select(int songMs, int startMs);
 
 private:
     std::FILE* file = nullptr;
-    int next = 0, variant;
-    Format format;
+    int next = 0;
+    Format format{15, 1, false};
     std::unique_ptr<std::uint32_t[]> offsets;
     std::unique_ptr<unsigned char[]> scratch;
     int openPacked(const unsigned char* first, long size);

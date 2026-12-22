@@ -244,7 +244,7 @@ TEST_CASE("Wireless serves only its RomFS allowlist and privately revalidates im
 {
     Server server;
     const auto web = server.sandbox.path / "web";
-    for (const auto* name : {"index.html", "app.js", "style.css", "logo.png", "importer.js", "worker.js", "secret"})
+    for (const auto* name : {"index.html", "app.js", "style.css", "logo.png", "importer.js", "worker.js", "decoder.js", "decoder.wasm.gz", "secret"})
         writeFile(web / name, name);
     writeFile(web / "importer.wasm", fileBytes);
     fs::create_directory(web / "nested");
@@ -255,11 +255,17 @@ TEST_CASE("Wireless serves only its RomFS allowlist and privately revalidates im
     CHECK(index.body == "index.html");
     CHECK(index.header("Cache-Control") == "no-store");
     CHECK(index.header("Access-Control-Allow-Origin").empty());
-    for (const auto* name : {"index.html", "app.js", "style.css", "logo.png", "importer.js", "worker.js"}) {
+    for (const auto* name : {"index.html", "app.js", "style.css", "logo.png", "importer.js", "worker.js", "decoder.js", "decoder.wasm.gz"}) {
         const auto reply = requestReply(server, server.start("GET", std::string("/") + name) + "\r\n");
         CHECK(reply.status == 200);
         CHECK(reply.body == name);
-        if (std::string_view(name) == "importer.js" || std::string_view(name) == "worker.js") {
+        if (std::string_view(name) == "decoder.wasm.gz") {
+            // The page unpacks this itself, so the browser must not.
+            CHECK(reply.header("Content-Type") == "application/gzip");
+            CHECK(reply.header("Content-Encoding").empty());
+        }
+        const auto file = std::string_view(name);
+        if (file == "importer.js" || file == "worker.js" || file == "decoder.js" || file == "decoder.wasm.gz") {
             CHECK(reply.header("Cache-Control") == "private, no-cache");
             CHECK_FALSE(reply.header("ETag").empty());
         }

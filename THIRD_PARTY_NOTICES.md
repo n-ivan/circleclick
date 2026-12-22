@@ -4,6 +4,13 @@ CircleClick uses [dr_mp3 0.7.4](https://github.com/mackron/dr_libs/blob/aec2dd20
 by David Reid under MIT No Attribution. The [header](source/audio/vendor/dr_mp3.h)
 includes the license.
 
+The wireless manager's video decoder contains [FFmpeg 7.1.1](https://ffmpeg.org/)
+libraries under the GNU Lesser General Public License 2.1 or later. They are
+unmodified and built without GPL or nonfree parts. Each release includes the
+[source archive](https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz). To change
+FFmpeg and relink it, edit the [build script](wasm/build_ffmpeg.sh) and run
+`make web`. The license text is in the runtime notices.
+
 The menu font is derived from Lato Black Italic under the
 [SIL Open Font License](assets/OFL.txt). This software is based in part on
 the work of the Independent JPEG Group.

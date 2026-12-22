@@ -1,9 +1,8 @@
-import { decodeMovie, type Quality, type VideoFailure } from './video';
+import type { Quality } from './video';
 
 export interface Options {
   skipVideo: boolean;
   quality: Quality;
-  benchmark: boolean;
   skipStoryboard: boolean;
   optimizeArtwork: boolean;
 }
@@ -15,7 +14,7 @@ export interface Prepared {
   art?: Blob;
   stream: Blob;
   video: number;
-  skipped?: VideoFailure;
+  skipped: boolean;
 }
 
 export function prepare(file: File, options: Options, signal: AbortSignal,
@@ -23,9 +22,7 @@ export function prepare(file: File, options: Options, signal: AbortSignal,
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker('/worker.js');
-    const decoding = new AbortController();
     const finish = () => {
-      decoding.abort();
       worker.terminate();
       signal.removeEventListener('abort', cancel);
     };
@@ -35,10 +32,7 @@ export function prepare(file: File, options: Options, signal: AbortSignal,
     };
     signal.addEventListener('abort', cancel, { once: true });
     worker.onmessage = ({ data }) => {
-      if (data.port) {
-        void decodeMovie(data.video, data.port, decoding.signal, progress, options.benchmark, options.quality);
-        return;
-      }
+      if (data.progress) return progress(data.progress);
       finish();
       if (data.error) reject(new Error(data.error));
       else resolve(data);

@@ -115,14 +115,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
     // FrameBegin also releases the last eye's video texture. Select once
     // for both eyes, using song time (not wall time or input calibration).
     const auto& clock = app.music.clock;
-    drawnDepth = depth;
     bool animate = (gameplay || app.menu.paused()) && app.controls.backgroundDim < 100 && !clock.underruns;
-    // Keep measuring after an underrun during a test, otherwise an overloaded
-    // video pass would silently turn into a second static baseline.
-    int pass = app.benchmark.playing() ? app.benchmark.pass : 0;
-    int variant = app.benchmark.compare ? 0 : pass;
-    if (app.benchmark.active()) animate = pass != 0;
-    movieFrame = video.update(animate ? &app.selected.video : nullptr, app.videoTime(), app.selected.videoStart, variant);
+    movieFrame = video.update(animate ? &app.selected.video : nullptr, app.videoTime(), app.selected.videoStart);
     bool colorOnly = gameplay && tracks.size() == visible.size();
     if (gameplay) {
         prepareNotes(playingTop);

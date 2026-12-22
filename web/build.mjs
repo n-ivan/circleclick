@@ -3,8 +3,7 @@ import { build } from 'esbuild';
 
 process.chdir(import.meta.dirname);
 const outdir = '../build/web';
-const options = { outdir, bundle: true, minify: true, target: 'es2022',
-                  define: { BENCHMARK: String(Boolean(process.env.BENCHMARK)) } };
+const options = { outdir, bundle: true, minify: true, target: 'es2022' };
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
 

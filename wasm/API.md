@@ -3,11 +3,11 @@
 Run from the repository root with Emscripten and its zlib port available.
 
 ```sh
-em++ -std=c++17 -O2 -Isource wasm/Importer.cpp wasm/Video.cpp source/storage/Import.cpp \
+em++ -std=c++17 -O2 -Isource wasm/Importer.cpp source/storage/Import.cpp \
   source/storage/Files.cpp source/beatmap/Beatmap.cpp source/beatmap/BeatmapParser.cpp \
   source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp \
   --use-port=zlib -sMODULARIZE=1 -sEXPORT_NAME=createImporter \
-  -sEXPORTED_FUNCTIONS=_cc_prepare,_cc_pixels,_cc_encode -sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 \
+  -sEXPORTED_FUNCTIONS=_cc_prepare -sEXPORTED_RUNTIME_METHODS=FS,ccall \
   -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker,node \
   -o build/importer.js
 ```
@@ -60,12 +60,7 @@ contents of `songDirectory` using the [wireless transfer format](../docs/wireles
 Use the original archive basename as the upload name.
 
 `videoPaths` similarly identifies distinct existing movie references. With
-videos enabled, the page seeks a muted local video element at 15 or 30 fps
-and sends one canvas frame at a time to the worker. Copy RGBA8 pixels into
-`HEAPU8` at `_cc_pixels()`, then call `_cc_encode(layout)` and consume the
-result before encoding the next frame. Layout 0 is 256×128 (16 KiB), 1 is
-512×256 (64 KiB) and 2 is 400×240 (48,000 bytes). Benchmark packs use
-layouts 0 and 1. Both pointers belong to the module.
+videos enabled, the worker converts each one with the [video decoder](#video-decoder).
 The [CCV2 packing and file naming](../docs/wireless.md#video-backgrounds)
 are handled by the worker; `cc_prepare` alone never transcodes files.
 
@@ -78,3 +73,19 @@ names must be valid UTF-8 and chart asset references must match the stored casin
 1 GiB for the input archive, 512 MiB of extracted files, and 4,096 ZIP entries.
 MEMFS does not apply the SD free-space reserve. Available browser memory can
 limit the practical archive size.
+
+## Video decoder
+
+`Decoder.cpp` is a separate module built by `make web`, so ordinary imports
+never download it. The page serves `decoder.js` and a gzipped `decoder.wasm.gz`,
+which the worker unpacks. Create one instance per movie:
+
+- `cc_open(data, size)` reads a whole movie from memory, which must stay
+  allocated. It returns the duration in milliseconds or a negative error.
+- `cc_frame(seconds, layout)` returns the ETC1 texture of the frame on screen at
+  that time, or null. Times must not decrease. Layout 0 is
+  256×128 (16 KiB), 1 is 512×256 (64 KiB) and 2 is 400×240 (48,000 bytes).
+  Read it from `HEAPU8` before asking for the next frame.
+
+Change formats in [build_ffmpeg.sh](build_ffmpeg.sh). Keep `--enable-gpl` and
+`--enable-nonfree` off, because the game's builds ship the result.

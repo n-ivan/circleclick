@@ -418,15 +418,6 @@ Response handle(const std::string& root, const std::string& method, const std::s
         return error(405, "Use a streaming POST.");
     if (stop)
         return error(503, "Wireless library stopped.");
-    if (path == "/api/benchmark") {
-        if (method != "GET" || !query.empty())
-            return error(400, "Use GET without parameters.");
-        auto folder = base + "/benchmarks";
-        auto report = folder + "/results.csv";
-        if (files::kind(folder) != files::Kind::Directory || files::kind(report) != files::Kind::File)
-            return error(404, "No benchmark report.");
-        return {200, {}, report, "text/csv"};
-    }
     if (path == "/api/library" || path == "/api/art") {
         if (method != "GET")
             return error(405, "Use GET.");

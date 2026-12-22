@@ -571,7 +571,9 @@ constexpr std::array<Asset, 4> webAssets{{
     {"style.css", "text/css; charset=utf-8"},
     {"logo.png", "image/png"}
 }};
-constexpr std::array<Asset, 3> importerAssets{{
+constexpr std::array<Asset, 5> importerAssets{{
+    {"decoder.js", "text/javascript; charset=utf-8"},
+    {"decoder.wasm.gz", "application/gzip"},
     {"importer.js", "text/javascript; charset=utf-8"},
     {"importer.wasm", "application/wasm"},
     {"worker.js", "text/javascript; charset=utf-8"}

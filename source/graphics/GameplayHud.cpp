@@ -157,16 +157,7 @@ void Renderer::dashboard(bool top)
                 C2D_DrawRectSolid(x, y, 0, 2, 2, C2D_Color32(184, 201, 255, 85));
     }
     int center = top ? 200 : 160;
-    if (app.benchmark.playing()) {
-        int pass = app.benchmark.pass;
-        auto format = app.benchmark.report.format(pass);
-        char mode[32] = "Static";
-        if (pass) std::snprintf(mode, sizeof(mode), "%dx%d / %d fps", format.pixelWidth(), format.pixelHeight(), format.fps);
-        std::snprintf(line, sizeof(line), "%d/%d    %s    %ds    B Cancel", pass + 1, app.benchmark.passes(), mode,
-                      std::max(0, 31 - app.music.clock.elapsed / 1000));
-        rounded(center - 153, 182, 306, 18, 6, navy);
-        canvas.text(line, center, 191, 14, 294, cyan, true);
-    } else if (chart.activeMods) {
+    if (chart.activeMods) {
         auto mods = modLabel(chart.activeMods);
         rounded(center - 73, 184, 146, 15, 6, navy);
         canvas.text(mods.c_str(), center, 191, 12, 132, cyan, true);

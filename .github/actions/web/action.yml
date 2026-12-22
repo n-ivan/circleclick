@@ -7,6 +7,22 @@ runs:
       with:
         node-version: '22.22.0'
         package-manager-cache: false
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: ffmpeg
+      with:
+        path: build/ffmpeg-wasm
+        key: ffmpeg-wasm-emsdk-7.0.5-${{ hashFiles('wasm/build_ffmpeg.sh') }}
+    - name: Compile FFmpeg for the video decoder
+      if: steps.ffmpeg.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        EMSDK: emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1
+      run: |
+        docker run --rm -v "$PWD:/src" -w /src "$EMSDK" sh wasm/build_ffmpeg.sh build/ffmpeg-wasm
+        sudo chown -R "$(id -u):$(id -g)" build
+    - name: Keep the compiled libraries newer than the checkout
+      shell: bash
+      run: touch build/ffmpeg-wasm/.built
     - name: Build web assets
       shell: bash
       env:

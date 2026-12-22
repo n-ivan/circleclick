@@ -2,7 +2,6 @@
 
 #include "audio/Audio.hpp"
 #include "core/ConsoleState.hpp"
-#include "core/Benchmark.hpp"
 #include "core/Menu.hpp"
 #include "storage/Profile.hpp"
 #include "storage/Players.hpp"
@@ -24,7 +23,6 @@ class Renderer;
 void createAppDirectory();
 
 struct Application {
-    Benchmark benchmark;
     Point cursor{256, 192};
     Controls controls;
     Audio audio;
@@ -108,10 +106,6 @@ private:
     void updateProgressionRows();
     void editProgression(Action action);
     void restart();
-    void openBenchmark(Renderer& renderer, const Beatmap* compare = nullptr);
-    bool benchmarkInput(u32 down);
-    void endBenchmark(const char* message, bool complete = false);
-    void finishBenchmark();
     bool input(Renderer& renderer);
 };
 

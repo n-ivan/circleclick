@@ -36,6 +36,8 @@ is tracked separately from implementation.
 - [x] **19.6–19.7 Library and storage**. Search and inspect songs, confirm
   bulk deletions, clear cached art and remove archived imports. See the
   [wireless guide](docs/wireless.md).
+- [x] **Video backgrounds**. Convert movies in the browser and stream them
+  behind the notes. See [supported movies](docs/wireless.md#video-backgrounds).
 
 - **12 Mods**. No Fail integration, Easy, Hard Rock, Hidden, Double Time,
   Half Time, Flashlight, Autoplay, conflicts, multipliers and saved choices.
@@ -48,12 +50,6 @@ See [mods](docs/mods.md), [progression](docs/progression.md),
 [console behaviour](docs/console.md) and [packaging](docs/packaging.md).
 Check real sleep and wake, battery alerts, C-stick input, stereo comfort,
 frame pacing and the animated HOME Menu banner on hardware.
-
-## In progress
-
-- [ ] **Video backgrounds**. Convert movies in the browser, stream them
-  behind the notes and benchmark playback. See the
-  [remaining check](docs/video-review.md) before merging.
 
 ## Deferred
 
