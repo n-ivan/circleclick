@@ -143,7 +143,8 @@ battery warnings and resuming a chart. For a HOME Menu install, see the
 Open **Settings → Storage → Wireless transfer** and visit the displayed
 HTTP address from a browser on the same trusted Wi-Fi network. Enter the
 six-digit code to browse songs, send `.osz` files or manage storage.
-Press **B** to stop and refresh the library. The connection is unencrypted.
+The 3DS shows each song as it arrives. Press **B** to stop and refresh the
+library; during a song it asks first. The connection is unencrypted.
 See the [wireless guide](wireless.md) for limits and troubleshooting.
 
 For [video backgrounds](wireless.md#video-backgrounds), open the song's

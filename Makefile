@@ -240,7 +240,7 @@ test: build/gameplay-test build/server-test
 	./build/gameplay-test $(TEST_ARGS)
 	./build/server-test $(TEST_ARGS)
 
-build/server-test: build/host/tests/main.o build/host/tests/server.o build/host/source/wireless/Server.o
+build/server-test: build/host/tests/main.o build/host/tests/server.o build/host/source/wireless/Server.o build/host/source/wireless/Status.o
 	$(CXX) $^ -o $@ -pthread
 
 test-images: build/image-test
