@@ -19,16 +19,16 @@ const std::vector<std::string>& Application::collectionSongs() const
 void Application::updateProgressionRows()
 {
     if (menu.page == Page::Stats) {
-        menu.progressionRows(menu.progressionTab == 1 ? profile.history().size() :
-                             menu.progressionTab == 2 ? achievements(profile.totals).size() : 0);
+        menu.progressionRows(menu.progressionTab == Menu::History ? profile.history().size() :
+                             menu.progressionTab == Menu::Achievements ? achievements(profile.totals).size() : 0);
     } else if (menu.page == Page::Records) {
-        if (menu.progressionTab == 2)
+        if (menu.progressionTab == Menu::Collections)
             menu.progressionRows(profile.collections().size() + 2);
-        else if (menu.progressionTab == 0 && menu.showMiis)
+        else if (menu.progressionTab == Menu::Miis)
             menu.progressionRows(leaderboard.size());
         else {
             const auto& entry = libraryRecord();
-            menu.progressionRows(menu.progressionTab == 0 ? entry.top.size() : entry.byMods.size());
+            menu.progressionRows(menu.progressionTab == Menu::MyScores ? entry.top.size() : entry.byMods.size());
         }
     } else if (menu.page == Page::Collection) {
         menu.progressionRows(menu.collectionActions() + collectionSongs().size());

@@ -27,9 +27,10 @@ struct StorageView {
     bool confirmYes = false;
     // The Settings tab to show after CloseStorage, or -1 for Home.
     int leaveTab = -1;
+    bool receiving = false; // a song is arriving over wireless, so stopping asks first
 
     void showFolders(const Storage& storage);
-    void closeWireless() { screen = Screen::Overview; cancelTouch(); }
+    void closeWireless() { screen = Screen::Overview; confirmation = Action::None; cancelTouch(); }
     void refresh(const Storage& storage);
     Action press(const Storage& storage, Button button);
     Action touch(const Storage& storage, bool contact, int column, int row);

@@ -138,6 +138,7 @@ bool Application::choose(u32 down, Renderer& renderer)
     bool wasProgression = menu.progression();
     int progressionTab = menu.progressionTab, progressionRow = menu.progressionRow;
     Action progressionConfirmation = menu.progressionConfirmation;
+    bool accepting = menu.progressionAccepting;
     int focus = menu.focus, tab = menu.tab, expanded = menu.expanded;
     bool difficulty = menu.onDifficulty;
     Action action;
@@ -166,7 +167,9 @@ bool Application::choose(u32 down, Renderer& renderer)
         menu.refresh(songs, profile);
     if (action != Action::MusicVolume && action != Action::HitVolume && action != Action::UiVolume &&
         action != Action::Dim) {
-        if (action == Action::Songs || button == Button::Back ||
+        bool cancelled = progressionConfirmation != Action::None && menu.progressionConfirmation == Action::None &&
+                         action == Action::None;
+        if (action == Action::Songs || button == Button::Back || cancelled ||
             (page == Page::Mods && menu.page == Page::Library) ||
             (page != menu.page && (menu.page == Page::Home || menu.page == Page::Pause)))
             audio.menu(Sound::Back);
@@ -175,7 +178,8 @@ bool Application::choose(u32 down, Renderer& renderer)
             audio.menu(Sound::Confirm);
         else if (focus != menu.focus || tab != menu.tab || expanded != menu.expanded ||
                  difficulty != menu.onDifficulty || previous != menu.selected() ||
-                 progressionTab != menu.progressionTab || progressionRow != menu.progressionRow)
+                 progressionTab != menu.progressionTab || progressionRow != menu.progressionRow ||
+                 (menu.progressionConfirmation != Action::None && accepting != menu.progressionAccepting))
             audio.menu(Sound::Move);
     }
     if (menu.selected() != previous || menu.page != Page::Library)

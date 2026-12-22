@@ -277,11 +277,12 @@ TEST_CASE("Progression - physical and touch controls reach scores, collection ac
         CHECK(menu.touch(true, column, row) == Action::None);
         return menu.touch(false, 0, 0);
     };
+    auto rowY = [](int row) { return Menu::progressionTop + row * Menu::progressionStep + 8; };
     menu.group(std::vector<Beatmap>(1));
     menu.show(Page::Library);
     menu.press(Button::Favourite);
     REQUIRE(menu.page == Page::Records);
-    CHECK(menu.progressionTab == 0);
+    CHECK(menu.progressionTab == Menu::MyScores);
     menu.progressionRows(7);
     menu.press(Button::Right);
     CHECK(menu.progressionRow == 5);
@@ -289,28 +290,31 @@ TEST_CASE("Progression - physical and touch controls reach scores, collection ac
     CHECK(menu.progressionRow == 6);
     menu.press(Button::Right);
     CHECK(menu.progressionRow == 6);
-    menu.press(Button::Next);
-    CHECK(menu.progressionTab == 1);
-    tap(265, 20);
-    CHECK(menu.progressionTab == 2);
+    tap(86, 220);
+    CHECK(menu.progressionRow == 0);
+    tap(166, 220);
+    CHECK(menu.progressionRow == 5);
+    for (int tab : {Menu::Miis, Menu::ByMods, Menu::Collections, Menu::MyScores}) {
+        menu.press(Button::Next);
+        CHECK(menu.progressionTab == tab);
+    }
+    menu.press(Button::Previous);
+    CHECK(menu.progressionTab == Menu::Collections);
+    for (int tab : {Menu::MyScores, Menu::Miis, Menu::ByMods, Menu::Collections}) {
+        tap(tab * 80 + 40, 20);
+        CHECK(menu.progressionTab == tab);
+    }
     menu.progressionRows(3);
     CHECK(tap(270, 220) == Action::NewCollection);
-    CHECK(tap(120, Menu::progressionTop + 2 * Menu::progressionStep + 8) == Action::OpenCollection);
+    CHECK(tap(120, rowY(2)) == Action::OpenCollection);
     menu.openCollection(0);
     menu.progressionRows(6);
-    CHECK(tap(90, Menu::progressionTop + Menu::progressionStep + 8) == Action::ToggleCollectionSong);
-    CHECK(tap(90, Menu::progressionTop + 2 * Menu::progressionStep + 8) == Action::RenameCollection);
-    CHECK(tap(90, Menu::progressionTop + 3 * Menu::progressionStep + 8) == Action::None);
-    CHECK(menu.progressionConfirmation == Action::DeleteCollection);
-    CHECK(tap(80, 153) == Action::None);
-    CHECK(menu.progressionConfirmation == Action::None);
-    menu.press(Button::Confirm);
-    CHECK(tap(241, 153) == Action::DeleteCollection);
-    CHECK(tap(88, Menu::progressionTop + 4 * Menu::progressionStep + 8) == Action::None);
-    CHECK(menu.press(Button::Confirm) == Action::RemoveCollectionSong);
-    CHECK(tap(29, 220) == Action::None);
+    CHECK(tap(270, 220) == Action::None);
+    CHECK(tap(90, rowY(1)) == Action::ToggleCollectionSong);
+    CHECK(tap(90, rowY(2)) == Action::RenameCollection);
+    menu.press(Button::Back);
     CHECK(menu.page == Page::Records);
-    CHECK(menu.progressionTab == 2);
+    CHECK(menu.progressionTab == Menu::Collections);
     CHECK(menu.progressionRow == 2);
     menu.press(Button::Back);
     CHECK(menu.page == Page::Library);
@@ -319,9 +323,63 @@ TEST_CASE("Progression - physical and touch controls reach scores, collection ac
 
     menu.show(Page::Stats);
     tap(156, 20);
-    CHECK(menu.progressionTab == 1);
+    CHECK(menu.progressionTab == Menu::History);
+    CHECK(tap(270, 220) == Action::None);
     menu.press(Button::Next);
-    CHECK(menu.progressionTab == 2);
+    CHECK(menu.progressionTab == Menu::Achievements);
+    menu.press(Button::Next);
+    CHECK(menu.progressionTab == Menu::Overview);
     menu.press(Button::Back);
     CHECK(menu.page == Page::Home);
+}
+
+TEST_CASE("Progression - deleting a collection and removing a song start on Cancel")
+{
+    Menu menu;
+    auto tap = [&](int column, int row) {
+        menu.touch(true, column, row);
+        return menu.touch(false, 0, 0);
+    };
+    auto rowY = [](int row) { return Menu::progressionTop + row * Menu::progressionStep + 8; };
+    menu.openCollection(0);
+    menu.progressionRows(6);
+    const struct { int row; Action action; } cases[] = {{3, Action::DeleteCollection}, {4, Action::RemoveCollectionSong}};
+    for (const auto& item : cases) {
+        auto ask = [&] {
+            CHECK(tap(90, rowY(item.row)) == Action::None);
+            REQUIRE(menu.progressionConfirmation == item.action);
+        };
+        ask();
+        CHECK(menu.press(Button::Confirm) == Action::None);
+        CHECK(menu.progressionConfirmation == Action::None);
+
+        ask();
+        CHECK(menu.press(Button::Right) == Action::None);
+        CHECK(menu.press(Button::Confirm) == item.action);
+        ask();
+        CHECK(menu.press(Button::Confirm) == Action::None);
+
+        ask();
+        menu.press(Button::Right);
+        CHECK(menu.press(Button::Back) == Action::None);
+        CHECK(menu.progressionConfirmation == Action::None);
+        CHECK(menu.page == Page::Collection);
+
+        ask();
+        menu.press(Button::Right);
+        menu.press(Button::Left);
+        CHECK(menu.press(Button::Confirm) == Action::None);
+
+        ask();
+        for (auto [column, row] : {std::pair{160, 160}, std::pair{90, 140}, std::pair{230, 190},
+                                  std::pair{29, 220}, std::pair{90, rowY(1)}}) {
+            CHECK(tap(column, row) == Action::None);
+            CHECK(menu.progressionConfirmation == item.action);
+        }
+        CHECK(tap(87, 163) == Action::None);
+        CHECK(menu.progressionConfirmation == Action::None);
+        ask();
+        CHECK(tap(232, 163) == item.action);
+        CHECK(menu.progressionConfirmation == Action::None);
+    }
 }
