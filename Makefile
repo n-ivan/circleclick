@@ -32,7 +32,7 @@ deploy: circleclick.3dsx
 
 ROMFS := build/romfs
 EMXX ?= $(if $(wildcard build/emsdk/upstream/emscripten/em++),build/emsdk/upstream/emscripten/em++,em++)
-WASM_SOURCES := wasm/Importer.cpp source/storage/Import.cpp source/beatmap/Beatmap.cpp \
+WASM_SOURCES := wasm/Importer.cpp source/storage/Import.cpp source/storage/Files.cpp source/beatmap/Beatmap.cpp \
                 source/beatmap/BeatmapParser.cpp source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp
 WEB_FILES := index.html style.css app.js worker.js logo.png
 WEB_TARGETS := $(ROMFS)/web/index.html $(ROMFS)/web/importer.js
@@ -227,7 +227,8 @@ test-images: build/image-test
 build/image-test: build/host/tests/main.o build/host/tests/images.o build/host/source/input/Controls.o \
                   source/graphics/Image.cpp source/graphics/Image.hpp \
                   source/graphics/TextureStore.cpp source/graphics/TextureStore.hpp source/graphics/ArtworkCache.cpp \
-                  source/graphics/ArtworkCache.hpp source/storage/CacheBudget.hpp Makefile
+                  source/graphics/ArtworkCache.hpp source/storage/CacheBudget.hpp \
+                  source/storage/Files.cpp source/storage/Files.hpp Makefile
 	mkdir -p build
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isource $(IMAGE_FLAGS) $(filter %.cpp %.o,$^) -o $@ -ljpeg -lpng -lz
 

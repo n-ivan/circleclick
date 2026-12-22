@@ -1,14 +1,13 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "gameplay/Spinner.hpp"
+#include "storage/Files.hpp"
 #include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <dirent.h>
 #include <string_view>
 #include <strings.h>
-#include <sys/stat.h>
 
 namespace practice {
 
@@ -388,30 +387,18 @@ bool Beatmap::load(const std::string& filename, bool full)
 
 namespace {
 
-mode_t fileMode(const std::string& path)
-{
-    struct stat info{};
-#ifdef __3DS__
-    return stat(path.c_str(), &info) ? 0 : info.st_mode;
-#else
-    return lstat(path.c_str(), &info) ? 0 : info.st_mode;
-#endif
-}
-
 void loadFolder(std::vector<Beatmap>& songs, const std::string& folder)
 {
-    auto directory = S_ISDIR(fileMode(folder)) ? opendir(folder.c_str()) : nullptr;
-    if (!directory)
+    if (files::kind(folder) != files::Kind::Directory)
         return;
-    while (auto item = readdir(directory)) {
-        if (!extension(item->d_name, ".osu"))
-            continue;
+    files::entries(folder, [&](std::string_view name) {
+        const std::string file(name);
+        const auto path = folder + "/" + file;
         Beatmap map;
-        auto path = folder + "/" + item->d_name;
-        if (S_ISREG(fileMode(path)) && map.load(path, false))
+        if (extension(file, ".osu") && files::kind(path) == files::Kind::File && map.load(path, false))
             songs.push_back(std::move(map));
-    }
-    closedir(directory);
+        return true;
+    });
 }
 
 void sortSongs(std::vector<Beatmap>& songs)
@@ -434,14 +421,13 @@ void sortSongs(std::vector<Beatmap>& songs)
 std::vector<Beatmap> scanSongs(const char* root)
 {
     std::vector<Beatmap> songs;
-    auto parent = S_ISDIR(fileMode(root)) ? opendir(root) : nullptr;
-    if (!parent)
+    if (files::kind(root) != files::Kind::Directory)
         return songs;
-    while (auto entry = readdir(parent)) {
-        if (entry->d_name[0] != '.')
-            loadFolder(songs, std::string(root) + "/" + entry->d_name);
-    }
-    closedir(parent);
+    files::entries(root, [&](std::string_view name) {
+        if (name.front() != '.')
+            loadFolder(songs, std::string(root) + "/" + std::string(name));
+        return true;
+    });
     sortSongs(songs);
     return songs;
 }

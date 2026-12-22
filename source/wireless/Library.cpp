@@ -2,12 +2,11 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "storage/Storage.hpp"
 #include "graphics/ArtworkCache.hpp"
+#include "storage/Files.hpp"
 #include "storage/Import.hpp"
 #include "storage/Players.hpp"
 
-#include <cerrno>
 #include <cstdio>
-#include <dirent.h>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -21,51 +20,12 @@ namespace {
 using Fields = std::map<std::string, std::string>;
 using Issue = practice::StorageChart::Issue;
 
-enum class File { Missing, Directory, Regular, Other };
-
-File inspect(const std::string& path, struct stat* result = nullptr)
-{
-    struct stat info{};
-#ifdef __3DS__
-    const int status = stat(path.c_str(), &info);
-#else
-    const int status = lstat(path.c_str(), &info);
-#endif
-    if (status)
-        return errno == ENOENT ? File::Missing : File::Other;
-    if (result)
-        *result = info;
-    if (S_ISDIR(info.st_mode))
-        return File::Directory;
-    return S_ISREG(info.st_mode) ? File::Regular : File::Other;
-}
-
-template<class Visit>
-bool entries(const std::string& directory, Visit visit)
-{
-    auto dir = opendir(directory.c_str());
-    if (!dir)
-        return false;
-    bool ok = true;
-    for (;;) {
-        errno = 0;
-        auto entry = readdir(dir);
-        if (!entry) {
-            ok = errno == 0;
-            break;
-        }
-        if (!visit(std::string_view(entry->d_name)))
-            break;
-    }
-    return closedir(dir) == 0 && ok;
-}
-
 bool listed(const std::string& directory, const std::string& id)
 {
-    if (inspect(directory) != File::Directory)
+    if (files::kind(directory) != files::Kind::Directory)
         return false;
     bool found = false;
-    return entries(directory, [&](std::string_view name) { return !(found = name == id); }) && found;
+    return files::entries(directory, [&](std::string_view name) { return !(found = name == id); }) && found;
 }
 
 std::size_t utf8Width(std::string_view value)
@@ -208,10 +168,10 @@ bool localAsset(const std::string& folder, const std::string& asset)
             path += '/';
             path.append(part);
             struct stat info{};
-            const auto kind = inspect(path, &info);
+            const auto kind = files::kind(path, &info);
             if (separator == relative.npos)
-                return kind == File::Regular && info.st_size > 0;
-            if (kind != File::Directory)
+                return kind == files::Kind::File && info.st_size > 0;
+            if (kind != files::Kind::Directory)
                 return false;
         } else if (separator == relative.npos) {
             return false;
@@ -298,7 +258,7 @@ Response library(const std::string& root, const std::atomic<bool>& stop)
     }
     json += "],\"archives\":[";
     const auto inbox = root + "/Import";
-    if (inspect(inbox) == File::Directory) {
+    if (files::kind(inbox) == files::Kind::Directory) {
         const auto archives = Import::scanArchives(inbox);
         if (!archives.error.empty())
             return error(500, archives.error);
@@ -306,7 +266,7 @@ Response library(const std::string& root, const std::atomic<bool>& stop)
         for (const auto& path : archives.paths) {
             const auto name = path.substr(inbox.size() + 1);
             struct stat info{};
-            if (!archiveId(name) || inspect(path, &info) != File::Regular)
+            if (!archiveId(name) || files::kind(path, &info) != files::Kind::File)
                 continue;
             if (!first)
                 json += ',';
@@ -330,15 +290,15 @@ Response artwork(const std::string& root, const Fields& args, const std::atomic<
         return error(400, "Invalid song ID.");
     const auto songs = root + "/Songs";
     const auto folder = songs + "/" + id;
-    if (!listed(songs, id) || inspect(folder) != File::Directory)
+    if (!listed(songs, id) || files::kind(folder) != files::Kind::Directory)
         return error(404, "Song not found.");
     Response result = error(404, "Artwork not found.");
-    const bool read = entries(folder, [&](std::string_view name) {
+    const bool read = files::entries(folder, [&](std::string_view name) {
         if (stop)
             return false;
         const std::string chart(name);
         const auto path = folder + "/" + chart;
-        if (!chartId(chart) || inspect(path) != File::Regular)
+        if (!chartId(chart) || files::kind(path) != files::Kind::File)
             return true;
         practice::Beatmap map;
         map.load(path, false);
@@ -356,10 +316,10 @@ Response artwork(const std::string& root, const Fields& args, const std::atomic<
 Response clearCache(const std::string& root)
 {
     const auto cache = root + "/cache";
-    const auto parent = inspect(cache);
-    if (parent == File::Missing)
+    const auto parent = files::kind(cache);
+    if (parent == files::Kind::Missing)
         return ok();
-    if (parent != File::Directory)
+    if (parent != files::Kind::Directory)
         return error(500, "Cannot open the cache directory.");
     practice::ArtworkCache artwork(root);
     return artwork.manage(0, true, {}) ? ok() : error(500, "Cannot clear the artwork cache.");
@@ -376,7 +336,7 @@ Response remove(const std::string& root, const Fields& args)
             return error(400, "Invalid archive ID.");
         const auto inbox = root + "/Import";
         const auto path = inbox + "/" + id;
-        if (!listed(inbox, id) || inspect(path) != File::Regular)
+        if (!listed(inbox, id) || files::kind(path) != files::Kind::File)
             return error(404, "Archive not found.");
         return !unlink(path.c_str()) ? ok() : error(500, "Cannot delete the archive.");
     }
@@ -387,12 +347,12 @@ Response remove(const std::string& root, const Fields& args)
             return error(400, "Invalid song or chart ID.");
         const auto songs = root + "/Songs";
         const auto folder = songs + "/" + song;
-        if (!listed(songs, song) || inspect(folder) != File::Directory)
+        if (!listed(songs, song) || files::kind(folder) != files::Kind::Directory)
             return error(404, "Song not found.");
         practice::Storage storage(root);
         if (kind == "song")
             return storage.removeFolder(song) ? ok() : error(500, "Cannot delete the song.");
-        if (!listed(folder, chart) || inspect(folder + "/" + chart) != File::Regular)
+        if (!listed(folder, chart) || files::kind(folder + "/" + chart) != files::Kind::File)
             return error(404, "Chart not found.");
         return storage.removeChart(song, chart) ? ok() : error(500, "Cannot delete the chart.");
     }
@@ -405,7 +365,7 @@ std::string libraryRoot(const std::string& root)
         return {};
     const auto last = root.find_last_not_of('/');
     const auto base = last == root.npos ? "/" : root.substr(0, last + 1);
-    return inspect(base) == File::Directory ? base : std::string{};
+    return files::kind(base) == files::Kind::Directory ? base : std::string{};
 }
 
 }
@@ -427,8 +387,8 @@ Response installStream(const std::string& root, const std::string& target, std::
         name[name.size() - 5] == '.' || name[name.size() - 5] == ' ')
         return error(400, "Invalid .osz filename.");
     const auto songs = base + "/Songs";
-    const auto location = inspect(songs);
-    if (location != File::Directory && location != File::Missing)
+    const auto location = files::kind(songs);
+    if (location != files::Kind::Directory && location != files::Kind::Missing)
         return error(500, "Cannot open the Songs directory.");
     if (stop)
         return error(503, "Wireless library stopped.");
