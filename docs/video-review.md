@@ -8,7 +8,7 @@ hardware comparison is done.
   and use the result to confirm the default quality.
 
 An earlier benchmark on an original 3DS held 59.8 fps at full depth and showed
-every frame of 30 fps video at 256×128 and 512×256. It used the older `CCB1`
+every frame of 512×256 video at 30 fps. It used the older `CCB1`
 streams. The current `CCV2` format, including Native 400×240, has only been
 measured in the Azahar emulator.
 

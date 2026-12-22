@@ -175,6 +175,7 @@ void Application::finishBenchmark()
 bool Application::benchmarkInput(u32 down)
 {
     auto& test = benchmark;
+    menu.tick(); // Finish the page fade, which normal menu input would do.
     if (test.phase == Benchmark::Stopping) {
         finishBenchmark();
         return true;
