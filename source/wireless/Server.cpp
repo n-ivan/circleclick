@@ -1,5 +1,6 @@
 #include "wireless/Server.hpp"
 #include "wireless/Library.hpp"
+#include "wireless/Status.hpp"
 #include "storage/Files.hpp"
 
 #include <algorithm>
@@ -527,13 +528,38 @@ void sendResponse(const Connection& socket, std::vector<char>& buffer, const Res
         sendFile(socket, buffer, response.status, response.file, response.type);
 }
 
+// The song folder an upload will create, as shown on the console.
+std::string songName(std::string_view target)
+{
+    const auto start = target.find("?name=");
+    if (start == std::string_view::npos)
+        return {};
+    target.remove_prefix(start + 6);
+    target = target.substr(0, target.find('&'));
+    auto value = [](char ch) { return digit(ch) ? ch - '0' : lower(ch) - 'a' + 10; };
+    std::string name;
+    for (std::size_t i = 0; i < target.size(); ++i) {
+        if (target[i] == '%' && i + 2 < target.size()) {
+            name += static_cast<char>(value(target[i + 1]) * 16 + value(target[i + 2]));
+            i += 2;
+        } else {
+            name += target[i];
+        }
+    }
+    if (name.size() > 4 && equalsIgnoreCase(std::string_view(name).substr(name.size() - 4), ".osz"))
+        name.resize(name.size() - 4);
+    return name;
+}
+
 void install(const Connection& socket, std::vector<char>& buffer, std::string_view prefix,
-             const std::string& root, const Request& request, std::atomic<bool>& stop)
+             const std::string& root, const Request& request, std::atomic<bool>& stop, Status& status)
 {
     auto remaining = request.length;
     auto pending = prefix.substr(0, static_cast<std::size_t>(std::min<std::uint64_t>(remaining, prefix.size())));
     const auto deadline = Clock::now() + 10min;
     int error = 0;
+    status.begin(songName(request.target), request.length);
+    status.receive(pending.size());
     const auto readExact = [&](void* destination, std::size_t size) {
         if (size > remaining || error || stop.load())
             return false;
@@ -547,6 +573,7 @@ void install(const Connection& socket, std::vector<char>& buffer, std::string_vi
                     return false;
                 }
                 pending = std::string_view(buffer.data(), static_cast<std::size_t>(count));
+                status.receive(pending.size());
             }
             const auto count = std::min(size, pending.size());
             std::memcpy(output, pending.data(), count);
@@ -559,6 +586,14 @@ void install(const Connection& socket, std::vector<char>& buffer, std::string_vi
     };
 
     const auto response = installStream(root, request.target, request.length, readExact, stop);
+    if (stop.load() && response.status != 200) {
+        status.cancel();
+        return;
+    }
+    // Before replying, so the console is up to date when the browser hears the result.
+    status.finish(error ? Status::Result::Failed :
+                  response.status == 200 ? Status::Result::Added :
+                  response.status == 409 ? Status::Result::Duplicate : Status::Result::Failed);
     if (stop.load())
         return;
     if (error)
@@ -595,6 +630,7 @@ struct Session {
     const std::string webPrefix;
     practice::ChartIndex& charts;
     std::atomic<bool>& stop;
+    Status& status;
     std::vector<char> buffer;
     PairLimit pairing;
     std::array<std::string, importerAssets.size()> etags;
@@ -675,7 +711,7 @@ struct Session {
             return;
         }
         if (upload) {
-            install(socket, buffer, prefix, root, request, stop);
+            install(socket, buffer, prefix, root, request, stop, status);
             return;
         }
         if (pair && request.length != 6) {
@@ -706,6 +742,7 @@ struct Session {
         } else if (!matchesSecret(body, code)) {
             sendError(socket, 401);
         } else {
+            status.pair();
             sendBody(socket, 200, "application/json", std::string("{\"token\":") + jsonString(token) + '}');
         }
     }
@@ -715,7 +752,7 @@ struct Session {
 
 bool serve(int listeningSocket, const std::string& host, const std::string& code,
            const std::string& token, const std::string& root, const std::string& webRoot,
-           std::atomic<bool>& stop, practice::ChartIndex charts)
+           std::atomic<bool>& stop, Status& status, practice::ChartIndex charts)
 {
     if (host.empty() || token.empty() || webRoot.empty() || code.size() != 6
         || !std::all_of(code.begin(), code.end(), digit))
@@ -725,7 +762,7 @@ bool serve(int listeningSocket, const std::string& host, const std::string& code
         return false;
 
     Session session{host, "http://" + host, code, token, root,
-                    webRoot.back() == '/' ? webRoot : webRoot + '/', charts, stop,
+                    webRoot.back() == '/' ? webRoot : webRoot + '/', charts, stop, status,
                     std::vector<char>(bufferSize), {}, {}};
     while (!stop.load()) {
         const short events = waitFor(listeningSocket, POLLIN, Clock::now() + 100ms, stop);

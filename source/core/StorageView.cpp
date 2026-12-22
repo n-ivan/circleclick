@@ -46,8 +46,11 @@ Action StorageView::confirm(Action action)
 
 Action StorageView::press(const Storage& storage, Button button)
 {
-    if (screen == Screen::Wireless)
-        return button == Button::Back ? Action::StopWireless : Action::None;
+    if (screen == Screen::Wireless && confirmation == Action::None) {
+        if (button != Button::Back)
+            return Action::None;
+        return receiving ? confirm(Action::StopWireless) : Action::StopWireless;
+    }
     if (confirmation != Action::None) {
         if (button == Button::Back) {
             confirmation = Action::None;

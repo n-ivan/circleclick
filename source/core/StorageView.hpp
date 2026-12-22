@@ -20,9 +20,10 @@ struct StorageView {
     int direction = 1;
     Action confirmation = Action::None;
     bool confirmYes = false;
+    bool receiving = false; // a song is arriving over wireless, so stopping asks first
 
     void showFolders(const Storage& storage);
-    void closeWireless() { screen = Screen::Overview; cancelTouch(); }
+    void closeWireless() { screen = Screen::Overview; confirmation = Action::None; cancelTouch(); }
     void refresh(const Storage& storage);
     Action press(const Storage& storage, Button button);
     Action touch(const Storage& storage, bool contact, int column, int row);

@@ -2,6 +2,7 @@
 
 #include "wireless/Library.hpp"
 #include "wireless/Server.hpp"
+#include "wireless/Status.hpp"
 
 #include <array>
 #include <chrono>
@@ -79,6 +80,7 @@ struct Server {
     std::string host;
     std::atomic<bool> stop{false};
     bool result = false;
+    wireless::Status status;
     int originalFlags;
     std::thread thread;
 
@@ -96,11 +98,31 @@ struct Server {
         fs::create_directory(sandbox.path / "web");
         thread = std::thread([this] {
             result = wireless::serve(listener.fd, host, code, token, sandbox.path.string(),
-                                     (sandbox.path / "web").string() + '/', stop);
+                                     (sandbox.path / "web").string() + '/', stop, status);
         });
     }
 
     ~Server() { finish(); }
+
+    wireless::Status::Snapshot shown() const
+    {
+        wireless::Status::Snapshot snapshot;
+        status.read(snapshot);
+        return snapshot;
+    }
+
+    // Waits for the server thread to catch up with what a client has sent.
+    bool waitForReceived(std::uint64_t bytes) const
+    {
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (std::chrono::steady_clock::now() < deadline) {
+            const auto now = shown();
+            if (now.receiving && now.received == bytes)
+                return true;
+            std::this_thread::sleep_for(5ms);
+        }
+        return false;
+    }
 
     void finish()
     {
@@ -436,4 +458,65 @@ TEST_CASE("Wireless times out incomplete headers and stops an in-progress upload
     CHECK(server.result);
     CHECK(fcntl(server.listener.fd, F_GETFL) == server.originalFlags);
     CHECK_FALSE(fs::exists(server.sandbox.path / ".wireless"));
+}
+
+TEST_CASE("Wireless reports pairing and each upload's progress and result")
+{
+    using Result = wireless::Status::Result;
+    Server server;
+    checkError(post(server, "/api/pair", plain, "654321"), 401);
+    CHECK_FALSE(server.shown().paired);
+    CHECK(post(server, "/api/pair", plain, code).status == 200);
+    CHECK(server.shown().paired);
+    CHECK_FALSE(server.shown().receiving);
+    CHECK(server.shown().last == Result::None);
+
+    {
+        Socket client;
+        server.connectClient(client);
+        const auto header = server.start("POST", installTarget) + auth + binary
+            + "Content-Length: " + std::to_string(streamBytes.size()) + "\r\n\r\n";
+        sendAll(client, header + streamBytes.substr(0, 1000));
+        REQUIRE(server.waitForReceived(1000));
+        CHECK(server.shown().song == "My Song");
+        CHECK(server.shown().total == streamBytes.size());
+        sendAll(client, std::string_view(streamBytes).substr(1000));
+        CHECK(readReply(client).status == 200);
+    }
+    auto shown = server.shown();
+    CHECK_FALSE(shown.receiving);
+    CHECK(shown.received == streamBytes.size());
+    CHECK(shown.added == 1);
+    CHECK(shown.last == Result::Added);
+    CHECK(shown.lastSong == "My Song");
+
+    post(server, "/api/install?name=duplicate.osz", auth + binary, streamBytes);
+    CHECK(server.shown().last == Result::Duplicate);
+    CHECK(server.shown().lastSong == "duplicate");
+
+    post(server, "/api/install?name=%E6%AD%8C.OSZ", auth + binary, "CCS1 damaged");
+    CHECK(server.shown().last == Result::Failed);
+    CHECK(server.shown().lastSong == "\xE6\xAD\x8C");
+
+    // The browser goes away halfway through.
+    checkError(requestReply(server, server.start("POST", installTarget) + auth + binary
+        + "Content-Length: 100\r\n\r\nCCS1"), 400);
+    shown = server.shown();
+    CHECK_FALSE(shown.receiving);
+    CHECK(shown.last == Result::Failed);
+    CHECK(shown.added == 1);
+}
+
+TEST_CASE("Wireless does not count an upload cut off by stopping")
+{
+    Server server;
+    Socket upload;
+    server.connectClient(upload);
+    sendAll(upload, server.start("POST", installTarget) + auth + binary + "Content-Length: 100\r\n\r\nCCS1");
+    REQUIRE(server.waitForReceived(4));
+    server.finish();
+    const auto shown = server.shown();
+    CHECK_FALSE(shown.receiving);
+    CHECK(shown.added == 0);
+    CHECK(shown.last == wireless::Status::Result::None);
 }

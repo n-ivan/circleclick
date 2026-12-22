@@ -416,6 +416,53 @@ TEST_CASE("Storage - wireless transfer opens from the overview and stays modal u
     CHECK(view.press(storage, Button::Back) == Action::CloseStorage);
 }
 
+TEST_CASE("Storage - stopping wireless asks first only while a song is arriving")
+{
+    Storage storage("unused");
+    StorageView view;
+    view.screen = StorageView::Screen::Wireless;
+    auto tap = [&](int column, int row) {
+        REQUIRE(view.touch(storage, true, column, row) == Action::None);
+        return view.touch(storage, false, 0, 0);
+    };
+    CHECK(view.press(storage, Button::Back) == Action::StopWireless);
+
+    view.receiving = true;
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    REQUIRE(view.confirmation == Action::StopWireless);
+    // Focus starts on Cancel, and B also cancels.
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(view.confirmation == Action::None);
+    view.press(storage, Button::Back);
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    CHECK(view.confirmation == Action::None);
+
+    view.press(storage, Button::Back);
+    view.press(storage, Button::Right);
+    CHECK(view.press(storage, Button::Confirm) == Action::StopWireless);
+    CHECK(view.screen == StorageView::Screen::Wireless);
+
+    CHECK(tap(60, StorageView::footer + 5) == Action::None);
+    CHECK(tap(80, 160) == Action::None);
+    CHECK(view.confirmation == Action::None);
+    CHECK(tap(60, StorageView::footer + 5) == Action::None);
+    CHECK(tap(240, 160) == Action::StopWireless);
+
+    // The question stays when the song finishes, so it can still be answered between songs.
+    view.press(storage, Button::Back);
+    view.receiving = false;
+    CHECK(view.confirmation == Action::StopWireless);
+    view.press(storage, Button::Right);
+    CHECK(view.press(storage, Button::Confirm) == Action::StopWireless);
+
+    // Ending the session for another reason drops the question.
+    view.receiving = true;
+    view.press(storage, Button::Back);
+    view.closeWireless();
+    CHECK(view.confirmation == Action::None);
+    CHECK(view.screen == StorageView::Screen::Overview);
+}
+
 TEST_CASE("Storage - startup removes interrupted imports and leaves everything else in Songs")
 {
     Fixture fixture;
