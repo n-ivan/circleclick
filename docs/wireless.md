@@ -16,6 +16,9 @@ requests, including artwork. The tab can remember the token across reloads.
 storage usage and artwork cache. Starting again generates fresh credentials.
 Closing a browser tab alone leaves the console listening.
 
+After pairing, a connecting screen stays up until the song list arrives. If
+the console can't be reached, choose **Try again** or **Enter a new code**.
+
 ## Manage music
 
 - **Library** shows installed folders. Search, sort, switch between cards

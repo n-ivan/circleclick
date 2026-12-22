@@ -146,7 +146,9 @@ export class Transfers {
   private wirePicker() {
     const picker = byId("input", "files");
     const dropZone = byId("div", "drop-zone");
-    byId("button", "pick-files").addEventListener("click", () => picker.click());
+    dropZone.addEventListener("click", (event) => {
+      if (event.target !== picker) picker.click();
+    });
     picker.addEventListener("change", () => {
       if (picker.files) this.add(picker.files);
       picker.value = "";
@@ -278,7 +280,9 @@ export class Transfers {
     } else if (preview.phase === "failed") {
       stats.append(element("p", "error", preview.error));
     } else {
-      stats.append(element("p", "muted", preview.phase === "preparing" ? "Preparing preview…" : "Waiting to prepare"));
+      const status = element("p", "muted", preview.phase === "preparing" ? "Preparing preview…" : "Waiting to prepare");
+      status.setAttribute("aria-busy", String(preview.phase === "preparing"));
+      stats.append(status);
     }
     const remove = button("×", "quiet remove-preview", () => this.removePreview(preview));
     remove.id = `preview-remove-${preview.id}`;
@@ -369,12 +373,12 @@ export class Transfers {
     const tone = job.phase === "failed" ? "error" : job.phase === "duplicate" ? "warning" : "muted";
     const status = element("p", tone, cancelling ? "Cancelling…" : description(job));
     details.append(status);
-    if (job.phase === "uploading") {
+    if (job.phase === "preparing" || job.phase === "uploading") {
       const meter = element("progress");
-      meter.setAttribute("aria-label", `Upload progress for ${job.title}`);
+      meter.setAttribute("aria-label", `Transfer progress for ${job.title}`);
       details.append(meter);
       this.progressNodes.set(job.id, { meter, status });
-      if (!cancelling) this.showProgress(job);
+      if (!cancelling && job.phase === "uploading") this.showProgress(job);
     }
     row.append(details);
     if (!finished(job) || job.file) {
@@ -467,6 +471,7 @@ export class Transfers {
       });
       job.phase = "done";
       job.file = undefined;
+      this.installed.add(destination(job.name));
     } catch (error) {
       if (controller.signal.aborted && this.api.token) {
         job.phase = "cancelled";
@@ -481,6 +486,8 @@ export class Transfers {
     }
     if (!job.file) job.stream = undefined;
     byId("p", "transfer-announcement").textContent = `${job.title}. ${description(job)}`;
+    // Show the result now. Reloading the library from the console can take a while.
+    this.changed();
     if (requested && this.api.token) await this.onInstallSettled();
     this.changed();
   }

@@ -26,7 +26,20 @@
   </header>
 
   <main>
-    <section id="pair" class="pair-panel panel" aria-labelledby="pair-title">
+    <!-- Shown first, so a slow page load never flashes the pairing form at a paired browser. -->
+    <section id="connecting" class="connecting">
+      <span class="spinner" aria-hidden="true"></span>
+      <div role="status">
+        <h1 id="connecting-title">Connecting to your 3DS</h1>
+        <p id="connecting-text"></p>
+      </div>
+      <div id="connecting-actions" class="actions" hidden>
+        <button type="button" id="connect-again" class="primary">Try again</button>
+        <button type="button" id="new-code" class="secondary">Enter a new code</button>
+      </div>
+    </section>
+
+    <section id="pair" class="pair-panel panel" aria-labelledby="pair-title" hidden>
       <h1 id="pair-title">Pair with your 3DS</h1>
       <p>Enter the six-digit code shown on the Wireless transfer screen.</p>
       <form id="pair-form">
@@ -67,7 +80,7 @@
           </div>
         </div>
         <div class="selection" id="song-selection" hidden>
-          <label><input type="checkbox" id="select-page"> Select this page</label>
+          <label><input type="checkbox" id="select-page"> <span id="select-page-label">Select all</span></label>
           <span id="selected-count" aria-live="polite"></span>
           <button type="button" id="delete-songs" class="danger" disabled>Delete selected</button>
         </div>

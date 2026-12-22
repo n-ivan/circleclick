@@ -6,70 +6,126 @@ export interface DeleteItem {
   target: DeleteTarget;
 }
 
+const artworkLimit = 64 * 1024 * 1024;
+
+/**
+ * Loads artwork as it scrolls into view. The console serves one request at a time, so pictures
+ * are kept and reused when a search, refresh or tab change draws the same songs again.
+ */
 class Thumbnails {
   private observer?: IntersectionObserver;
   private controller = new AbortController();
-  private pending = new Map<HTMLElement, string>();
-  private visible = new Set<HTMLElement>();
-  private urls: string[] = [];
-  private running = 0;
+  private nodes = new Map<string, HTMLElement>();
+  private visible = new Set<string>();
+  private loading = new Set<string>();
+  private cache = new Map<string, { image: HTMLImageElement; bytes: number }>();
+  private cached = 0;
 
   constructor(private readonly api: Api) {}
 
-  connect(artwork: Map<HTMLElement, string>) {
+  connect(artwork: Map<string, HTMLElement>) {
     this.disconnect();
-    this.pending = artwork;
-    if (!artwork.size) return;
+    this.nodes = artwork;
+    const songs = new Map<Element, string>();
+    for (const [song, node] of artwork) {
+      const saved = this.cache.get(song);
+      if (saved) {
+        // Move the song to the end so the least recently shown artwork goes first.
+        this.cache.delete(song);
+        this.cache.set(song, saved);
+        node.append(saved.image);
+      } else {
+        node.toggleAttribute("data-loading", true);
+        songs.set(node, song);
+      }
+    }
     if (typeof IntersectionObserver === "undefined") {
-      this.visible = new Set(artwork.keys());
+      this.visible = new Set(songs.values());
       this.load();
       return;
     }
     this.observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        const node = entry.target as HTMLElement;
-        if (entry.isIntersecting) this.visible.add(node);
-        else this.visible.delete(node);
+        const song = songs.get(entry.target)!;
+        if (entry.isIntersecting) this.visible.add(song);
+        else this.visible.delete(song);
       }
       this.load();
     }, { rootMargin: "120px" });
-    for (const node of artwork.keys()) this.observer.observe(node);
+    for (const node of songs.keys()) this.observer.observe(node);
   }
 
   disconnect() {
     this.observer?.disconnect();
     this.observer = undefined;
+    this.nodes = new Map();
+    this.visible.clear();
+  }
+
+  /** Drops artwork for songs that were removed or replaced. */
+  forget(changed: (song: string) => boolean) {
+    for (const song of [...this.cache.keys()]) if (changed(song)) this.drop(song);
+  }
+
+  clear() {
     this.controller.abort();
     this.controller = new AbortController();
-    this.pending.clear();
-    this.visible.clear();
-    for (const url of this.urls) URL.revokeObjectURL(url);
-    this.urls = [];
+    this.loading.clear();
+    this.forget(() => true);
+  }
+
+  private drop(song: string) {
+    const saved = this.cache.get(song);
+    if (!saved) return;
+    URL.revokeObjectURL(saved.image.src);
+    this.cached -= saved.bytes;
+    this.cache.delete(song);
   }
 
   private load() {
-    for (const node of this.visible) {
-      if (this.running >= 2) return;
-      this.visible.delete(node);
-      const song = this.pending.get(node);
-      if (song === undefined) continue;
-      this.pending.delete(node);
-      this.observer?.unobserve(node);
-      const signal = this.controller.signal;
-      this.running++;
-      void this.api.artwork(song, signal).then((art) => {
-        if (!art || signal.aborted) return;
-        const url = URL.createObjectURL(art);
-        this.urls.push(url);
-        const image = element("img");
-        image.src = url;
-        image.alt = "";
-        image.decoding = "async";
-        node.append(image);
-      }).catch(() => {}).finally(() => {
-        this.running--;
+    for (const song of this.visible) {
+      if (this.loading.size >= 2) return;
+      if (this.loading.has(song)) continue;
+      this.visible.delete(song);
+      const node = this.nodes.get(song);
+      if (node) this.observer?.unobserve(node);
+      void this.fetch(song);
+    }
+  }
+
+  private async fetch(song: string) {
+    const { signal } = this.controller;
+    this.loading.add(song);
+    try {
+      const art = await this.api.artwork(song, signal);
+      if (!art || signal.aborted) return;
+      const image = element("img", "fresh");
+      image.src = URL.createObjectURL(art);
+      image.alt = "";
+      image.addEventListener("animationend", () => image.classList.remove("fresh"), { once: true });
+      try {
+        await image.decode();
+        signal.throwIfAborted();
+      } catch (error) {
+        URL.revokeObjectURL(image.src);
+        throw error;
+      }
+      this.cache.set(song, { image, bytes: art.size });
+      this.cached += art.size;
+      for (const old of [...this.cache.keys()]) {
+        if (this.cached <= artworkLimit) break;
+        if (!this.nodes.has(old)) this.drop(old);
+      }
+      this.nodes.get(song)?.append(image);
+    } catch {
+      // The placeholder stays, and the next redraw tries again.
+    } finally {
+      if (!signal.aborted) {
+        this.loading.delete(song);
+        this.visible.delete(song);
+        this.nodes.get(song)?.removeAttribute("data-loading");
         this.load();
-      });
+      }
     }
   }
 }
@@ -83,7 +139,6 @@ export class LibraryView {
   private chartSelection = new Set<string>();
   private visibleSongs: Song[] = [];
   private shown = false;
-  private loaded = false;
   private detailsId?: string;
   private page = 0;
   private layout = "grid";
@@ -130,8 +185,11 @@ export class LibraryView {
   }
 
   setData(data?: Library) {
-    this.loaded = Boolean(data);
+    const sizes = new Map(this.songs.map((song) => [song.id, song.bytes]));
     this.songs = data?.songs ?? [];
+    const current = new Map(this.songs.map((song) => [song.id, song.bytes]));
+    if (data) this.thumbs.forget((id) => !current.has(id) || current.get(id) !== sizes.get(id));
+    else this.thumbs.clear();
     const ids = new Set(this.songs.map((song) => song.id));
     this.selected = new Set([...this.selected].filter((id) => ids.has(id)));
     if (this.shown) this.render();
@@ -179,18 +237,17 @@ export class LibraryView {
     const pages = Math.max(1, Math.ceil(songs.length / pageSize));
     this.page = Math.min(Math.max(0, this.page), pages - 1);
     this.visibleSongs = songs.slice(this.page * pageSize, (this.page + 1) * pageSize);
-    byId("p", "library-count").textContent = this.loaded
-      ? `${songs.length === this.songs.length ? count(songs.length, "song") : `${songs.length} of ${count(this.songs.length, "song")}`} on your 3DS`
-      : "Songs on your 3DS";
+    byId("p", "library-count").textContent = `${songs.length === this.songs.length ? count(songs.length, "song")
+      : `${songs.length} of ${count(this.songs.length, "song")}`} on your 3DS`;
+    byId("span", "select-page-label").textContent = pages > 1 ? "Select this page" : "Select all";
     byId("div", "pagination").hidden = pages <= 1;
     byId("span", "page-label").textContent = `Page ${this.page + 1} of ${pages}`;
     byId("button", "previous-page").disabled = this.page === 0;
     byId("button", "next-page").disabled = this.page + 1 === pages;
     this.updateSelection();
-    const artwork = new Map<HTMLElement, string>();
+    const artwork = new Map<string, HTMLElement>();
     if (!this.visibleSongs.length) {
-      if (!this.loaded) empty(this.host, "Library unavailable", "Refresh to load your songs.", true);
-      else if (this.songs.length) empty(this.host, "No matching songs", "Try another title, artist, or difficulty.", true);
+      if (this.songs.length) empty(this.host, "No matching songs", "Try another title, artist, or difficulty.", true);
       else empty(this.host, "No songs installed", "Add beatmaps from the Import tab.", true);
     } else {
       this.host.replaceChildren(...this.visibleSongs.map((song) => this.card(song, artwork)));
@@ -218,11 +275,11 @@ export class LibraryView {
     return { label: song.title || song.id, target: { kind: "song", song: song.id } };
   }
 
-  private card(song: Song, artwork: Map<HTMLElement, string>): HTMLElement {
+  private card(song: Song, artwork: Map<string, HTMLElement>): HTMLElement {
     const card = element("article", "panel song");
     const art = element("span", "art");
     art.setAttribute("aria-hidden", "true");
-    if (song.art) artwork.set(art, song.id);
+    if (song.art) artwork.set(song.id, art);
     const main = element("div", "song-main");
     const title = element("h3");
     const label = song.title || song.id;

@@ -15,8 +15,10 @@ exercises valid and invalid archives, metadata, asset preservation, filtering,
 stream lengths and CRC32 checksums. The host tests also cover corruption, interrupted
 uploads, path conflicts, cleanup and retry without overwriting an existing song.
 It also converts numbered clips from `web/fixtures` and checks every frame,
-then prepares a song over plain HTTP in Chrome or Chromium. Set `CHROME` to use
-a specific browser. Without one the browser check is skipped, except in CI.
+then prepares a song over plain HTTP in Chrome or Chromium. The page test pairs
+with a pretend console and checks loading, failed connections and artwork reuse.
+Set `CHROME` to use a specific browser. Without one the browser checks are
+skipped, except in CI.
 Run `npm --prefix web run check` to repeat the strict type check.
 
 Use [make manager](wireless.md#local-development) with disposable files,

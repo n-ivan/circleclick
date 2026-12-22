@@ -70,8 +70,8 @@ export class Api {
     return this.textPost<{ token: string }>("/api/pair", code, "");
   }
 
-  async library(): Promise<Library> {
-    return (await this.request("/api/library")).json();
+  async library(signal: AbortSignal): Promise<Library> {
+    return (await this.request("/api/library", { signal })).json();
   }
 
   async artwork(song: string, signal: AbortSignal): Promise<Blob | undefined> {
