@@ -5,9 +5,6 @@ gameplay for Nintendo 3DS. Use the touch screen like a drawing tablet and
 watch the playfield in stereoscopic 3D, or tap the circles directly.
 Bring your own beatmaps and play offline on an original or New 3DS.
 
-> **Release pending.** The download links and FBI code will work once the
-> first public release is available. For now, use the [build instructions](#build-from-source).
-
 **[Download CIA](https://github.com/n-ivan/circleclick/releases/latest/download/circleclick.cia)**
 · **[Download 3DSX](https://github.com/n-ivan/circleclick/releases/latest/download/circleclick.3dsx)**
 · [Release notes](https://github.com/n-ivan/circleclick/releases/latest)
