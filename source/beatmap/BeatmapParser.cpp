@@ -37,6 +37,13 @@ std::string_view trim(std::string_view text)
     return text.substr(first, text.find_last_not_of(" \t") - first + 1);
 }
 
+void trimEnd(char* text)
+{
+    auto length = std::strlen(text);
+    while (length && (text[length - 1] == ' ' || text[length - 1] == '\t'))
+        text[--length] = 0;
+}
+
 int numberField(std::string_view text, int fallback = 0)
 {
     text = trim(text);
@@ -201,6 +208,7 @@ bool Beatmap::load(const std::string& filename, bool full)
             break;
         }
         line[std::strcspn(line, "\r\n")] = 0;
+        trimEnd(line);
         char* text = line + std::strspn(line, " \t");
         if (!std::strncmp(text, "\xef\xbb\xbf", 3))
             text += 3;
@@ -310,6 +318,7 @@ bool Beatmap::load(const std::string& filename, bool full)
                 background = relativeFile(folder, name);
         } else if (auto colon = std::strchr(text, ':')) {
             *colon++ = 0;
+            trimEnd(text);
             colon += std::strspn(colon, " \t");
             if (!std::strcmp(text, "AudioFilename")) audio = relativeFile(folder, colon);
             else if (section == "[General]" && !std::strcmp(text, "SampleSet")) {
