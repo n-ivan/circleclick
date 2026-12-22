@@ -16,14 +16,15 @@ stream lengths and CRC32 checksums. The host tests also cover corruption, interr
 uploads, path conflicts, cleanup and retry without overwriting an existing song.
 It also converts numbered clips from `web/fixtures` and checks every frame,
 then prepares a song over plain HTTP in Chrome or Chromium. The page test pairs
-with a pretend console and checks loading, failed connections and artwork reuse.
+with a pretend console and checks loading, failed connections, artwork reuse and
+settings for each song.
 Set `CHROME` to use a specific browser. Without one the browser checks are
 skipped, except in CI.
 Run `npm --prefix web run check` to repeat the strict type check.
 
 Use [make manager](wireless.md#local-development) with disposable files,
 then repeat on a 3DS. Try an incorrect code followed by the displayed code.
-Drop two sets into Import, review artwork and sizes, cancel one upload and
+Drop two sets into Import, give one different settings, cancel one upload and
 retry it. Check duplicate handling, search, both layouts, a difficulty
 deletion and confirmed bulk removal. Check that clearing cache and deleting
 an archive leave installed songs and records intact. Stop with B mid-upload,

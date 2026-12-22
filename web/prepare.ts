@@ -7,7 +7,14 @@ export interface Options {
   optimizeArtwork: boolean;
 }
 
+/** Optional files found in the archive, whether or not they were kept. */
+export interface Contents {
+  video: boolean;
+  storyboard: boolean;
+}
+
 export interface Prepared {
+  contents: Contents;
   title: string;
   artist: string;
   difficulties: number;

@@ -26,15 +26,20 @@ the console can't be reached, choose **Try again** or **Enter a new code**.
   Review the names in the confirmation before deleting anything. Chart
   deletion leaves shared files. Song deletion removes the whole folder,
   including any extra files in it. Records and settings stay on the card.
-- **Import** accepts one or more local `.osz` files. Choose filtering and
-  artwork options and review the sizes before sending. Video files and
-  standalone `.osb` scripts are skipped by default. Artwork optimization
-  scales down large JPEG and PNG backgrounds to fit 800 × 480 and keeps
-  the original when conversion fails or saves no bytes.
-- **Transfers** shows progress, cancellations and retries. Keep the tab
-  open until installation completes. If the connection drops after upload,
-  refresh Library before retrying. The console might already have installed
-  the song. An existing destination folder is never overwritten.
+- **Import** sends local `.osz` files. Drop them anywhere on the page or
+  choose them. Each song stays in one row while it is read, sent and
+  installed. **Settings** on a row changes only that song, and **Use for all
+  songs** copies its choices to every song you haven't sent yet. By default
+  videos and standalone `.osb` scripts are left out and large artwork is
+  shrunk. The video and storyboard choices appear only when the archive
+  contains one. Shrinking scales JPEG and PNG backgrounds to fit 800 × 480
+  and keeps the original when conversion fails or saves no bytes.
+
+  **Send** works before every song is ready. Each one uploads as soon as it
+  has been prepared. Keep the tab open until they say **Installed**. You can
+  cancel, retry or add more songs meanwhile. If the connection drops after
+  upload, refresh Library before retrying. The console might already have
+  installed the song. An existing destination folder is never overwritten.
 - **Storage** shows SD usage and lets you clear cached artwork or remove
   old archives from the SD Import folder. Deleting an archive leaves its
   installed songs intact. Bulk actions run sequentially. Earlier successful
@@ -42,15 +47,15 @@ the console can't be reached, choose **Try again** or **Enter a new code**.
 
 ## Video backgrounds
 
-On **Import**, uncheck **Skip videos**, choose a quality and select the
-original `.osz`. Keep the tab open until **Video ready**, review the actual
-transfer size and send. The sizes below assume every frame changes completely.
+On **Import**, add the original `.osz`, open its **Settings** and choose a
+**Video background** quality. The row shows the actual size once the movie is
+converted. The sizes below assume every frame changes completely.
 Reusing unchanged tiles reduces both transfer and storage by a content-dependent amount.
 
 | Quality | Resolution | Video fps | Approx. maximum MiB/min |
 | --- | --- | ---: | ---: |
 | Saver | 256×128 | 15 | 14.1 |
-| Balanced (default) | 256×128 | 30 | 28.1 |
+| Balanced | 256×128 | 30 | 28.1 |
 | Native | 400×240 | 30 | 82.6 |
 | Large | 512×256 | 30 | 112.5 |
 
@@ -63,7 +68,7 @@ The worker decodes with [its own FFmpeg build](../wasm/API.md#video-decoder),
 downloaded from the console (about 1.4 MB) the first time a song needs it. It
 opens H.264, MPEG-1/2/4, DivX, Xvid, FLV, WMV, VP6, VP8, VP9 and Theora movies
 in any browser, even in a hidden tab. If it can't open one, such as HEVC or
-AV1, the preview says **Unsupported video skipped** and you can still send the
+AV1, the row says the video can't be converted and you can still send the
 charts with still artwork.
 
 The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.

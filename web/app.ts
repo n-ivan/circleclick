@@ -1,9 +1,9 @@
 import { Api, ApiError, type Library } from "./api";
 import { byId, bytes, count, element, empty, errorText } from "./dom";
 import { deleteButton, LibraryView, selectionRows, type DeleteItem } from "./library";
-import { Transfers } from "./transfers";
+import { Imports } from "./imports";
 
-type Page = "library" | "import" | "transfers" | "storage";
+type Page = "library" | "import" | "storage";
 
 const sessionKey = "circleclick-wireless-token";
 const tabs = document.querySelector<HTMLElement>(".tabs")!;
@@ -30,7 +30,7 @@ let deleting = false;
 
 const api = new Api(expire);
 const library = new LibraryView(api, confirmDelete);
-const transfers = new Transfers(api, canSend, () => showPage("transfers"), syncControls, () => refresh(false));
+const imports = new Imports(api, canSend, () => showPage("import"), syncControls, () => refresh(false));
 
 function persist(token: string) {
   api.token = token;
@@ -91,7 +91,7 @@ function forget(message = "") {
   data = undefined;
   connection = "waiting";
   library.setData(undefined);
-  transfers.setLibrary([]);
+  imports.setLibrary([]);
   showScreen();
   pairCode.value = "";
   pairError.textContent = message;
@@ -121,7 +121,7 @@ function canSend() {
 }
 
 function canDelete() {
-  return canSend() && !transfers.installing && !transfers.activeCount;
+  return canSend() && !imports.installing && !imports.activeCount;
 }
 
 function updateDevice() {
@@ -132,6 +132,7 @@ function updateDevice() {
     offline: "3DS unreachable",
   };
   byId("div", "device").dataset.connection = connection;
+  byId("button", "reconnect").hidden = connection !== "offline";
   byId("span", "connection").textContent = deleting ? "Deleting…" :
     refreshPending && connection === "online" ? "Updating…" : status[connection];
   const free = byId("small", "device-free");
@@ -147,13 +148,13 @@ function syncControls() {
     control.disabled = blocked || control.hasAttribute("data-empty");
   }
   for (const control of refreshButtons) {
-    control.disabled = Boolean(refreshPending) || deleting || transfers.installing;
+    control.disabled = Boolean(refreshPending) || deleting || imports.installing;
     control.setAttribute("aria-busy", String(Boolean(refreshPending)));
   }
   const queueCount = byId("span", "queue-count");
-  queueCount.hidden = !transfers.activeCount;
-  queueCount.textContent = String(transfers.activeCount);
-  transfers.syncControls();
+  queueCount.hidden = !imports.activeCount;
+  queueCount.textContent = String(imports.activeCount);
+  imports.syncControls();
 }
 
 function showNotice(message: string, tone: "info" | "busy" | "error" = "info") {
@@ -179,7 +180,7 @@ function refresh(manual: boolean): Promise<void> {
       if (first) showScreen();
       library.setData(next);
       renderStorage();
-      transfers.setLibrary(next.songs.map((song) => song.id), next.usage.free);
+      imports.setLibrary(next.songs.map((song) => song.id), next.usage.free);
       if (manual) showNotice("Library and storage updated.");
     } catch (error) {
       if (signal.aborted) return;
