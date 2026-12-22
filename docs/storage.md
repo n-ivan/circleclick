@@ -55,9 +55,9 @@ and backup failure separately. Retry the reset to update the backup.
 
 ## Import integration
 
-The music decoder
-and artwork worker stop before storage management begins. The app rescans
-the shared song library after import and refreshes the displayed usage.
+The music decoder and artwork worker stop before storage management begins.
+The app rescans the shared song library after import and refreshes the
+displayed usage.
 
 ## Verification
 
