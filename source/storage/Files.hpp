@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -27,6 +28,16 @@ Kind kind(const std::string& path, struct stat* info = nullptr);
 // Visits each name except "." and "..". Returning false from visit stops early without
 // counting as an error. The result says whether the directory could be read.
 bool entries(const std::string& directory, const std::function<bool(std::string_view)>& visit);
+
+struct Entry {
+    std::string_view name;
+    Kind kind;
+    std::uint64_t bytes; // Zero unless this is a file.
+};
+
+// Like entries, but includes each item's type and size. The console reads these with the names,
+// which avoids a slow SD lookup for every file.
+bool list(const std::string& directory, const std::function<bool(const Entry&)>& visit);
 
 // Creates missing parents too. An existing link is refused.
 bool ensureDirectory(std::string path);

@@ -9,6 +9,7 @@
 namespace practice {
 
 struct Controls;
+class ChartIndex;
 
 struct StorageChart {
     std::string file, name;
@@ -36,7 +37,8 @@ public:
     explicit Storage(std::string root) : root(std::move(root)) {}
     // Pass songBytes when the size of Songs is already known, to avoid walking every song.
     StorageUsage usage(const std::string& playerRoot = {}, std::optional<std::uint64_t> songBytes = {}) const;
-    bool scan();
+    // An index supplies charts it already knows and collects the rest.
+    bool scan(ChartIndex* index = nullptr);
     // Updates one folder after a change. The result matches a full scan.
     bool rescan(const std::string& name);
     bool resetAppData();
@@ -47,6 +49,8 @@ public:
     bool removeInterruptedImports() const;
 
     std::vector<StorageFolder> folders;
+    // Everything in Songs as of the last scan, including files that belong to no listed folder.
+    std::uint64_t songBytes = 0;
 
 private:
     std::string root;

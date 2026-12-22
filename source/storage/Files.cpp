@@ -3,6 +3,9 @@
 #include <cerrno>
 #include <dirent.h>
 #include <unistd.h>
+#ifdef __3DS__
+#include <3ds/archive.h>
+#endif
 
 namespace files {
 
@@ -27,7 +30,10 @@ Kind kind(const std::string& path, struct stat* result)
     return S_ISDIR(info.st_mode) ? Kind::Directory : Kind::Other;
 }
 
-bool entries(const std::string& directory, const std::function<bool(std::string_view)>& visit)
+namespace {
+
+template<class Visit>
+bool visitEntries(const std::string& directory, Visit visit)
 {
     auto dir = opendir(directory.c_str());
     if (!dir)
@@ -41,10 +47,42 @@ bool entries(const std::string& directory, const std::function<bool(std::string_
             break;
         }
         const std::string_view name(entry->d_name);
-        if (name != "." && name != ".." && !visit(name))
+        if (name != "." && name != ".." && !visit(dir, name))
             break;
     }
     return closedir(dir) == 0 && ok;
+}
+
+}
+
+bool entries(const std::string& directory, const std::function<bool(std::string_view)>& visit)
+{
+    return visitEntries(directory, [&](DIR*, std::string_view name) { return visit(name); });
+}
+
+bool list(const std::string& directory, const std::function<bool(const Entry&)>& visit)
+{
+    return visitEntries(directory, [&](DIR* dir, std::string_view name) {
+        Entry entry{name, Kind::Other, 0};
+#ifdef __3DS__
+        // readdir drops the size, but libctru still holds the entry it came from.
+        const auto archive = static_cast<const archive_dir_t*>(dir->dirData->dirStruct);
+        if (archive->magic == ARCHIVE_DIRITER_MAGIC) {
+            const auto& item = archive->entry_data[archive->index];
+            entry.kind = item.attributes & FS_ATTRIBUTE_DIRECTORY ? Kind::Directory : Kind::File;
+            if (entry.kind == Kind::File)
+                entry.bytes = item.fileSize;
+            return visit(entry);
+        }
+#else
+        static_cast<void>(dir);
+#endif
+        struct stat info{};
+        entry.kind = kind(directory + "/" + std::string(name), &info);
+        if (entry.kind == Kind::File)
+            entry.bytes = info.st_size;
+        return visit(entry);
+    });
 }
 
 bool ensureDirectory(std::string path)

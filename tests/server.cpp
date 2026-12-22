@@ -207,7 +207,7 @@ void checkError(const Reply& reply, int status)
 namespace wireless {
 
 Response handle(const std::string& root, const std::string& method, const std::string& target,
-                const std::string& body, std::atomic<bool>&)
+                const std::string& body, practice::ChartIndex&, std::atomic<bool>&)
 {
     if (method == "GET" && target == "/api/library" && body.empty())
         return {200, library, {}, "application/json"};

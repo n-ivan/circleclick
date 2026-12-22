@@ -1,4 +1,6 @@
 #include <doctest/doctest.h>
+#include "beatmap/BeatmapParser.hpp"
+#include "storage/ChartIndex.hpp"
 #include "wireless/Library.hpp"
 
 #include <cstdint>
@@ -20,6 +22,7 @@ struct Fixture {
     fs::path base;
     fs::path root;
     std::atomic<bool> stop{false};
+    practice::ChartIndex charts;
 
     Fixture()
     {
@@ -49,7 +52,7 @@ struct Fixture {
     wireless::Response request(const std::string& method, const std::string& target,
                                const std::string& body = {})
     {
-        return wireless::handle(root.string(), method, target, body, stop);
+        return wireless::handle(root.string(), method, target, body, charts, stop);
     }
 
     wireless::Response install(const std::string& name, std::string_view bytes,
@@ -178,6 +181,54 @@ TEST_CASE("Wireless library names songs from a playable chart and keeps details 
     CHECK(contains(response.body, "\"art\":true,\"charts\":[{\"id\":\"good.osu\",\"name\":\"Good\""));
     CHECK(contains(response.body, "\"id\":\"broken.osu\",\"name\":\"Broken\""));
     CHECK(contains(response.body, "\"id\":\"Unplayable\",\"title\":\"Lonely\",\"artist\":\"Lonely artist\""));
+}
+
+TEST_CASE("Wireless library lists charts it already knows without reading them again")
+{
+    Fixture fixture;
+    fixture.write("Songs/Known/song.ogg", "audio");
+    fixture.write("Songs/Known/art/Cover.PNG", "image");
+    fixture.write("Songs/Known/easy.osu", chart);
+    fixture.write("Songs/Broken/bad.osu", "corrupt");
+    fixture.write("Songs/loose.txt", "extra");
+    fixture.write("Songs/.hidden/file", "extra");
+    const auto cold = fixture.request("GET", "/api/library").body;
+    const auto songs = (fixture.root / "Songs").string();
+
+    SUBCASE("After the first request") {}
+    SUBCASE("From the songs the game has loaded")
+    {
+        fixture.charts = practice::ChartIndex(practice::scanSongs(songs.c_str()), songs);
+    }
+    const auto path = fixture.root / "Songs/Known/easy.osu";
+    fs::permissions(path, fs::perms::none);
+    CHECK(fixture.request("GET", "/api/library").body == cold);
+    CHECK(fixture.request("GET", "/api/art?song=Known").status == 200);
+    fs::permissions(path, fs::perms::owner_all);
+
+    fs::remove(fixture.root / "Songs/Known/song.ogg");
+    CHECK(contains(fixture.request("GET", "/api/library").body, "Audio missing or empty"));
+}
+
+TEST_CASE("Wireless library notices charts that change")
+{
+    Fixture fixture;
+    const auto named = [](std::string title) {
+        auto text = chart;
+        return text.replace(text.find("A \"song\""), 8, title);
+    };
+    fixture.write("Songs/One/song.ogg", "audio");
+    fixture.write("Songs/One/easy.osu", chart);
+    REQUIRE(contains(fixture.request("GET", "/api/library").body, "\"title\":\"A "));
+
+    SUBCASE("Edited to another size") { fixture.write("Songs/One/easy.osu", named("Longer title")); }
+    SUBCASE("Deleted and replaced by one of the same size")
+    {
+        REQUIRE(fixture.request("POST", "/api/delete", "kind=song&song=One").status == 200);
+        const auto text = named("Longer t");
+        REQUIRE(fixture.install("One.osz", stream({{"song.ogg", "audio"}, {"easy.osu", text}})).status == 200);
+    }
+    CHECK(contains(fixture.request("GET", "/api/library").body, "\"title\":\"Longer t"));
 }
 
 TEST_CASE("Wireless library deletes selected entries and clears only generated artwork cache files")

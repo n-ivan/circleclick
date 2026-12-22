@@ -405,11 +405,11 @@ void loadFolder(std::vector<Beatmap>& songs, const std::string& folder)
 {
     if (files::kind(folder) != files::Kind::Directory)
         return;
-    files::entries(folder, [&](std::string_view name) {
-        const std::string file(name);
+    files::list(folder, [&](const files::Entry& entry) {
+        const std::string file(entry.name);
         const auto path = folder + "/" + file;
         Beatmap map;
-        if (extension(file, ".osu") && files::kind(path) == files::Kind::File && map.load(path, false))
+        if (extension(file, ".osu") && entry.kind == files::Kind::File && map.load(path, false))
             songs.push_back(std::move(map));
         return true;
     });

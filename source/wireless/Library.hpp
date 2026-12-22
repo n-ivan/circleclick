@@ -6,6 +6,10 @@
 #include <functional>
 #include <string>
 
+namespace practice {
+class ChartIndex;
+}
+
 namespace wireless {
 
 struct Response {
@@ -19,6 +23,6 @@ Response installStream(const std::string& root, const std::string& target, std::
                        const std::function<bool(void*, std::size_t)>& readExact, std::atomic<bool>& stop);
 
 Response handle(const std::string& root, const std::string& method, const std::string& target,
-                const std::string& body, std::atomic<bool>& stop);
+                const std::string& body, practice::ChartIndex& charts, std::atomic<bool>& stop);
 
 }

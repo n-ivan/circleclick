@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <unistd.h>
 #include <vector>
 
@@ -85,6 +86,22 @@ TEST_CASE("Files - listing skips the folder itself and can stop early without fa
     int visits = 0;
     CHECK(files::entries(fixture.path(""), [&](std::string_view) { return ++visits < 2; }));
     CHECK(visits == 2);
+}
+
+TEST_CASE("Files - listing with details reports each type and size")
+{
+    Fixture fixture;
+    fixture.write("song.mp3", "audio");
+    fs::create_directory(fixture.path("folder"));
+    fs::create_symlink("song.mp3", fixture.path("link"));
+    std::map<std::string, std::pair<files::Kind, std::uint64_t>> found;
+    REQUIRE(files::list(fixture.path(""), [&](const files::Entry& entry) {
+        found[std::string(entry.name)] = {entry.kind, entry.bytes};
+        return true;
+    }));
+    CHECK(found == decltype(found){{"song.mp3", {files::Kind::File, 5}},
+                                   {"folder", {files::Kind::Directory, 0}},
+                                   {"link", {files::Kind::Other, 0}}});
 }
 
 TEST_CASE("Files - replacing keeps the previous version and leaves it alone on failure")

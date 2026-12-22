@@ -57,7 +57,7 @@ WirelessMode::~WirelessMode()
     close();
 }
 
-const char* WirelessMode::start()
+const char* WirelessMode::start(const std::vector<Beatmap>& songs)
 {
     stop = false;
     if (!credentials(code, token))
@@ -120,10 +120,12 @@ const char* WirelessMode::start()
         return fail("Could not read the wireless address");
     host = std::string(ip) + ":" + std::to_string(ntohs(address.sin_port));
 
+    charts = ChartIndex(songs, paths::songs);
     worker = threadCreate([](void* context) {
         auto& session = *static_cast<WirelessMode*>(context);
         const bool ok = wireless::serve(session.listener, session.host, session.code,
-                                        session.token, paths::root, webRoot, session.stop);
+                                        session.token, paths::root, webRoot, session.stop,
+                                        std::move(session.charts));
         threadExit(ok ? 0 : 1);
     }, this, 128 * 1024, 0x32, -1, false);
     if (!worker)
@@ -168,6 +170,7 @@ void WirelessMode::release()
         std::free(socBuffer);
         socBuffer = nullptr;
     }
+    charts = {};
     host.clear();
     code.clear();
     token.clear();
