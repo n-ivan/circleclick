@@ -4,7 +4,7 @@ Run from the repository root with Emscripten and its zlib port available.
 
 ```sh
 em++ -std=c++17 -O2 -Isource wasm/Importer.cpp wasm/Video.cpp source/storage/Import.cpp \
-  source/beatmap/Beatmap.cpp source/beatmap/BeatmapParser.cpp \
+  source/storage/Files.cpp source/beatmap/Beatmap.cpp source/beatmap/BeatmapParser.cpp \
   source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp \
   --use-port=zlib -sMODULARIZE=1 -sEXPORT_NAME=createImporter \
   -sEXPORTED_FUNCTIONS=_cc_prepare,_cc_pixels,_cc_encode -sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 \

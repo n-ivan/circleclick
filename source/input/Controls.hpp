@@ -1,6 +1,6 @@
 #pragma once
 
-#include "graphics/CacheBudget.hpp"
+#include "storage/CacheBudget.hpp"
 
 namespace practice {
 

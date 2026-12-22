@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 #include "beatmap/BeatmapParser.hpp"
-#include "core/Profile.hpp"
+#include "storage/Profile.hpp"
 #include "core/StorageView.hpp"
 #include "input/Controls.hpp"
 #include <filesystem>
@@ -137,6 +137,77 @@ TEST_CASE("Storage - refresh an empty library and delete only the confirmed file
     CHECK(restored.favourite(songsPath + "/One/song.ogg"));
 }
 
+TEST_CASE("Storage - updating one song after a delete matches a full rescan")
+{
+    Fixture fixture;
+    const auto songsPath = (fixture.root / "Songs").string();
+    const std::string twin = chart + "256,192,2000,1,0,0:0:0:0:\n";
+    for (const std::string name : {"One", "One more", "Two"}) {
+        fixture.write("Songs/" + name + "/song.ogg", "audio");
+        fixture.write("Songs/" + name + "/easy.osu", chart);
+        fixture.write("Songs/" + name + "/twin.osu", twin);
+        fixture.write("Songs/" + name + "/broken.osu", "corrupt");
+        fixture.write("Songs/" + name + "/effects/hit.wav", std::string(name.size() * 100, 'x'));
+    }
+    fixture.write("Songs/loose.txt", "loose");
+    Storage storage(fixture.root.string());
+    REQUIRE(storage.scan());
+    auto maps = scanSongs(songsPath.c_str());
+    REQUIRE(maps.size() == 6);
+
+    auto matchesFullScan = [&](const std::string& name) {
+        CAPTURE(name);
+        REQUIRE(storage.rescan(name));
+        rescanSong(maps, songsPath, name);
+        Storage fresh(fixture.root.string());
+        REQUIRE(fresh.scan());
+        REQUIRE(storage.folders.size() == fresh.folders.size());
+        for (size_t index = 0; index < fresh.folders.size(); ++index) {
+            const auto& left = storage.folders[index];
+            const auto& right = fresh.folders[index];
+            CHECK(left.name == right.name);
+            CHECK(left.bytes == right.bytes);
+            CHECK(left.broken == right.broken);
+            REQUIRE(left.charts.size() == right.charts.size());
+            for (size_t row = 0; row < right.charts.size(); ++row) {
+                CHECK(left.charts[row].file == right.charts[row].file);
+                CHECK(left.charts[row].issue == right.charts[row].issue);
+            }
+        }
+        const auto scanned = scanSongs(songsPath.c_str());
+        REQUIRE(maps.size() == scanned.size());
+        for (size_t index = 0; index < scanned.size(); ++index)
+            CHECK(maps[index].path == scanned[index].path);
+    };
+
+    REQUIRE(storage.removeChart("One", "easy.osu"));
+    matchesFullScan("One");
+    CHECK(maps.size() == 5);
+    REQUIRE(storage.removeChart("Two", "broken.osu"));
+    matchesFullScan("Two");
+    CHECK(storage.find("Two")->broken == 0);
+    // A folder delete can stop part way and leave the song without audio.
+    fs::remove(fixture.root / "Songs/Two/song.ogg");
+    matchesFullScan("Two");
+    CHECK(storage.find("Two")->broken == 2);
+    REQUIRE(storage.removeFolder("One"));
+    matchesFullScan("One");
+    CHECK(storage.find("One") == nullptr);
+    CHECK(maps.size() == 4);
+    CHECK(maps.front().path == songsPath + "/One more/easy.osu");
+    REQUIRE(storage.removeFolder("One more"));
+    matchesFullScan("One more");
+    REQUIRE(storage.removeFolder("Two"));
+    matchesFullScan("Two");
+    CHECK(maps.empty());
+    CHECK_FALSE(storage.rescan("../outside"));
+
+    const auto known = storage.usage({}, 1234);
+    CHECK(known.songsKnown);
+    CHECK(known.songs == 1234);
+    CHECK(storage.usage().songs == 5);
+}
+
 TEST_CASE("Storage - settings recover an interrupted replacement and only apply a written reset")
 {
     Fixture fixture;
@@ -167,6 +238,52 @@ TEST_CASE("Storage - settings recover an interrupted replacement and only apply 
     CHECK(stepCacheLimit(64, -1) == 32);
     CHECK(stepCacheLimit(0, -1) == 256);
     CHECK(stepCacheLimit(256, 1) == 0);
+}
+
+TEST_CASE("Storage - settings replace damaged files but never a folder or a redirected file")
+{
+    Fixture fixture;
+    const auto path = (fixture.root / "controls.cfg").string();
+    Controls modified, loaded;
+    modified.offset = 38;
+
+    fixture.write("controls.cfg", "damaged");
+    REQUIRE(saveSettings(modified, path));
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 38);
+
+    fs::create_directory(path + ".backup");
+    CHECK_FALSE(saveSettings(Controls{}, path));
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 38);
+    CHECK_FALSE(fs::exists(path + ".new"));
+    fs::remove(path + ".backup");
+
+    fs::rename(path, fixture.root / "elsewhere.cfg");
+    fs::create_symlink("elsewhere.cfg", path);
+    CHECK_FALSE(loadSettings(loaded, path));
+    CHECK_FALSE(saveSettings(Controls{}, path));
+    CHECK(fs::is_symlink(path));
+    REQUIRE(loadSettings(loaded, (fixture.root / "elsewhere.cfg").string()));
+    CHECK(loaded.offset == 38);
+}
+
+TEST_CASE("Storage - an unreadable song is reported without hiding the others")
+{
+    if (geteuid() == 0)
+        return; // Root can read every folder.
+    Fixture fixture;
+    for (const auto* song : {"Songs/One", "Songs/Two", "Songs/Three"})
+        fixture.write(fs::path(song) / "easy.osu", chart);
+    fs::permissions(fixture.root / "Songs/Two", fs::perms::none);
+    Storage storage(fixture.root.string());
+    CHECK_FALSE(storage.scan());
+    CHECK(storage.find("One"));
+    CHECK(storage.find("Two"));
+    CHECK(storage.find("Three"));
+    CHECK_FALSE(storage.usage().songsKnown);
+    fs::permissions(fixture.root / "Songs/Two", fs::perms::owner_all);
+    CHECK(storage.scan());
 }
 
 TEST_CASE("Storage - score reset preserves favourites and neither slot restores removed scores")
@@ -297,6 +414,54 @@ TEST_CASE("Storage - wireless transfer opens from the overview and stays modal u
     CHECK(view.screen == StorageView::Screen::Wireless);
     view.closeWireless();
     CHECK(view.press(storage, Button::Back) == Action::CloseStorage);
+}
+
+TEST_CASE("Storage - startup removes interrupted imports and leaves everything else in Songs")
+{
+    Fixture fixture;
+    Storage storage(fixture.root.string());
+    storage.removeInterruptedImports();
+    CHECK_FALSE(fs::exists(fixture.root / "Songs"));
+
+    fixture.write("outside/keep.osu", "untouched");
+    const std::vector<fs::path> kept = {
+        "Songs/Real/song.ogg", "Songs/Real/.cc-import-0/nested.wav", "Songs/.cc-import-/a", "Songs/.cc-import-1x/a",
+        "Songs/.cc-import-01/a", "Songs/.cc-import-4096/a", "Songs/.cc-import--1/a", "Songs/.cc-import-1 copy/a",
+        "Songs/cc-import-1/a", "Songs/.CC-IMPORT-1/a", "Songs/.cc-import-99999999999999999999/a",
+        "Songs/.cc-import-5", ".cc-import-0/a", "Import/.cc-import-0/a"};
+    for (const auto& path : kept)
+        fixture.write(path, "untouched");
+    fs::create_directory_symlink("../outside", fixture.root / "Songs/.cc-import-7");
+    const auto before = storage.usage();
+    REQUIRE(before.songsKnown);
+
+    fixture.write("Songs/.cc-import-0/map.osu", chart);
+    fixture.write("Songs/.cc-import-0/effects/deep/hit.wav", std::string(2048, 'x'));
+    fs::create_directory_symlink("../../outside", fixture.root / "Songs/.cc-import-0/link");
+    fs::create_directory(fixture.root / "Songs/.cc-import-12");
+    fixture.write("Songs/.cc-import-4095/song.ogg", "audio");
+    CHECK(storage.usage().songs > before.songs + 2048);
+
+    CHECK(storage.removeInterruptedImports());
+    for (auto name : {".cc-import-0", ".cc-import-12", ".cc-import-4095"})
+        CHECK_FALSE(fs::exists(fixture.root / "Songs" / name));
+    CHECK(storage.usage().songs == before.songs);
+    for (const auto& path : kept) {
+        CAPTURE(path.string());
+        CHECK(fs::is_regular_file(fixture.root / path));
+    }
+    CHECK(fs::is_symlink(fixture.root / "Songs/.cc-import-7"));
+    CHECK(fs::is_regular_file(fixture.root / "outside/keep.osu"));
+    CHECK(storage.removeInterruptedImports());
+}
+
+TEST_CASE("Storage - interrupted import cleanup does not follow a redirected song directory")
+{
+    Fixture fixture;
+    fixture.write("elsewhere/.cc-import-0/map.osu", chart);
+    fs::create_directory_symlink("elsewhere", fixture.root / "Songs");
+    CHECK_FALSE(Storage(fixture.root.string()).removeInterruptedImports());
+    CHECK(fs::exists(fixture.root / "elsewhere/.cc-import-0/map.osu"));
 }
 
 TEST_CASE("Storage - full reset clears every player and installed song but preserves imports and unrelated data")

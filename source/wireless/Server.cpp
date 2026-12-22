@@ -1,5 +1,6 @@
 #include "wireless/Server.hpp"
 #include "wireless/Library.hpp"
+#include "storage/Files.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +10,6 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
-#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -25,7 +25,7 @@ namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Time = Clock::time_point;
-using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+using files::File;
 
 constexpr std::size_t bufferSize = 8192;
 constexpr std::size_t textLimit = 8192;
@@ -479,7 +479,7 @@ void sendFile(const Connection& socket, std::vector<char>& buffer, int status, c
         sendError(socket, 404);
         return;
     }
-    File file(std::fopen(path.c_str(), "rb"), std::fclose);
+    File file(std::fopen(path.c_str(), "rb"));
     if (!file) {
         sendError(socket, 404);
         return;

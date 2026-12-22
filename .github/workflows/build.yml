@@ -2,7 +2,7 @@ name: Build and test
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
@@ -14,12 +14,16 @@ jobs:
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [clang++, g++]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y libjpeg-dev libpng-dev zlib1g-dev
-      - run: make -j2 test test-images CXX=clang++
+      - run: make -j2 test test-images CXX=${{ matrix.compiler }}
 
   web:
     runs-on: ubuntu-24.04

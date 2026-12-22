@@ -1,8 +1,8 @@
 #include "graphics/ArtworkCache.hpp"
-#include "graphics/CacheBudget.hpp"
+#include "storage/CacheBudget.hpp"
+#include "storage/Files.hpp"
 #include <algorithm>
 #include <cerrno>
-#include <dirent.h>
 #include <sys/stat.h>
 #include <tuple>
 #include <unordered_map>
@@ -25,24 +25,6 @@ bool textureName(std::string_view name)
 {
     return name.size() == 12 && name.substr(8) == ".bin" &&
            name.substr(0, 8).find_first_not_of("0123456789abcdef") == std::string_view::npos;
-}
-
-int cacheStat(const std::string& path, struct stat& info)
-{
-#ifdef __3DS__
-    // The SD device uses FAT and only implements stat.
-    return stat(path.c_str(), &info);
-#else
-    return lstat(path.c_str(), &info);
-#endif
-}
-
-bool ensureDirectory(const std::string& path)
-{
-    if (mkdir(path.c_str(), 0777) == 0)
-        return true;
-    struct stat info{};
-    return cacheStat(path, info) == 0 && S_ISDIR(info.st_mode);
 }
 
 bool removeFile(const std::string& path)
@@ -82,25 +64,15 @@ bool ArtworkCache::manage(int limitMiB, bool clear, const std::vector<std::strin
                allocated(TextureStore::entryBytes, query(root).allocationUnit);
 
     struct stat info{};
-    if (cacheStat(directory, info)) {
+    if (files::status(directory, info)) {
         indexed = errno == ENOENT;
         return indexed;
     }
     if (!S_ISDIR(info.st_mode))
         return false;
-    auto dir = opendir(directory.c_str());
-    if (!dir)
-        return false;
-    bool success = true;
-    std::vector<std::string> files;
-    for (;;) {
-        errno = 0;
-        auto item = readdir(dir);
-        if (!item) {
-            success = errno == 0;
-            break;
-        }
-        std::string name = item->d_name;
+    std::vector<std::string> names;
+    bool success = files::entries(directory, [&](std::string_view item) {
+        std::string name(item);
 #ifdef __3DS__
         // FAT can return short names in uppercase.
         for (auto& ch : name)
@@ -109,20 +81,19 @@ bool ArtworkCache::manage(int limitMiB, bool clear, const std::vector<std::strin
 #endif
         if (textureName(name) || (name.size() == 16 && name.substr(12) == ".tmp" &&
                                   textureName(std::string_view(name).substr(0, 12))))
-            files.push_back(std::move(name));
-    }
-    if (closedir(dir))
-        success = false;
+            names.push_back(std::move(name));
+        return true;
+    });
 
     std::unordered_multimap<std::string, std::string_view> live;
-    if (!clear && capacity && !files.empty())
+    if (!clear && capacity && !names.empty())
         for (auto source : sources)
             if (!source.empty())
                 live.emplace(TextureStore::name(source), source);
 
-    for (const auto& name : files) {
+    for (const auto& name : names) {
         auto path = directory + "/" + name;
-        if (cacheStat(path, info)) {
+        if (files::status(path, info)) {
             success &= errno == ENOENT;
             continue;
         }
@@ -223,8 +194,9 @@ bool ArtworkCache::write(const std::string& source, const std::uint16_t* pixels,
     if (idle && (existing != entries.end() || entries.size() >= capacity))
         return false;
     TextureStore store(directory, source);
-    if (store.path().empty() || !ensureDirectory(root) || !ensureDirectory(root + "/cache") ||
-        !ensureDirectory(directory) || !roomForEntry() || cancel)
+    // Check each level so a redirected cache folder is refused.
+    if (store.path().empty() || !files::ensureDirectory(root) || !files::ensureDirectory(root + "/cache") ||
+        !files::ensureDirectory(directory) || !roomForEntry() || cancel)
         return false;
 
     if (entries.size() >= capacity) {

@@ -170,6 +170,30 @@ TEST_CASE("Wireless library reports literal IDs, escaped metadata, broken charts
     checkError(fixture.request("GET", "/api/art?song=Broken&song=Missing"), 400);
 }
 
+TEST_CASE("Wireless library names songs from a playable chart and keeps details from broken ones")
+{
+    Fixture fixture;
+    const auto variant = [](const std::string& title, const std::string& object) {
+        return "osu file format v14\n[General]\nAudioFilename: song.ogg\n[Metadata]\nTitle:" + title +
+               "\nArtist:" + title + " artist\nVersion:" + title + "\n[Events]\n0,0,\"" + title +
+               ".png\",0,0\n[HitObjects]\n" + object + "\n";
+    };
+    const std::string broken = "256,192,-1,1,0";
+    const std::string playable = "256,192,1000,1,0\n256,192,2000,1,0";
+    fixture.write("Songs/Mixed/broken.osu", variant("Broken", broken));
+    fixture.write("Songs/Mixed/good.osu", variant("Good", playable));
+    fixture.write("Songs/Mixed/song.ogg", "audio");
+    fixture.write("Songs/Mixed/Broken.png", "image");
+    fixture.write("Songs/Unplayable/broken.osu", variant("Lonely", broken));
+
+    const auto response = fixture.request("GET", "/api/library");
+    REQUIRE(response.status == 200);
+    CHECK(contains(response.body, "\"id\":\"Mixed\",\"title\":\"Good\",\"artist\":\"Good artist\""));
+    CHECK(contains(response.body, "\"art\":true,\"charts\":[{\"id\":\"good.osu\",\"name\":\"Good\""));
+    CHECK(contains(response.body, "\"id\":\"broken.osu\",\"name\":\"Broken\""));
+    CHECK(contains(response.body, "\"id\":\"Unplayable\",\"title\":\"Lonely\",\"artist\":\"Lonely artist\""));
+}
+
 TEST_CASE("Wireless library deletes selected entries and clears only generated artwork cache files")
 {
     Fixture fixture;

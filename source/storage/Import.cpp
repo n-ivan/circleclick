@@ -1,12 +1,13 @@
 #include "storage/Import.hpp"
 #include "beatmap/BeatmapParser.hpp"
+#include "storage/Files.hpp"
 #include "storage/ImportText.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <cstdio>
-#include <dirent.h>
 #include <fcntl.h>
 #include <map>
 #include <memory>
@@ -36,12 +37,12 @@ namespace
 constexpr std::uint32_t maxArchiveBytes = 1024 * 1024 * 1024;
 constexpr std::uint32_t maxOutputBytes = 512 * 1024 * 1024;
 constexpr std::size_t maxEntries = 4096;
+constexpr unsigned maxStages = 4096;
+constexpr std::string_view stagePrefix = ".cc-import-";
 constexpr std::size_t maxPaths = 8192;
 constexpr std::size_t maxName = 768;
 constexpr std::size_t bufferSize = 32 * 1024;
 
-using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
-using Directory = std::unique_ptr<DIR, decltype(&closedir)>;
 using ReadExact = std::function<bool(void*, std::size_t)>;
 
 std::string folded(std::string_view path)
@@ -62,35 +63,6 @@ bool endsWith(std::string_view name, std::string_view suffix)
 std::string child(const std::string& parent, const std::string& name)
 {
     return parent.back() == '/' ? parent + name : parent + '/' + name;
-}
-
-int pathStatus(const std::string& path, struct stat& info)
-{
-#ifdef __3DS__
-    return stat(path.c_str(), &info); // The SD filesystem has no symlinks.
-#else
-    return lstat(path.c_str(), &info);
-#endif
-}
-
-bool ensureDirectory(std::string path)
-{
-    if (path.empty())
-        return false;
-    const auto last = path.find_last_not_of('/');
-    if (last != std::string::npos && path[last] != ':')
-        path.resize(last + 1);
-    struct stat info{};
-    if (pathStatus(path, info) == 0)
-        return S_ISDIR(info.st_mode);
-    if (errno != ENOENT)
-        return false;
-    const auto slash = path.rfind('/');
-    if (slash != std::string::npos && slash > 0 && path[slash - 1] != ':' &&
-        !ensureDirectory(path.substr(0, slash)))
-        return false;
-    return mkdir(path.c_str(), 0777) == 0 ||
-        (errno == EEXIST && pathStatus(path, info) == 0 && S_ISDIR(info.st_mode));
 }
 
 bool safeComponent(std::string_view name)
@@ -391,6 +363,11 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
     return {};
 }
 
+std::string stageName(unsigned index)
+{
+    return std::string(stagePrefix) + std::to_string(index);
+}
+
 struct Stage
 {
     std::string root;
@@ -399,8 +376,8 @@ struct Stage
 
     bool create(const std::string& songs)
     {
-        for (unsigned i = 0; i < maxEntries; ++i) {
-            auto path = child(songs, ".cc-import-" + std::to_string(i));
+        for (unsigned i = 0; i < maxStages; ++i) {
+            auto path = child(songs, stageName(i));
             if (mkdir(path.c_str(), 0700) == 0) {
                 root = std::move(path);
                 return true;
@@ -549,7 +526,7 @@ bool stagedFileExists(const std::string& stage, const std::string& path, std::st
         name.remove_prefix(slash + 1);
     }
     struct stat info{};
-    return pathStatus(path, info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
+    return files::status(path, info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0;
 }
 
 bool renameSong(const std::string& from, const std::string& to)
@@ -602,24 +579,22 @@ Result destinationStatus(const std::string& songs, const std::string& name)
 {
     const auto path = child(songs, name);
     struct stat info{};
-    if (pathStatus(path, info) == 0)
+    if (files::status(path, info) == 0)
         return {Status::Duplicate, path, "The song folder already exists."};
     if (errno != ENOENT)
         return failure("Cannot check the song destination.");
 
     // Mirror FAT's ASCII case aliases on case-sensitive host filesystems.
-    Directory directory(opendir(songs.c_str()), closedir);
-    if (!directory)
-        return failure("Cannot read the Songs directory.");
     const auto key = folded(name);
-    while (true) {
-        errno = 0;
-        const auto item = readdir(directory.get());
-        if (!item)
-            return errno ? failure("Cannot read the Songs directory.") : Result{Status::Imported, path, {}};
-        if (folded(item->d_name) == key)
-            return {Status::Duplicate, child(songs, item->d_name), "The song folder already exists."};
-    }
+    std::string existing;
+    const bool read = files::entries(songs, [&](std::string_view item) {
+        if (folded(item) == key)
+            existing = item;
+        return existing.empty();
+    });
+    if (!existing.empty())
+        return {Status::Duplicate, child(songs, existing), "The song folder already exists."};
+    return read ? Result{Status::Imported, path, {}} : failure("Cannot read the Songs directory.");
 }
 
 Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const std::string& songs,
@@ -745,15 +720,15 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
     if (!safeComponent(name) || name.front() == '.')
         return failure("The archive name cannot be used as a song folder.");
     struct stat info{};
-    if (pathStatus(archive, info) != 0 || !S_ISREG(info.st_mode))
+    if (files::status(archive, info) != 0 || !S_ISREG(info.st_mode))
         return failure("Cannot open the .osz archive.");
-    if (!ensureDirectory(songs))
+    if (!files::ensureDirectory(songs))
         return failure("Cannot create or open the Songs directory.");
     const auto destination = destinationStatus(songs, name);
     if (destination.status != Status::Imported)
         return destination;
 
-    File file(std::fopen(archive.c_str(), "rb"), std::fclose);
+    files::File file(std::fopen(archive.c_str(), "rb"));
     if (!file)
         return failure("Cannot open the .osz archive.");
     Plan plan;
@@ -779,7 +754,7 @@ Result runStream(const std::string& archiveName, const std::string& songs, std::
     const auto name = archiveName.substr(0, archiveName.size() - 4);
     if (!safeComponent(name) || name.front() == '.' || !detail::validUtf8(name))
         return failure("The archive name cannot be used as a song folder.");
-    if (!ensureDirectory(songs))
+    if (!files::ensureDirectory(songs))
         return failure("Cannot create or open the Songs directory.");
     const auto destination = destinationStatus(songs, name);
     if (progress.cancelled())
@@ -797,30 +772,32 @@ Result runStream(const std::string& archiveName, const std::string& songs, std::
 }
 }
 
+bool isStagingFolder(std::string_view name)
+{
+    if (name.substr(0, stagePrefix.size()) != stagePrefix)
+        return false;
+    unsigned index = 0;
+    const auto digits = name.substr(stagePrefix.size());
+    const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), index);
+    // Comparing the whole name also rejects leading zeros and trailing characters.
+    return parsed.ec == std::errc{} && index < maxStages && name == stageName(index);
+}
+
 ArchiveList scanArchives(const std::string& importDirectory)
 {
-    if (!ensureDirectory(importDirectory))
+    if (!files::ensureDirectory(importDirectory))
         return {{}, "Cannot create or open the Import directory."};
-    Directory directory(opendir(importDirectory.c_str()), closedir);
-    if (!directory)
-        return {{}, "Cannot open the Import directory."};
     ArchiveList result;
-    while (true) {
-        errno = 0;
-        const auto entry = readdir(directory.get());
-        if (!entry) {
-            if (errno)
-                return {{}, "Cannot read the Import directory."};
-            break;
+    const bool read = files::entries(importDirectory, [&](std::string_view name) {
+        if (endsWith(folded(name), ".osz")) {
+            auto path = child(importDirectory, std::string(name));
+            if (files::kind(path) == files::Kind::File)
+                result.paths.push_back(std::move(path));
         }
-        const std::string name(entry->d_name);
-        if (!endsWith(folded(name), ".osz"))
-            continue;
-        auto path = child(importDirectory, name);
-        struct stat info{};
-        if (pathStatus(path, info) == 0 && S_ISREG(info.st_mode))
-            result.paths.push_back(std::move(path));
-    }
+        return true;
+    });
+    if (!read)
+        return {{}, "Cannot read the Import directory."};
     std::sort(result.paths.begin(), result.paths.end());
     return result;
 }

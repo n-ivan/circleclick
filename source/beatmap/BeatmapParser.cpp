@@ -1,14 +1,13 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "gameplay/Spinner.hpp"
+#include "storage/Files.hpp"
 #include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <dirent.h>
 #include <string_view>
 #include <strings.h>
-#include <sys/stat.h>
 
 namespace practice {
 
@@ -35,6 +34,13 @@ std::string_view trim(std::string_view text)
     if (first == text.npos)
         return {};
     return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+void trimEnd(char* text)
+{
+    auto length = std::strlen(text);
+    while (length && (text[length - 1] == ' ' || text[length - 1] == '\t'))
+        text[--length] = 0;
 }
 
 int numberField(std::string_view text, int fallback = 0)
@@ -201,6 +207,7 @@ bool Beatmap::load(const std::string& filename, bool full)
             break;
         }
         line[std::strcspn(line, "\r\n")] = 0;
+        trimEnd(line);
         char* text = line + std::strspn(line, " \t");
         if (!std::strncmp(text, "\xef\xbb\xbf", 3))
             text += 3;
@@ -324,6 +331,7 @@ bool Beatmap::load(const std::string& filename, bool full)
                 background = relativeFile(folder, name);
         } else if (auto colon = std::strchr(text, ':')) {
             *colon++ = 0;
+            trimEnd(text);
             colon += std::strspn(colon, " \t");
             if (!std::strcmp(text, "AudioFilename")) audio = relativeFile(folder, colon);
             else if (section == "[General]" && !std::strcmp(text, "SampleSet")) {
@@ -391,38 +399,24 @@ bool Beatmap::load(const std::string& filename, bool full)
            (extension(audio, ".mp3") || extension(audio, ".ogg"));
 }
 
-std::vector<Beatmap> scanSongs(const char* root)
+namespace {
+
+void loadFolder(std::vector<Beatmap>& songs, const std::string& folder)
 {
-    auto type = [](const std::string& path) {
-        struct stat info{};
-#ifdef __3DS__
-        return stat(path.c_str(), &info) ? 0 : int(info.st_mode);
-#else
-        return lstat(path.c_str(), &info) ? 0 : int(info.st_mode);
-#endif
-    };
-    std::vector<Beatmap> songs;
-    auto parent = S_ISDIR(type(root)) ? opendir(root) : nullptr;
-    if (!parent)
-        return songs;
-    while (auto entry = readdir(parent)) {
-        if (entry->d_name[0] == '.')
-            continue;
-        std::string folder = std::string(root) + "/" + entry->d_name;
-        auto directory = S_ISDIR(type(folder)) ? opendir(folder.c_str()) : nullptr;
-        if (!directory)
-            continue;
-        while (auto item = readdir(directory)) {
-            if (!extension(item->d_name, ".osu"))
-                continue;
-            Beatmap map;
-            auto path = folder + "/" + item->d_name;
-            if (S_ISREG(type(path)) && map.load(path, false))
-                songs.push_back(std::move(map));
-        }
-        closedir(directory);
-    }
-    closedir(parent);
+    if (files::kind(folder) != files::Kind::Directory)
+        return;
+    files::entries(folder, [&](std::string_view name) {
+        const std::string file(name);
+        const auto path = folder + "/" + file;
+        Beatmap map;
+        if (extension(file, ".osu") && files::kind(path) == files::Kind::File && map.load(path, false))
+            songs.push_back(std::move(map));
+        return true;
+    });
+}
+
+void sortSongs(std::vector<Beatmap>& songs)
+{
     std::sort(songs.begin(), songs.end(), [](const Beatmap& left, const Beatmap& right) {
         if (left.title != right.title)
             return left.title < right.title;
@@ -430,9 +424,37 @@ std::vector<Beatmap> scanSongs(const char* root)
             return left.artist < right.artist;
         if (left.audio != right.audio)
             return left.audio < right.audio;
-        return left.difficulty < right.difficulty;
+        if (left.difficulty != right.difficulty)
+            return left.difficulty < right.difficulty;
+        return left.path < right.path;
     });
+}
+
+}
+
+std::vector<Beatmap> scanSongs(const char* root)
+{
+    std::vector<Beatmap> songs;
+    if (files::kind(root) != files::Kind::Directory)
+        return songs;
+    files::entries(root, [&](std::string_view name) {
+        if (name.front() != '.')
+            loadFolder(songs, std::string(root) + "/" + std::string(name));
+        return true;
+    });
+    sortSongs(songs);
     return songs;
+}
+
+void rescanSong(std::vector<Beatmap>& songs, const std::string& root, const std::string& folder)
+{
+    const auto path = root + "/" + folder;
+    const auto prefix = path + "/";
+    songs.erase(std::remove_if(songs.begin(), songs.end(), [&](const Beatmap& map) {
+        return map.path.compare(0, prefix.size(), prefix) == 0;
+    }), songs.end());
+    loadFolder(songs, path);
+    sortSongs(songs);
 }
 
 }
