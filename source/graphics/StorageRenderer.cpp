@@ -65,11 +65,11 @@ void rowButton(const Canvas& canvas, int x, int y, int width, int height, const 
 void Renderer::storageScreen(bool top)
 {
     Canvas canvas{buffer, menuFont, art, backgrounds};
-    const auto& view = app.storageView;
-    const auto& storage = app.storage;
+    const auto& view = app.storage.view;
+    const auto& storage = app.storage.files;
     if (view.screen == StorageView::Screen::Wireless) {
         const auto& wireless = app.wireless;
-        bool starting = app.storageBusy();
+        bool starting = app.storage.busy();
         bool stopping = wireless.stopping();
         C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, navy);
         if (top) {
@@ -114,7 +114,7 @@ void Renderer::storageScreen(bool top)
                                 22, 117, 16, 356, pink);
             }
         }
-        const auto& usage = app.storageUsage;
+        const auto& usage = app.storage.usage;
         if (!view.browsing()) {
             struct Category { const char* name; std::uint64_t bytes; bool known; u32 color; };
             const Category categories[] = {
@@ -155,7 +155,7 @@ void Renderer::storageScreen(bool top)
         return;
     }
     C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
-    if (app.storageBusy()) {
+    if (app.storage.busy()) {
         canvas.text("Working…", 160, 116, 23, 300, cyan, true);
         return;
     }
@@ -223,8 +223,8 @@ void Renderer::storageScreen(bool top)
     rowButton(canvas, 10, StorageView::footer, 100, 29, "B   Back", false);
     if (view.browsing() && count)
         rowButton(canvas, 177, StorageView::footer, 133, 29, folder ? "X   Delete chart" : "X   Delete folder", false);
-    const char* message = app.storageMessage ? app.storageMessage :
-                          app.storageIncomplete() && view.browsing() ? "Some folders could not be read" : nullptr;
+    const char* message = app.storage.message ? app.storage.message :
+                          app.storage.incomplete() && view.browsing() ? "Some folders could not be read" : nullptr;
     if (message)
         canvas.text(message, 160, 234, 12, 300, cyan, true);
 }

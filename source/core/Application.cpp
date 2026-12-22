@@ -4,7 +4,6 @@
 #include "graphics/Renderer.hpp"
 #include "input/Keys.hpp"
 #include <chrono>
-#include <sys/stat.h>
 
 namespace practice {
 
@@ -13,11 +12,6 @@ std::uint64_t monotonicMs()
 {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
-}
-
-void createAppDirectory()
-{
-    mkdir(paths::root, 0777);
 }
 }
 
@@ -134,12 +128,8 @@ bool Application::choose(u32 down, Renderer& renderer)
         return true;
     }
     if (imports.active()) {
-        if (imports.update(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py)) {
-            refreshLibrary();
-            if (!renderer.manageCache(controls.cacheMiB, false))
-                storageMessage = "Library updated. Cache cleanup failed";
-            refreshStorage();
-        }
+        if (imports.update(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py))
+            finishImport(renderer);
         waitForLift = touching;
         return true;
     }
@@ -153,11 +143,11 @@ bool Application::choose(u32 down, Renderer& renderer)
     Action action;
     if (menu.page == Page::Storage) {
         if (button != Button::None) {
-            storageView.cancelTouch();
+            storage.view.cancelTouch();
             waitForLift = touching;
         }
-        action = button == Button::None ? storageView.touch(storage, touching && !waitForLift, touch.px, touch.py)
-                                        : storageView.press(storage, button);
+        action = button == Button::None ? storage.view.touch(storage.files, touching && !waitForLift, touch.px, touch.py)
+                                        : storage.view.press(storage.files, button);
     } else {
         action = button == Button::None ? menu.touch(touching && !waitForLift, touch.px, touch.py)
                                         : menu.press(button);
@@ -205,25 +195,17 @@ bool Application::choose(u32 down, Renderer& renderer)
             break;
         }
         if (menu.page == Page::Settings && !menu.paused()) {
-            menu.show(Page::Storage);
-            music.pause(true);
-            menuMusic.stop(music);
-            audio.clear();
-            renderer.suspendArtwork();
-            storageView = {};
+            openStorage(renderer);
             waitForLift = touching;
-            storageMessage = nullptr;
-            storageScanFailed = false;
-            storagePending = action;
         }
         break;
     case Action::CloseStorage:
         menu.show(Page::Settings);
-        storage.folders.clear();
+        storage.close();
         break;
     case Action::Import:
         createAppDirectory();
-        storageMessage = nullptr;
+        storage.message = nullptr;
         imports.open();
         waitForLift = touching;
         break;
@@ -240,10 +222,8 @@ bool Application::choose(u32 down, Renderer& renderer)
     case Action::ResetAppData:
     case Action::DeleteChart:
     case Action::DeleteFolder:
-        if (menu.page == Page::Storage) {
-            storageMessage = nullptr;
-            storagePending = action;
-        }
+        if (menu.page == Page::Storage)
+            storage.request(action);
         break;
     case Action::BindFirst:
     case Action::BindSecond:
@@ -374,32 +354,6 @@ bool Application::choose(u32 down, Renderer& renderer)
     return true;
 }
 
-void Application::refreshStorage()
-{
-    storageUsage = storage.usage(players.directory(player));
-    if (storageView.browsing()) {
-        storageScanFailed = !storage.scan();
-        storageView.refresh(storage);
-    }
-}
-
-bool Application::refreshFolder(const std::string& name)
-{
-    const auto size = [&] {
-        const auto* folder = storage.find(name);
-        return folder ? folder->bytes : 0;
-    };
-    const auto before = size();
-    if (storageScanFailed || !storageUsage.songsKnown || storageUsage.songs < before || !storage.rescan(name))
-        return false;
-    storageUsage.songs = storageUsage.songs - before + size();
-    menuMusic.stop(music);
-    rescanSong(songs, paths::songs, name);
-    showLibrary();
-    storageView.refresh(storage);
-    return true;
-}
-
 void Application::refreshLibrary()
 {
     menuMusic.stop(music);
@@ -412,130 +366,6 @@ void Application::showLibrary()
     menu.group(songs);
     menu.refresh(songs, profile);
     loadFailed = false;
-}
-
-void Application::finishWireless(Renderer& renderer, WirelessMode::Completion completion)
-{
-    if (completion == WirelessMode::Completion::Pending)
-        return;
-    storageView.closeWireless();
-    storage.folders.clear();
-    refreshLibrary();
-    bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
-    refreshStorage();
-    if (std::exchange(wirelessInterrupted, false)) {
-        storageMessage = cacheOk ? "Wireless stopped during suspend" : "Wireless stopped. Cache cleanup failed.";
-    } else {
-        storageMessage = completion == WirelessMode::Completion::Failed ?
-            (cacheOk ? "Wireless transfer ended early" : "Wireless error. Cache cleanup failed.") :
-            (cacheOk ? "Wireless transfer stopped" : "Wireless stopped. Cache cleanup failed.");
-    }
-}
-
-void Application::serviceStorage(Renderer& renderer)
-{
-    finishWireless(renderer, wireless.poll());
-    if (!storageBusy() || !music.tryStop())
-        return;
-    const auto action = storagePending;
-    storagePending = Action::None;
-    switch (action) {
-    case Action::OpenStorage:
-        refreshStorage();
-        break;
-    case Action::StartWireless:
-        createAppDirectory();
-        if (auto error = wireless.start()) {
-            storageView.closeWireless();
-            storageMessage = error;
-        }
-        break;
-    case Action::ManageBeatmaps:
-        storageScanFailed = !storage.scan();
-        storageView.showFolders(storage);
-        break;
-    case Action::ResetAppData: {
-        const bool cleared = storage.resetAppData();
-        sliderDirty = false;
-        leaderboard.clear();
-        selected = {};
-        progressionMessage = nullptr;
-        songs.clear();
-        switchPlayer(Player{"", "Guest", true});
-        refreshLibrary();
-        renderer.manageCache(controls.cacheMiB, false);
-        playerRow = 0;
-        playerPanel = cleared ? PlayerPanel::Choose : PlayerPanel::Error;
-        playerError = cleared ? nullptr : "Reset incomplete. Check the SD card.";
-        break;
-    }
-    case Action::StorageBudget:
-    case Action::ResetSettings: {
-        Controls next = action == Action::ResetSettings ? Controls{} : controls;
-        if (action == Action::StorageBudget)
-            next.cacheMiB = stepCacheLimit(controls.cacheMiB, storageView.direction);
-        createAppDirectory();
-        saveFailed = !saveSettings(next, configPath);
-        if (saveFailed) {
-            storageMessage = "Settings could not be saved";
-            break;
-        }
-        controls = next;
-        sliderDirty = false;
-        audio.volume(controls.hitVolume);
-        audio.uiVolume(controls.uiVolume);
-        music.volume(controls.musicVolume);
-        bool ok = renderer.manageCache(controls.cacheMiB, false);
-        storageUsage = storage.usage(players.directory(player));
-        storageMessage = ok ? (action == Action::ResetSettings ? "Settings reset" : "Cache limit saved") :
-                              "Settings saved. Cache cleanup failed.";
-        break;
-    }
-    case Action::CleanCache:
-    case Action::ClearCache: {
-        bool clear = action == Action::ClearCache;
-        bool ok = renderer.manageCache(controls.cacheMiB, clear);
-        storageUsage = storage.usage(players.directory(player));
-        storageMessage = ok ? (clear ? "Artwork cache cleared" : "Unused artwork cleaned") : "Cache cleanup failed";
-        break;
-    }
-    case Action::ResetScores: {
-        createAppDirectory();
-        auto result = profile.resetScores(profilePath);
-        if (result != Profile::Reset::Failed) {
-            profileInvalid = false;
-            comparison = {};
-            menu.refresh(songs, profile);
-        }
-        storageUsage = storage.usage(players.directory(player));
-        profileSaveFailed = result == Profile::Reset::Failed;
-        storageMessage = result == Profile::Reset::Complete ? "Scores reset" :
-                         result == Profile::Reset::Saved ? "Scores reset. Backup update failed." : "Scores could not be reset";
-        break;
-    }
-    case Action::DeleteChart:
-    case Action::DeleteFolder: {
-        bool removed = false;
-        const auto name = action == Action::DeleteFolder ? storage.folders[storageView.focus].name : storageView.folder;
-        if (action == Action::DeleteFolder)
-            removed = storage.removeFolder(name);
-        else if (auto folder = storage.find(name))
-            removed = storage.removeChart(name, folder->charts[storageView.focus].file);
-        const bool updated = refreshFolder(name);
-        if (!updated)
-            refreshLibrary();
-        bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
-        if (updated)
-            storageUsage = storage.usage(players.directory(player), storageUsage.songs);
-        else
-            refreshStorage();
-        storageMessage = !removed ? "Delete incomplete. Library refreshed." :
-                         !cacheOk ? "Deleted. Cache cleanup failed." : "Deleted. Records kept.";
-        break;
-    }
-    default:
-        break;
-    }
 }
 
 void Application::saveControls()
@@ -634,7 +464,7 @@ bool Application::input(Renderer& renderer)
         return true;
     }
     bool navigating = menu.page != Page::Hidden && !loading;
-    bool repeat = menu.page == Page::Library || menu.progression() || (menu.page == Page::Storage && storageView.browsing()) || menu.adjustable();
+    bool repeat = menu.page == Page::Library || menu.progression() || (menu.page == Page::Storage && storage.view.browsing()) || menu.adjustable();
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN |
                             KEY_CSTICK_LEFT | KEY_CSTICK_RIGHT | KEY_CSTICK_UP | KEY_CSTICK_DOWN;
     bool otherInput = (down & ~padKeys) || (heldKeys & KEY_TOUCH);
@@ -764,7 +594,7 @@ bool Application::input(Renderer& renderer)
 void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
 {
     createAppDirectory();
-    storage.removeInterruptedImports();
+    storage.files.removeInterruptedImports();
     Player remembered = players.last();
     if (remembered.id.empty()) {
         remembered.guest = true;
@@ -790,7 +620,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         if (batteryService)
             pollBattery(monotonicMs(), returning);
         serviceStorage(renderer);
-        if (!storageBusy() && !input(renderer))
+        if (!storage.busy() && !input(renderer))
             break;
         if (console.pending())
             continue;

@@ -31,18 +31,12 @@ void Application::interruptConsole()
 
     if (wireless.active()) {
         // Let the transfer worker unwind its staging files on cancellation.
-        wirelessInterrupted = true;
         wireless.requestStop();
     }
-    if (storagePending == Action::StartWireless) {
-        storagePending = Action::None;
-        storageView.closeWireless();
-        storageMessage = "Wireless start canceled during suspend";
-    }
+    storage.suspend(wireless.active());
 
     flushControlSlider();
     menu.cancelTouch();
-    storageView.cancelTouch();
     menuPad = {};
     waitForLift = true;
     binding = -1;

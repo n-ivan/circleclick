@@ -13,7 +13,7 @@ all: circleclick.3dsx
 
 APP_SOURCES := $(wildcard source/*.cpp source/*/*.cpp)
 HOST_SOURCES := $(wildcard source/beatmap/*.cpp source/gameplay/*.cpp source/storage/*.cpp source/wireless/*.cpp) source/core/Menu.cpp \
-                source/core/StorageView.cpp source/graphics/ArtworkCache.cpp source/graphics/TextureStore.cpp \
+                source/core/StorageView.cpp source/core/StorageSession.cpp source/graphics/ArtworkCache.cpp source/graphics/TextureStore.cpp \
                 source/audio/Playback.cpp source/audio/Mp3Decoder.cpp source/audio/MenuMusic.cpp source/audio/CustomSamples.cpp source/input/Controls.cpp source/input/Calibration.cpp source/input/MenuPad.cpp \
                 source/graphics/ArtworkQueue.cpp source/graphics/HomeStereo.cpp source/graphics/RecordMesh.cpp source/graphics/FrameStats.cpp source/graphics/HitArt.cpp \
                 $(filter-out tests/images.cpp tests/server.cpp,$(wildcard tests/*.cpp))

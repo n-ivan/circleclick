@@ -285,6 +285,9 @@ Launcher or FTP and FBI.
 ## Code layout
 
 - `core/Application` owns the live session, input handling and frame loop.
+- `core/StorageSession` runs the Storage screen actions and reports their result.
+  It is portable. `core/ApplicationStorage.cpp` connects it to the renderer,
+  audio and wireless worker.
 - `graphics/Renderer` draws both screens from a read-only application reference.
 - `beatmap/` handles SD discovery, parsing and circle stacking.
 - `gameplay/` handles coordinates, difficulty and judgments.

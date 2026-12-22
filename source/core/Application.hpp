@@ -6,7 +6,7 @@
 #include "storage/Profile.hpp"
 #include "storage/Players.hpp"
 #include "storage/Paths.hpp"
-#include "core/StorageView.hpp"
+#include "core/StorageSession.hpp"
 #include "core/WirelessMode.hpp"
 #include "core/ImportMenu.hpp"
 #include "audio/Music.hpp"
@@ -19,6 +19,8 @@
 namespace practice {
 
 class Renderer;
+
+void createAppDirectory();
 
 struct Application {
     Point cursor{256, 192};
@@ -36,12 +38,9 @@ struct Application {
     PlayerPanel playerPanel = PlayerPanel::Closed;
     int playerRow = 0;
     const char* playerError = nullptr;
-    Storage storage{paths::root};
-    StorageView storageView;
+    StorageSession storage{paths::root};
     WirelessMode wireless;
     ImportMenu imports;
-    StorageUsage storageUsage;
-    const char* storageMessage = nullptr;
     PlayComparison comparison;
     const char* progressionMessage = nullptr;
     bool profileInvalid = false;
@@ -63,14 +62,13 @@ struct Application {
     void refreshLibrary();
     const Record& libraryRecord() const;
     const std::vector<std::string>& collectionSongs() const;
-    bool storageIncomplete() const { return storageScanFailed; }
-    bool storageBusy() const { return storagePending != Action::None; }
     int introSkipTarget() const;
     bool seekingIntro() const { return introSeeking; }
     BatteryWarning batteryWarning() const { return battery.current(); }
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
 
 private:
+    class StorageAccess;
     Players players{paths::root};
     std::string profilePath, configPath;
     void loadPlayer(const Player& next);
@@ -81,7 +79,6 @@ private:
     PadHit padHit;
     ConsoleLifecycle console;
     BatteryMonitor battery;
-    bool wirelessInterrupted = false;
     bool pauseAfterRestart = false;
     bool sliderDirty = false;
     bool restarting = false;
@@ -92,10 +89,9 @@ private:
     void browse(Page page = Page::Library);
     bool choose(u32 down, Renderer& renderer);
     void serviceStorage(Renderer& renderer);
-    void finishWireless(Renderer& renderer, WirelessMode::Completion completion);
+    void openStorage(Renderer& renderer);
+    void finishImport(Renderer& renderer);
     void showLibrary();
-    void refreshStorage();
-    bool refreshFolder(const std::string& name);
     bool pauseShortcut(u32 down);
     void pausePlay(bool includeMenuSound = false);
     void interruptConsole();
@@ -110,8 +106,6 @@ private:
     void editProgression(Action action);
     void restart();
     bool input(Renderer& renderer);
-    Action storagePending = Action::None;
-    bool storageScanFailed = false;
 };
 
 }
