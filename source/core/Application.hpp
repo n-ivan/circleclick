@@ -3,7 +3,7 @@
 #include "audio/Audio.hpp"
 #include "core/ConsoleState.hpp"
 #include "core/Menu.hpp"
-#include "core/Profile.hpp"
+#include "storage/Profile.hpp"
 #include "storage/Players.hpp"
 #include "storage/Paths.hpp"
 #include "core/StorageView.hpp"

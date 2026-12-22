@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/Menu.hpp"
-#include "core/Storage.hpp"
+#include "storage/Storage.hpp"
 
 namespace practice {
 

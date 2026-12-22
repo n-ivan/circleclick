@@ -1,5 +1,5 @@
 #include "graphics/ArtworkCache.hpp"
-#include "graphics/CacheBudget.hpp"
+#include "storage/CacheBudget.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <dirent.h>

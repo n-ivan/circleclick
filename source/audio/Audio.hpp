@@ -1,6 +1,6 @@
 #pragma once
 
-#include "audio/ChartSound.hpp"
+#include "gameplay/ChartSound.hpp"
 #include <3ds.h>
 #include <map>
 #include <vector>

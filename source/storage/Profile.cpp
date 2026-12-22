@@ -1,4 +1,4 @@
-#include "core/Profile.hpp"
+#include "storage/Profile.hpp"
 #include "gameplay/Mods.hpp"
 #include "storage/ImportText.hpp"
 #include <sys/stat.h>

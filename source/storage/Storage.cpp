@@ -1,4 +1,4 @@
-#include "core/Storage.hpp"
+#include "storage/Storage.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "input/Controls.hpp"
 #include "storage/Import.hpp"

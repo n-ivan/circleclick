@@ -1,6 +1,6 @@
 #pragma once
 
-#include "audio/ChartSound.hpp"
+#include "gameplay/ChartSound.hpp"
 #include "beatmap/Beatmap.hpp"
 #include "gameplay/Difficulty.hpp"
 #include "gameplay/Mods.hpp"
