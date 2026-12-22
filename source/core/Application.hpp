@@ -65,6 +65,7 @@ struct Application {
     const Record& libraryRecord() const;
     const std::vector<std::string>& collectionSongs() const;
     int introSkipTarget() const;
+    int videoTime() const;
     bool seekingIntro() const { return introSeeking; }
     BatteryWarning batteryWarning() const { return battery.current(); }
     bool menuPlaying() const { return !calibration.active && !controls.menuMusicPaused && music.clock.running && !music.error(); }
@@ -85,7 +86,7 @@ private:
     bool sliderDirty = false;
     bool restarting = false;
     bool introSkipped = false, introSeeking = false;
-    int seekAt = 0, playedBeforeSkip = 0;
+    int seekAt = 0, videoSeek = 0, playedBeforeSkip = 0;
     void calibrate(u32 down);
     void bindKey(u32 down, bool flick);
     void browse(Page page = Page::Library);
@@ -109,7 +110,8 @@ private:
     void restart();
     void openBenchmark(Renderer& renderer, const Beatmap* compare = nullptr);
     bool benchmarkInput(u32 down);
-    void endBenchmark(const char* message);
+    void endBenchmark(const char* message, bool complete = false);
+    void finishBenchmark();
     bool input(Renderer& renderer);
 };
 

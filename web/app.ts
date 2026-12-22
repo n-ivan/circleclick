@@ -3,6 +3,9 @@ import { byId, bytes, count, element, empty, errorText } from "./dom";
 import { deleteButton, LibraryView, selectionRows, type DeleteItem } from "./library";
 import { Transfers } from "./transfers";
 
+// Set by build.mjs. The benchmark is only offered in builds made with BENCHMARK=1.
+declare const BENCHMARK: boolean;
+
 type Page = "library" | "import" | "transfers" | "storage";
 
 const sessionKey = "circleclick-wireless-token";
@@ -299,6 +302,7 @@ pairCode.addEventListener("input", () => {
 });
 for (const tab of tabButtons) tab.addEventListener("click", () => showPage(tab.dataset.page as Page));
 for (const refreshButton of refreshButtons) refreshButton.addEventListener("click", () => void refresh(true));
+if (BENCHMARK) for (const item of document.querySelectorAll<HTMLElement>('[data-benchmark]')) item.hidden = false;
 byId('button', 'benchmark-download').addEventListener('click', async () => {
   try {
     const link = document.createElement('a');

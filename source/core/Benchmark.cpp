@@ -140,13 +140,13 @@ void Application::openBenchmark(Renderer& renderer, const Beatmap* compare)
     test.phase = Benchmark::Ready;
 }
 
-void Application::endBenchmark(const char* message)
+void Application::endBenchmark(const char* message, bool complete)
 {
     auto& test = benchmark;
-    test.stopProbe();
-    music.stop();
-    menuMusic = {};
-    audio.unload();
+    // The SD reader and music decoder may be in the middle of a read. Ask both to stop and
+    // finish from a later frame so the screen keeps updating.
+    test.cancelProbe();
+    music.tryStop();
     controls = test.saved;
     debug = test.debug;
     loading = restarting = pauseAfterRestart = false;
@@ -154,13 +154,31 @@ void Application::endBenchmark(const char* message)
     menu.tab = 3;
     menu.focus = 2;
     test.message = message;
-    test.phase = Benchmark::Done;
+    test.complete = complete;
+    test.phase = Benchmark::Stopping;
     waitForLift = hidKeysHeld() & KEY_TOUCH;
+}
+
+void Application::finishBenchmark()
+{
+    auto& test = benchmark;
+    const bool readerStopped = test.pollProbe();
+    if (!music.tryStop() || !readerStopped)
+        return;
+    menuMusic = {};
+    audio.unload();
+    if (test.complete && !test.report.save(std::string(paths::root) + "/benchmarks"))
+        test.message = "Could not save results.csv";
+    test.phase = Benchmark::Done;
 }
 
 bool Application::benchmarkInput(u32 down)
 {
     auto& test = benchmark;
+    if (test.phase == Benchmark::Stopping) {
+        finishBenchmark();
+        return true;
+    }
     if (test.phase == Benchmark::Done) {
         if (down & (KEY_A | KEY_B | KEY_START)) {
             test.phase = Benchmark::Idle;
@@ -231,9 +249,7 @@ bool Application::benchmarkInput(u32 down)
     if (!report.finish(test.pass, music.clock.underruns, linearSpaceFree() / 1024)) {
         endBenchmark("No frame samples collected");
     } else if (++test.pass == test.passes()) {
-        music.stop();
-        bool saved = report.save(std::string(paths::root) + "/benchmarks");
-        endBenchmark(saved ? nullptr : "Could not save results.csv");
+        endBenchmark(nullptr, true);
     } else {
         test.phase = Benchmark::Loading;
         loading = true;

@@ -1,5 +1,5 @@
 import type { Options, Prepared } from './prepare';
-import { formats, frameBytes } from './video';
+import { formats, frameBytes, type VideoFailure } from './video';
 import { VideoPack } from './videoPack';
 
 interface FileSystem {
@@ -8,7 +8,7 @@ interface FileSystem {
   writeFile(path: string, data: Uint8Array): void;
   unlink(path: string): void;
   readdir(path: string): string[];
-  stat(path: string): { mode: number };
+  stat(path: string): { mode: number; size: number };
   isDir(mode: number): boolean;
 }
 
@@ -30,6 +30,8 @@ declare function createImporter(): Promise<{
   _cc_encode(layout: number): number;
   ccall(name: string, result: string, types: string[], args: (string | number)[]): string;
 }>;
+
+const songLimit = 512 * 1024 * 1024;
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
   let crc = index;
@@ -78,7 +80,7 @@ function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: nu
   const type = new DataView(source.buffer).getUint32(0) === 0x1a45dfa3 ? 'video/x-matroska' : '';
   const video = new Blob([source], { type });
   const { port1, port2 } = new MessageChannel();
-  return new Promise<Blob | undefined>((resolve, reject) => {
+  return new Promise<Blob | VideoFailure>((resolve, reject) => {
     let pack: VideoPack | undefined;
     let output: Uint8Array<ArrayBuffer> | undefined;
     let index = 0, count = 0;
@@ -86,8 +88,8 @@ function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: nu
       try {
         if (data.done || data.skipped) {
           port1.close();
-          if (data.skipped || index !== count) resolve(undefined);
-          else resolve(output ? new Blob([output]) : pack?.finish());
+          if (data.skipped || !count || index !== count) resolve(data.skipped || 'unsupported');
+          else resolve(output ? new Blob([output]) : pack!.finish());
           return;
         }
         if (!index) count = data.count;
@@ -113,6 +115,17 @@ function convert(importer: Importer, source: Uint8Array<ArrayBuffer>, budget: nu
   });
 }
 
+function totalBytes(fs: FileSystem, dir: string): number {
+  let total = 0;
+  for (const name of fs.readdir(dir)) {
+    if (name === '.' || name === '..') continue;
+    const path = dir + '/' + name;
+    const info = fs.stat(path);
+    total += fs.isDir(info.mode) ? totalBytes(fs, path) : info.size;
+  }
+  return total;
+}
+
 async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>, suffix: string): Promise<Blob> {
   const encoder = new TextEncoder();
   const records: { path: Uint8Array; size: number; crc: number }[] = [];
@@ -134,7 +147,7 @@ async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>, suf
         throw new Error('The prepared song contains an invalid file path.');
       const data = movie ?? new Blob([fs.readFile(path)]);
       fileBytes += data.size;
-      if (fileBytes > 512 * 1024 * 1024) throw new Error('The prepared song exceeds 512 MiB.');
+      if (fileBytes > songLimit) throw new Error('The prepared song exceeds 512 MiB.');
       let crc = 0;
       const chunk = 1024 * 1024;
       for (let pos = 0; pos < data.size; pos += chunk)
@@ -214,18 +227,22 @@ async function run(file: File, options: Options): Promise<Prepared> {
   if (result.error) throw new Error(result.error);
   const art = await artwork(FS, result.artworkPaths, options.optimizeArtwork);
   const movies = new Map<string, Blob>();
-  let skipped = false, budget = 512 * 1024 * 1024;
+  let skipped: VideoFailure | undefined;
   if (options.benchmark && result.videoPaths.length !== 1)
     throw new Error('Choose a benchmark song with one shared video.');
-  for (const path of result.videoPaths) {
-    if (!/\.(3gp|asf|avi|flv|m4v|mkv|mov|mp4|mpe?g|m2?ts|ogv|webm|wmv)$/i.test(path)) continue;
+  const sources = result.videoPaths.filter(path =>
+    /\.(3gp|asf|avi|flv|m4v|mkv|mov|mp4|mpe?g|m2?ts|ogv|webm|wmv)$/i.test(path));
+  // Converted movies replace their originals and share the limit with every other file.
+  let budget = songLimit - totalBytes(FS, result.songDirectory);
+  for (const path of sources) budget += FS.stat(path).size;
+  for (const path of sources) {
     const source = FS.readFile(path);
-    const movie = source.length >= 4 && await convert(importer, source, budget, options);
-    if (movie) {
+    const movie = source.length >= 4 ? await convert(importer, source, budget, options) : 'unsupported';
+    if (movie instanceof Blob) {
       budget -= movie.size;
       movies.set(path, movie);
     } else {
-      skipped = true;
+      skipped = movie;
       FS.unlink(path);
     }
   }

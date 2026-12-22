@@ -1,6 +1,7 @@
 #include "AppVersion.hpp"
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
+#include "core/BenchmarkBuild.hpp"
 #include "core/Application.hpp"
 #include "core/ModsMenu.hpp"
 #include "input/Keys.hpp"
@@ -135,7 +136,7 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     canvas.text(line, 16, 111, 17, 225);
     rounded(15, 132, 116, 25, 12, pink);
     canvas.text(map.version.c_str(), 73, 143, 19, 99, white, true);
-    if (menu.onDifficulty && !map.video.empty())
+    if (benchmarkBuild && menu.onDifficulty && !map.video.empty())
         canvas.text("START  Test video", 138, 144, 13, 98, cyan);
     const auto& entry = app.profile.record(map.path);
     rounded(242, 68, 149, 113, 9, navy);

@@ -27,6 +27,15 @@ LIBS := -lvorbisidec -logg -ljpeg -lpng -lz -lcitro2d -lcitro3d -lctru -lm
 
 -include .env
 
+# BENCHMARK=1 shows the video benchmark on the console and in the browser.
+BENCHMARK ?=
+CXXFLAGS += $(if $(BENCHMARK),-DCIRCLECLICK_BENCHMARK)
+.PHONY: check-benchmark
+build/benchmark.flag: check-benchmark
+	@mkdir -p $(@D)
+	@echo '$(BENCHMARK)' | cmp -s - $@ || echo '$(BENCHMARK)' > $@
+build/3ds/source/core/Application.o build/3ds/source/core/Menu.o build/3ds/source/graphics/MenuRenderer.o: build/benchmark.flag
+
 deploy: circleclick.3dsx
 	$(DEVKITPRO)/tools/bin/3dslink $(if $(DS_IP),-a $(DS_IP)) $<
 
@@ -53,8 +62,8 @@ web/node_modules/.installed: web/package.json web/package-lock.json
 	npm --prefix web ci --ignore-scripts --no-audit --no-fund
 	touch $@
 
-$(ROMFS)/web/index.html: web/node_modules/.installed web/build.mjs $(wildcard web/*.ts web/*.css web/*.html web/public/*) web/tsconfig.json Makefile
-	npm --prefix web run build
+$(ROMFS)/web/index.html: web/node_modules/.installed web/build.mjs $(wildcard web/*.ts web/*.css web/*.html web/public/*) web/tsconfig.json Makefile build/benchmark.flag
+	BENCHMARK=$(BENCHMARK) npm --prefix web run build
 	mkdir -p $(@D)
 	cp $(addprefix build/web/,$(WEB_FILES)) $(@D)/
 
@@ -68,6 +77,7 @@ $(ROMFS)/web/importer.js: $(WASM_SOURCES) $(wildcard source/storage/*.hpp source
 test-web: web
 	node wasm/test_importer.cjs $(ROMFS)/web/importer.js
 	node web/test-worker.cjs
+	node web/test-video.mjs
 
 manager: web build/manager-host
 	./build/manager-host

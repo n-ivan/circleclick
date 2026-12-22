@@ -1,4 +1,5 @@
 #include "core/Application.hpp"
+#include "core/BenchmarkBuild.hpp"
 #include "core/ModsMenu.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "graphics/Renderer.hpp"
@@ -134,7 +135,7 @@ bool Application::choose(u32 down, Renderer& renderer)
         return true;
     }
     int previous = menu.selected();
-    if (menu.page == Page::Library && menu.onDifficulty && previous >= 0 &&
+    if (benchmarkBuild && menu.page == Page::Library && menu.onDifficulty && previous >= 0 &&
         (down & KEY_START) && !songs[previous].video.empty()) {
         menu.show(Page::Settings);
         openBenchmark(renderer, &songs[previous]);
@@ -406,6 +407,13 @@ void Application::finishPlay()
     waitForLift = hidKeysHeld() & KEY_TOUCH;
 }
 
+int Application::videoTime() const
+{
+    // Starting music at the skip target resets its clock. Until the decoder gets there,
+    // zero would discard the buffered frames and load the opening of the movie.
+    return introSeeking ? videoSeek : music.clock.elapsed;
+}
+
 int Application::introSkipTarget() const
 {
     return !introSkipped && music.clock.running ? chart.skipTarget() : 0;
@@ -553,6 +561,8 @@ bool Application::input(Renderer& renderer)
         introSkipped = introSeeking = true;
         playedBeforeSkip = music.clock.played();
         seekAt = skipTarget + music.clock.songDuration(controls.offset);
+        // The restarted clock rounds down, so it can begin one millisecond early.
+        videoSeek = std::max(0, seekAt - 1);
         waitForLift = hidKeysHeld() & KEY_TOUCH;
         chart.interruptInput();
         length = 0;
@@ -636,7 +646,7 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         bool returning = restoreConsole();
         if (returning) {
             renderer.resetTiming();
-            if (benchmark.active() && benchmark.phase != Benchmark::Done)
+            if (benchmark.running())
                 endBenchmark("Interrupted - run again without suspending");
         }
         if (batteryService)

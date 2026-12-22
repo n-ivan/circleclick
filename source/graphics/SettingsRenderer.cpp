@@ -77,14 +77,16 @@ void Renderer::settings()
                 canvas.text("A   Start        B   Cancel", 160, 213, 18, 295, white, true);
             } else {
                 canvas.text(test.phase == Benchmark::Silent ? "1/2   SD reads without audio" :
-                            test.phase == Benchmark::WithMusic ? "2/2   SD reads with music" : "Loading chart...",
+                            test.phase == Benchmark::WithMusic ? "2/2   SD reads with music" :
+                            test.phase == Benchmark::Stopping ? "Stopping..." : "Loading chart...",
                             160, 124, 18, 296, cyan, true);
                 int block = test.block;
                 if (test.probing() && block > 0) {
                     std::snprintf(line, sizeof(line), "%d KiB blocks", block);
                     canvas.text(line, 160, 151, 17, 290, white, true);
                 }
-                canvas.text("B   Cancel", 160, 213, 18, 295, white, true);
+                if (test.phase != Benchmark::Stopping)
+                    canvas.text("B   Cancel", 160, 213, 18, 295, white, true);
             }
         }
         return;

@@ -8,13 +8,14 @@
 namespace practice {
 
 struct Benchmark {
-    enum Phase { Idle, Ready, Silent, WithMusic, Loading, Playing, Done } phase = Idle;
+    enum Phase { Idle, Ready, Silent, WithMusic, Loading, Playing, Stopping, Done } phase = Idle;
     ~Benchmark();
     const char* message = nullptr;
     int pass = 0;
     bool compare = false;
     int passes() const { return compare ? 2 : int(std::size(VideoStream::variants)); }
     bool active() const { return phase != Idle; }
+    bool running() const { return active() && phase != Stopping && phase != Done; }
     bool playing() const { return phase == Playing; }
     bool probing() const { return phase == Silent || phase == WithMusic; }
     BenchmarkReport report;
@@ -23,7 +24,9 @@ struct Benchmark {
     std::string pack;
     bool launchProbe();
     bool pollProbe();
+    void cancelProbe() { cancel = true; }
     void stopProbe();
+    bool complete = false;
     std::atomic<int> block{0};
     std::atomic<unsigned> underruns{0};
     bool failed = false;

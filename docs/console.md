@@ -34,6 +34,10 @@ the second eye is drawn only when needed. The lower screen remains flat.
 
 ## Video benchmark (test build only)
 
+Build with `make BENCHMARK=1` (or `make cia BENCHMARK=1`). Normal builds hide
+the benchmark on the console and in the browser. Run `make` without it to
+switch back.
+
 **Compare an installed movie:** Import normally with **Skip videos** and
 **Build benchmark pack** both unchecked. On the difficulty picker highlight
 the chart and press **START → A** with the depth slider up. This runs the

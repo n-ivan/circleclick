@@ -1,4 +1,5 @@
 #include "core/Menu.hpp"
+#include "core/BenchmarkBuild.hpp"
 #include "core/ModsMenu.hpp"
 #include "storage/Profile.hpp"
 #include <cctype>
@@ -89,7 +90,8 @@ Action Menu::setting(int row) const
         {Action::Dim, Action::Performance, Action::RunBenchmark}
     };
     auto action = items[tab][row];
-    return action == Action::RunBenchmark && settingsOrigin != Page::Home ? Action::None : action;
+    const bool hidden = !benchmarkBuild || settingsOrigin != Page::Home;
+    return action == Action::RunBenchmark && hidden ? Action::None : action;
 }
 
 int Menu::settingCount() const

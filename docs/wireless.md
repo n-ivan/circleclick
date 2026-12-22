@@ -55,8 +55,10 @@ Try one song first. The browser decodes the first quoted
 `Video` or `1` event per difficulty. The WebAssembly worker converts each
 shared movie once. This runs locally, without WebCodecs, HTTPS or external
 services. Format support depends on the browser and its installed codecs.
-If a movie can't be decoded, the preview says so and you can still send the
-charts with still artwork. An already installed folder isn't overwritten.
+If a movie can't be decoded or stops responding, the preview says which and you
+can still send the charts with still artwork. Keep the tab visible, because
+browsers slow down hidden ones and a converted frame may then repeat. You can
+send other songs while a movie converts. An already installed folder isn't overwritten.
 
 The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.
 The original `.osz` is untouched. Frames are cropped to 400:240 before
@@ -74,7 +76,7 @@ sector padding. Changes are relative to the preceding decoded frame. The
 reader expands Native's row stride to 512 pixels off the render thread.
 Legacy `CCV1ETC1` files (512-byte header, raw 256×128 ETC1 at 15 fps) still play.
 
-For the [performance benchmark](console.md#video-benchmark-test-build-only),
+For the [performance benchmark](console.md#video-benchmark-test-build-only) in test builds,
 **Build benchmark pack** overrides **Skip videos**. It prepares five
 sequential streams in `movie.ext.ccb` instead of a normal gameplay `.ccv`.
 Use the original archive for browser conversion, or use SD import for an

@@ -66,7 +66,7 @@ export class VideoPack {
       packet.fill(0, frame.length);
     }
     this.size += length;
-    if (this.size > this.budget) throw new Error('Video exceeds 512 MiB. Choose a lower quality.');
+    if (this.size > this.budget) throw new Error('The song would exceed 512 MiB with this video. Choose a lower quality.');
     this.header[16 + this.index++] = length / sector;
     if (this.used + length > this.pending.length) this.flush();
     this.pending.set(packet.subarray(0, length), this.used);

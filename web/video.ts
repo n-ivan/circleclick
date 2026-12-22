@@ -9,28 +9,61 @@ export const formats = {
 export type Quality = keyof typeof formats;
 export const frameBytes = 256 * 128 / 2;
 export const maxFrames = 65535;
+export type VideoFailure = 'unsupported' | 'timeout';
+
+class Timeout extends Error {}
+
+// The seeked event can arrive before the new picture is ready to draw. Start listening before
+// the seek, then wait briefly: seeking within one source frame may not present anything.
+// Hidden tabs throttle callbacks and timers, so there an occasional repeat is better than a stall.
+function presented(video: HTMLVideoElement) {
+  if (document.hidden || !video.requestVideoFrameCallback) return async () => {};
+  let handle = 0;
+  const frame = new Promise<void>(resolve => { handle = video.requestVideoFrameCallback(() => resolve()); });
+  return async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([frame, new Promise<void>(resolve => { timer = setTimeout(resolve, 100); })]);
+    clearTimeout(timer);
+    video.cancelVideoFrameCallback(handle);
+  };
+}
 
 export async function decodeMovie(movie: Blob, port: MessagePort, signal: AbortSignal,
-                                  progress: (message: string) => void, benchmark: boolean, quality: Quality) {
+                                  progress: (message: string) => void, benchmark: boolean, quality: Quality,
+                                  stepTimeout = 15000) {
   const video = document.createElement('video');
   const url = URL.createObjectURL(movie);
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
-  const wait = (target: EventTarget, event: string) => new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(fail, 15000);
+  const wait = (target: EventTarget, event: string, ready = () => true) => new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(() => { done(); reject(new Timeout('Video timed out')); }, stepTimeout);
     function done() {
       clearTimeout(timeout);
-      target.removeEventListener(event, ready);
+      target.removeEventListener(event, check);
       video.removeEventListener('error', fail);
       signal.removeEventListener('abort', fail);
     }
-    function ready() { done(); resolve(); }
+    function check() { if (ready()) { done(); resolve(); } }
     function fail() { done(); reject(new Error('Video unavailable')); }
-    target.addEventListener(event, ready);
+    target.addEventListener(event, check);
     video.addEventListener('error', fail);
     signal.addEventListener('abort', fail);
   });
+  // A busy computer can stall one seek in a long movie. Try it again before giving up.
+  const seek = async (time: number) => {
+    for (let attempt = 1; ; ++attempt) {
+      const drawn = presented(video);
+      video.currentTime = time;
+      try {
+        // An event left over from an earlier attempt arrives while the new seek is running.
+        await wait(video, 'seeked', () => !video.seeking);
+        return await drawn();
+      } catch (error) {
+        if (!(error instanceof Timeout) || attempt === 3) throw error;
+      }
+    }
+  };
   try {
     port.start();
     video.src = url;
@@ -53,10 +86,9 @@ export async function decodeMovie(movie: Blob, port: MessagePort, signal: AbortS
     const w = Math.min(video.videoWidth, video.videoHeight * 400 / 240);
     const h = Math.min(video.videoHeight, video.videoWidth * 240 / 400);
     for (let frame = 0; frame < count; ++frame) {
-      if (frame) {
-        video.currentTime = frame / rate;
-        await wait(video, 'seeked');
-      }
+      // Aim inside the frame. On its boundary, rounding can pick the one before. The middle of
+      // a 15 fps frame is itself a boundary in a 30 fps movie, so stay clear of that too.
+      await seek(Math.min((frame + 0.3) / rate, video.duration));
       const buffers = contexts.map(context => {
         const { width, height } = context.canvas;
         context.drawImage(video, (video.videoWidth - w) / 2, (video.videoHeight - h) / 2, w, h,
@@ -68,8 +100,9 @@ export async function decodeMovie(movie: Blob, port: MessagePort, signal: AbortS
       if (frame % rate === 0) progress(`Converting video · ${Math.floor(100 * frame / count)}%`);
     }
     port.postMessage({ done: true });
-  } catch {
-    if (!signal.aborted) port.postMessage({ skipped: true });
+  } catch (error) {
+    const skipped: VideoFailure = error instanceof Timeout ? 'timeout' : 'unsupported';
+    if (!signal.aborted) port.postMessage({ skipped });
   } finally {
     port.close();
     video.removeAttribute('src');

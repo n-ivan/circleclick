@@ -1,4 +1,4 @@
-import { decodeMovie, type Quality } from './video';
+import { decodeMovie, type Quality, type VideoFailure } from './video';
 
 export interface Options {
   skipVideo: boolean;
@@ -15,7 +15,7 @@ export interface Prepared {
   art?: Blob;
   stream: Blob;
   video: number;
-  skipped: boolean;
+  skipped?: VideoFailure;
 }
 
 export function prepare(file: File, options: Options, signal: AbortSignal,

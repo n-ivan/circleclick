@@ -136,8 +136,8 @@ Artist: Test artist
     assert.deepEqual(bytes.subarray(delta + mask, delta + mask + 32), bytes.subarray(last, last + 32));
     assert.equal(bytes.subarray(delta + 512, delta + 1024).some(Boolean), false);
   }
-  const skipped = await prepare(movie, false, port => { port.postMessage({ skipped: true }); port.close(); });
-  assert.equal(skipped.skipped, true);
+  const skipped = await prepare(movie, false, port => { port.postMessage({ skipped: 'timeout' }); port.close(); });
+  assert.equal(skipped.skipped, 'timeout');
   assert.deepEqual(Object.keys(await unpackStream(skipped.stream)).sort(), ['A.osu', 'B.osu', 'sound.mp3']);
   const invalid = await prepare(zipSync({ 'sound.mp3': audio }), false);
   assert.ok(invalid.error && !invalid.stream);

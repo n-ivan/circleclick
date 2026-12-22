@@ -53,7 +53,7 @@ frame pacing and the animated HOME Menu banner on hardware.
 
 - [ ] **Video backgrounds**. Convert movies in the browser, stream them
   behind the notes and benchmark playback. See the
-  [review findings](docs/video-review.md) for work left before merging.
+  [remaining check](docs/video-review.md) before merging.
 
 ## Deferred
 
