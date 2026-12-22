@@ -82,7 +82,7 @@ void ImportMenu::cancel()
 
 bool ImportMenu::poll()
 {
-    if (R_FAILED(threadJoin(worker, 0)))
+    if (threadJoin(worker, 0) != 0)
         return false;
     threadFree(worker);
     worker = nullptr;

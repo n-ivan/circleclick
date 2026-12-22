@@ -39,7 +39,7 @@ the second eye is drawn only when needed. The lower screen remains flat.
   maximum on Home, in Tablet mode, and on the results screen. Check that both
   eyes update and the touch targets stay aligned.
 - For frame drops, install the verified CIA on an original 3DS. Enable
-  **Visuals → Performance stats** and replay the same dense passage in
+  **Gameplay → Performance stats** and replay the same dense passage in
   Tablet mode with Autoplay, first flat, then at full depth. Record the
   lower screen with a phone. Compare Peak, CPU, GPU and the change in U
   at the same song time, away from pause and intro skip. A jump from
