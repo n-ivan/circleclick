@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,8 +33,11 @@ struct StorageUsage {
 class Storage {
 public:
     explicit Storage(std::string root) : root(std::move(root)) {}
-    StorageUsage usage(const std::string& playerRoot = {}) const;
+    // Pass songBytes when the size of Songs is already known, to avoid walking every song.
+    StorageUsage usage(const std::string& playerRoot = {}, std::optional<std::uint64_t> songBytes = {}) const;
     bool scan();
+    // Updates one folder after a change. The result matches a full scan.
+    bool rescan(const std::string& name);
     bool resetAppData();
     const StorageFolder* find(const std::string& name) const;
     bool removeChart(const std::string& folder, const std::string& file) const;

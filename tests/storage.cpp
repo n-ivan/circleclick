@@ -137,6 +137,77 @@ TEST_CASE("Storage - refresh an empty library and delete only the confirmed file
     CHECK(restored.favourite(songsPath + "/One/song.ogg"));
 }
 
+TEST_CASE("Storage - updating one song after a delete matches a full rescan")
+{
+    Fixture fixture;
+    const auto songsPath = (fixture.root / "Songs").string();
+    const std::string twin = chart + "256,192,2000,1,0,0:0:0:0:\n";
+    for (const std::string name : {"One", "One more", "Two"}) {
+        fixture.write("Songs/" + name + "/song.ogg", "audio");
+        fixture.write("Songs/" + name + "/easy.osu", chart);
+        fixture.write("Songs/" + name + "/twin.osu", twin);
+        fixture.write("Songs/" + name + "/broken.osu", "corrupt");
+        fixture.write("Songs/" + name + "/effects/hit.wav", std::string(name.size() * 100, 'x'));
+    }
+    fixture.write("Songs/loose.txt", "loose");
+    Storage storage(fixture.root.string());
+    REQUIRE(storage.scan());
+    auto maps = scanSongs(songsPath.c_str());
+    REQUIRE(maps.size() == 6);
+
+    auto matchesFullScan = [&](const std::string& name) {
+        CAPTURE(name);
+        REQUIRE(storage.rescan(name));
+        rescanSong(maps, songsPath, name);
+        Storage fresh(fixture.root.string());
+        REQUIRE(fresh.scan());
+        REQUIRE(storage.folders.size() == fresh.folders.size());
+        for (size_t index = 0; index < fresh.folders.size(); ++index) {
+            const auto& left = storage.folders[index];
+            const auto& right = fresh.folders[index];
+            CHECK(left.name == right.name);
+            CHECK(left.bytes == right.bytes);
+            CHECK(left.broken == right.broken);
+            REQUIRE(left.charts.size() == right.charts.size());
+            for (size_t row = 0; row < right.charts.size(); ++row) {
+                CHECK(left.charts[row].file == right.charts[row].file);
+                CHECK(left.charts[row].issue == right.charts[row].issue);
+            }
+        }
+        const auto scanned = scanSongs(songsPath.c_str());
+        REQUIRE(maps.size() == scanned.size());
+        for (size_t index = 0; index < scanned.size(); ++index)
+            CHECK(maps[index].path == scanned[index].path);
+    };
+
+    REQUIRE(storage.removeChart("One", "easy.osu"));
+    matchesFullScan("One");
+    CHECK(maps.size() == 5);
+    REQUIRE(storage.removeChart("Two", "broken.osu"));
+    matchesFullScan("Two");
+    CHECK(storage.find("Two")->broken == 0);
+    // A folder delete can stop part way and leave the song without audio.
+    fs::remove(fixture.root / "Songs/Two/song.ogg");
+    matchesFullScan("Two");
+    CHECK(storage.find("Two")->broken == 2);
+    REQUIRE(storage.removeFolder("One"));
+    matchesFullScan("One");
+    CHECK(storage.find("One") == nullptr);
+    CHECK(maps.size() == 4);
+    CHECK(maps.front().path == songsPath + "/One more/easy.osu");
+    REQUIRE(storage.removeFolder("One more"));
+    matchesFullScan("One more");
+    REQUIRE(storage.removeFolder("Two"));
+    matchesFullScan("Two");
+    CHECK(maps.empty());
+    CHECK_FALSE(storage.rescan("../outside"));
+
+    const auto known = storage.usage({}, 1234);
+    CHECK(known.songsKnown);
+    CHECK(known.songs == 1234);
+    CHECK(storage.usage().songs == 5);
+}
+
 TEST_CASE("Storage - settings recover an interrupted replacement and only apply a written reset")
 {
     Fixture fixture;
