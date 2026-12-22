@@ -29,6 +29,7 @@ private:
     Thread worker = nullptr;
     u32* socBuffer = nullptr;
     int listener = -1;
+    bool prioritized = false;
     std::string host, code, token;
 
     Completion finish(u64 timeout);
