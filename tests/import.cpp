@@ -236,6 +236,26 @@ TEST_CASE("Native import creates and scans Import and publishes a library-loadab
     CHECK(fs::is_regular_file(library.front().background));
 }
 
+TEST_CASE("Native import creates nested folders and refuses a redirected one")
+{
+    Fixture fixture;
+    const auto nested = fixture.inbox.parent_path() / "new/deeper/Import";
+    CHECK(Import::scanArchives(nested.string() + "/").error.empty());
+    CHECK(fs::is_directory(nested));
+    CHECK_FALSE(Import::scanArchives("").error.empty());
+
+    const auto link = nested.parent_path() / "Linked";
+    fs::create_directory_symlink(nested, link);
+    CHECK_FALSE(Import::scanArchives(link.string()).error.empty());
+    CHECK_FALSE(Import::scanArchives(link.string() + "/").error.empty());
+
+    const auto file = nested.parent_path() / "file";
+    std::ofstream(file) << "kept";
+    CHECK_FALSE(Import::scanArchives(file.string()).error.empty());
+    CHECK_FALSE(Import::scanArchives((file / "Import").string()).error.empty());
+    CHECK(contents(file) == "kept");
+}
+
 TEST_CASE("Native import applies video and storyboard options independently")
 {
     Fixture fixture;

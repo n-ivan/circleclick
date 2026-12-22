@@ -279,6 +279,18 @@ TEST_CASE("Artwork cache - unusable directory reports failure and can be reindex
     CHECK(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
 }
 
+TEST_CASE("Artwork cache - a cache folder redirected after indexing is not written through")
+{
+    CacheFixture fixture;
+    const auto source = fixture.source("art");
+    ArtworkCache cache(fixture.root, space);
+    REQUIRE(cache.manage(64, false, {source}));
+    REQUIRE(fs::create_directories(fixture.root + "/elsewhere/backgrounds"));
+    fs::create_directory_symlink("elsewhere", fixture.root + "/cache");
+    CHECK_FALSE(cache.write(source, fixture.pixels.data(), fixture.cancel, false));
+    CHECK(fs::is_empty(fixture.root + "/elsewhere/backgrounds"));
+}
+
 TEST_CASE("Artwork cache - settings persist all limits and default for older or invalid values")
 {
     CacheFixture fixture;

@@ -240,6 +240,52 @@ TEST_CASE("Storage - settings recover an interrupted replacement and only apply 
     CHECK(stepCacheLimit(256, 1) == 0);
 }
 
+TEST_CASE("Storage - settings replace damaged files but never a folder or a redirected file")
+{
+    Fixture fixture;
+    const auto path = (fixture.root / "controls.cfg").string();
+    Controls modified, loaded;
+    modified.offset = 38;
+
+    fixture.write("controls.cfg", "damaged");
+    REQUIRE(saveSettings(modified, path));
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 38);
+
+    fs::create_directory(path + ".backup");
+    CHECK_FALSE(saveSettings(Controls{}, path));
+    REQUIRE(loadSettings(loaded, path));
+    CHECK(loaded.offset == 38);
+    CHECK_FALSE(fs::exists(path + ".new"));
+    fs::remove(path + ".backup");
+
+    fs::rename(path, fixture.root / "elsewhere.cfg");
+    fs::create_symlink("elsewhere.cfg", path);
+    CHECK_FALSE(loadSettings(loaded, path));
+    CHECK_FALSE(saveSettings(Controls{}, path));
+    CHECK(fs::is_symlink(path));
+    REQUIRE(loadSettings(loaded, (fixture.root / "elsewhere.cfg").string()));
+    CHECK(loaded.offset == 38);
+}
+
+TEST_CASE("Storage - an unreadable song is reported without hiding the others")
+{
+    if (geteuid() == 0)
+        return; // Root can read every folder.
+    Fixture fixture;
+    for (const auto* song : {"Songs/One", "Songs/Two", "Songs/Three"})
+        fixture.write(fs::path(song) / "easy.osu", chart);
+    fs::permissions(fixture.root / "Songs/Two", fs::perms::none);
+    Storage storage(fixture.root.string());
+    CHECK_FALSE(storage.scan());
+    CHECK(storage.find("One"));
+    CHECK(storage.find("Two"));
+    CHECK(storage.find("Three"));
+    CHECK_FALSE(storage.usage().songsKnown);
+    fs::permissions(fixture.root / "Songs/Two", fs::perms::owner_all);
+    CHECK(storage.scan());
+}
+
 TEST_CASE("Storage - score reset preserves favourites and neither slot restores removed scores")
 {
     Fixture fixture;

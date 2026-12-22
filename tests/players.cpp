@@ -99,6 +99,30 @@ TEST_CASE("Players recovers the backup during replacement and rejects a corrupt 
     CHECK(players.last().id == first.id);
 }
 
+TEST_CASE("Players refuses folders and redirected files where a selection belongs")
+{
+    Fixture fixture;
+    Players players(fixture.root.string());
+    REQUIRE(players.select(first));
+    const auto current = fixture.root / "last-player";
+    const auto moved = fixture.root / "elsewhere";
+    fs::rename(current, moved);
+
+    fs::create_symlink(moved, current);
+    CHECK(players.last().id.empty());
+    CHECK_FALSE(players.select(second));
+    CHECK(fs::is_symlink(current));
+
+    fs::remove(current);
+    fs::create_directory(current);
+    CHECK_FALSE(players.select(second));
+    CHECK(fs::is_directory(current));
+
+    fs::remove(current);
+    fs::rename(moved, current);
+    CHECK(players.last().id == first.id);
+}
+
 TEST_CASE("Each difficulty ranks one best clear per Mii and honours renames and score resets")
 {
     Fixture fixture;
