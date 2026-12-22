@@ -104,6 +104,10 @@ StorageChart describeChart(const std::string& folder, const std::string& name, s
     }
     if (!map.version.empty())
         chart.name = map.version;
+    chart.title = std::move(map.title);
+    chart.artist = std::move(map.artist);
+    chart.audio = std::move(map.audio);
+    chart.background = std::move(map.background);
     return chart;
 }
 
