@@ -1,5 +1,6 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
+#include "graphics/Palette.hpp"
 #include "core/Application.hpp"
 #include "gameplay/Mods.hpp"
 #include <cstdio>
@@ -7,13 +8,7 @@
 namespace practice {
 namespace {
 
-const u32 navy = C2D_Color32(15, 17, 51, 255);
-const u32 dark = C2D_Color32(6, 8, 31, 255);
-const u32 slate = C2D_Color32(56, 59, 105, 255);
-const u32 lilac = C2D_Color32(182, 187, 243, 255);
-const u32 pink = C2D_Color32(255, 106, 156, 255);
-const u32 cyan = C2D_Color32(23, 239, 246, 255);
-const u32 white = C2D_Color32(255, 255, 255, 255);
+using namespace palette;
 
 std::string modsName(const Result& result)
 {
@@ -51,7 +46,7 @@ void scoreDetail(const Canvas& canvas, const Result& result, const char* caption
 {
     char line[72];
     rounded(18, 82, 364, 121, 10, dark);
-    C2D_DrawCircleSolid(68, 136, 0, 34, result.rank == Rank::Failed ? pink : cyan);
+    C2D_DrawCircleSolid(68, 136, 0, 34, result.rank == Rank::Failed ? alert : cyan);
     C2D_DrawCircleSolid(68, 136, 0, 31, dark);
     canvas.text(rankName(result.rank), 68, 136, 38, 60, white, true);
     std::snprintf(line, sizeof(line), "%d", result.score);
@@ -308,7 +303,7 @@ void Renderer::progressionScreen(bool top)
                              app.profileInvalid ? "Profile unreadable. Changes are session only." :
                              app.profileSaveFailed ? "Profile changes could not be saved." : nullptr;
         if (status)
-            canvas.text(status, 200, 221, 16, 374, pink, true);
+            canvas.text(status, 200, 221, 16, 374, alert, true);
         return;
     }
 

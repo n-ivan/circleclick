@@ -1,6 +1,7 @@
 #include "AppVersion.hpp"
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
+#include "graphics/Palette.hpp"
 #include "core/Application.hpp"
 #include "core/ModsMenu.hpp"
 #include "input/Keys.hpp"
@@ -12,13 +13,7 @@
 namespace practice {
 namespace {
 
-const u32 navy = C2D_Color32(15, 17, 51, 255);
-const u32 dark = C2D_Color32(6, 8, 31, 255);
-const u32 slate = C2D_Color32(56, 59, 105, 255);
-const u32 lilac = C2D_Color32(182, 187, 243, 255);
-const u32 pink = C2D_Color32(248, 10, 100, 255);
-const u32 cyan = C2D_Color32(23, 239, 246, 255);
-const u32 white = C2D_Color32(255, 255, 255, 255);
+using namespace palette;
 
 void button(float left, float row, float width, float height, u32 color, bool focused = false)
 {
@@ -129,7 +124,7 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     C2D_DrawRectangle(0, 0, 0, 400, 240, shade, edge, shade, edge);
     char line[128];
     C2D_ViewTranslate(view.hudShift(), 0);
-    canvas.text(map.title.c_str(), 15, 47, 52, 255);
+    canvas.name(map.title.c_str(), 15, 47, 52, 255);
     canvas.text(map.artist.c_str(), 16, 85, 30, 231, cyan);
     std::snprintf(line, sizeof(line), "Mapped by %.86s", map.creator.empty() ? "Unknown" : map.creator.c_str());
     canvas.text(line, 16, 111, 17, 225);
@@ -211,7 +206,7 @@ void songCard(const Canvas& canvas, const Application& app, LibraryCard card)
     else
         C2D_DrawTriangle(left + 3, top + 17, arrow, left + 8, top + 21, arrow, left + 3, top + 25, arrow, 0);
     float textLeft = left + 17;
-    canvas.text(map.title.c_str(), textLeft, top + 11, 20, 226);
+    canvas.name(map.title.c_str(), textLeft, top + 11, 20, 226);
     canvas.text(map.artist.c_str(), textLeft, top + 29, 15, 151, lilac);
     int shown = std::min(10, group.count);
     for (int index = 0; index < shown; ++index) {
@@ -276,15 +271,14 @@ void songList(const Canvas& canvas, const Application& app)
         C2D_DrawRectSolid(0, 0, 0, 320, LibraryCards::top, navy);
     }
     button(4, 3, LibraryCards::backWidth - 8, 25, slate);
-    C2D_DrawCircleSolid(18, 15, 0, 9, white);
-    canvas.text("B", 18, 14, 16, 12, navy, true);
+    canvas.prompt({"B"}, "", 9, 14, 16, 20);
     C2D_DrawLine(33, 15, white, 48, 15, white, 2, 0);
     for (int side : {-1, 1})
         C2D_DrawLine(33, 15, white, 39, 15 + side * 6, white, 2, 0);
     bool mods = app.controls.activeMods() != 0;
     constexpr int modsWidth = ModsMenu::libraryRight - LibraryCards::backWidth;
     button(LibraryCards::backWidth + 2, 3, modsWidth - 4, 25, mods ? cyan : slate);
-    canvas.text("X Mods", LibraryCards::backWidth + modsWidth / 2, 14, 15, modsWidth - 9, mods ? navy : white, true);
+    canvas.prompt({"X"}, "Mods", LibraryCards::backWidth + modsWidth / 2, 14, 14, modsWidth - 6, mods ? navy : white, true);
     const char* filters[] = {"All", "Faves", "Played", "Unplayed"};
     auto tool = [&](int left, int right, const char* label, bool active) {
         button(left + 4, 3, right - left - 8, 25, active ? cyan : slate);
