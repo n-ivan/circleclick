@@ -257,21 +257,17 @@ std::string describeSong(const std::string& songs, const practice::StorageFolder
     for (const auto& chart : song.charts) {
         if (!chartId(chart.file))
             continue;
-        practice::Beatmap map;
-        const auto path = folder + "/" + chart.file;
-        if (inspect(path) == File::Regular)
-            map.load(path, false);
         auto issue = chart.issue;
-        if (issue == Issue::None && !localAsset(folder, map.audio))
+        if (issue == Issue::None && !localAsset(folder, chart.audio))
             issue = Issue::MissingAudio;
         if (!playable) {
-            if (!map.title.empty())
-                title = map.title;
-            if (!map.artist.empty())
-                artist = map.artist;
+            if (!chart.title.empty())
+                title = chart.title;
+            if (!chart.artist.empty())
+                artist = chart.artist;
             playable = issue == Issue::None;
         }
-        art = art || (imageType(map.background) && localAsset(folder, map.background));
+        art = art || (imageType(chart.background) && localAsset(folder, chart.background));
         if (!charts.empty())
             charts += ',';
         charts += "{\"id\":" + quoted(chart.file) + ",\"name\":" + quoted(chart.name) +

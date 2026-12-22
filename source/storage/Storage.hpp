@@ -13,6 +13,7 @@ struct StorageChart {
     std::string file, name;
     std::uint64_t bytes = 0;
     enum class Issue { None, Invalid, MissingAudio } issue = Issue::None;
+    std::string title{}, artist{}, audio{}, background{};
 };
 
 struct StorageFolder {
