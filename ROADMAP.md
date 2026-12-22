@@ -49,6 +49,12 @@ See [mods](docs/mods.md), [progression](docs/progression.md),
 Check real sleep and wake, battery alerts, C-stick input, stereo comfort,
 frame pacing and the animated HOME Menu banner on hardware.
 
+## In progress
+
+- [ ] **Video backgrounds**. Convert movies in the browser, stream them
+  behind the notes and benchmark playback. See the
+  [review findings](docs/video-review.md) for work left before merging.
+
 ## Deferred
 
 - **15 Skins**. Custom circles, cursor and trails, slider art, themes,
