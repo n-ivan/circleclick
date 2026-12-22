@@ -47,8 +47,9 @@ struct Menu {
     static constexpr int musicRow = 216;
     static constexpr int musicSpacing = 72;
     static constexpr int settingsTop = 44, settingsStep = 37, settingsBack = 198;
+    static constexpr int settingsBackWidth = 90, settingsBackHeight = 32;
     static constexpr int sliderLeft = 121, sliderWidth = 126;
-    static constexpr int tabs = 4;
+    static constexpr int tabs = 3;
     static constexpr int exitLeft = 225;
     bool fromLauncher = false;
     bool showExit() const { return fromLauncher && page == Page::Settings && settingsOrigin == Page::Home; }
@@ -93,6 +94,8 @@ struct Menu {
     void refresh(const std::vector<Beatmap>& maps, const Profile& profile);
     int track() const { return groups.empty() ? -1 : groups[song].first; }
     void show(Page destination);
+    // Storage is the last tab: go on to a Settings tab, or Home when there is none.
+    void leaveStorage(int next);
     bool paused() const;
     void startResume(std::uint64_t nowMs);
     bool updateResume(std::uint64_t nowMs);

@@ -14,13 +14,44 @@ std::string sizeText(std::uint64_t bytes, bool known = true)
     if (!known)
         return "Unavailable";
     char value[32];
-    if (bytes >= 1024 * 1024)
-        std::snprintf(value, sizeof(value), "%.1f MiB", bytes / (1024.0 * 1024));
+    if (bytes >= 1024 * 1024 * 1024)
+        std::snprintf(value, sizeof(value), "%.1f GB", bytes / (1024.0 * 1024 * 1024));
+    else if (bytes >= 1024 * 1024)
+        std::snprintf(value, sizeof(value), "%.1f MB", bytes / (1024.0 * 1024));
     else if (bytes >= 1024)
-        std::snprintf(value, sizeof(value), "%.1f KiB", bytes / 1024.0);
+        std::snprintf(value, sizeof(value), "%.1f KB", bytes / 1024.0);
     else
         std::snprintf(value, sizeof(value), "%u B", unsigned(bytes));
     return value;
+}
+
+// Sizes line up on their right edge.
+void sizeColumn(const Canvas& canvas, const std::string& value, float right, float center, float height,
+                float limit, u32 color)
+{
+    C2D_Text parsed;
+    C2D_TextFontParse(&parsed, canvas.font, canvas.buffer, value.c_str());
+    float width = 0, rows = 0;
+    C2D_TextGetDimensions(&parsed, 1, 1, &width, &rows);
+    if (width > 0 && rows > 0)
+        canvas.text(value.c_str(), right - width * std::min(height / rows, limit / width), center, height, limit, color);
+}
+
+const char* workingText(Action action)
+{
+    switch (action) {
+    case Action::OpenStorage: return "Reading storage...";
+    case Action::ManageBeatmaps: return "Reading songs...";
+    case Action::DeleteChart:
+    case Action::DeleteFolder:
+    case Action::ResetAppData: return "Deleting...";
+    case Action::CleanCache: return "Cleaning artwork...";
+    case Action::ClearCache: return "Clearing artwork...";
+    case Action::StorageBudget: return "Saving...";
+    case Action::ResetSettings: return "Resetting settings...";
+    case Action::ResetScores: return "Resetting scores...";
+    default: return "Working...";
+    }
 }
 
 const char* confirmationTitle(Action action)
@@ -31,7 +62,7 @@ const char* confirmationTitle(Action action)
     case Action::ResetSettings: return "Reset settings?";
     case Action::ResetScores: return "Reset scores?";
     case Action::ResetAppData: return "Delete all app data?";
-    case Action::DeleteFolder: return "Delete song folder?";
+    case Action::DeleteFolder: return "Delete song?";
     case Action::DeleteChart: return "Delete difficulty?";
     default: return "";
     }
@@ -40,21 +71,26 @@ const char* confirmationTitle(Action action)
 const char* confirmationDetail(Action action)
 {
     switch (action) {
-    case Action::CleanCache: return "Remove stale artwork and enforce the limit.";
+    case Action::CleanCache: return "Remove old artwork and apply the limit.";
     case Action::ClearCache: return "Artwork rebuilds as you browse songs.";
     case Action::ResetSettings: return "Restore defaults for all settings.";
     case Action::ResetScores: return "Erase scores, history and stats. Keep collections.";
-    case Action::ResetAppData: return "Import archives are kept. This cannot be undone.";
-    case Action::DeleteFolder: return "Remove every file in this folder. Keep records.";
-    case Action::DeleteChart: return "Remove only this chart file. Keep records.";
+    case Action::ResetAppData: return "Import files are kept. This cannot be undone.";
+    case Action::DeleteFolder: return "Remove the whole song. Scores are kept.";
+    case Action::DeleteChart: return "Remove only this difficulty. Scores are kept.";
     default: return "";
     }
 }
 
-void rowButton(const Canvas& canvas, int x, int y, int width, int height, const char* label, bool focused)
+const char* confirmationAccept(Action action)
 {
-    rounded(x, y, width, height, 7, focused ? pink : slate);
-    canvas.text(label, x + width / 2, y + height / 2, 17, width - 14, white, true);
+    switch (action) {
+    case Action::CleanCache: return "Clean";
+    case Action::ClearCache: return "Clear";
+    case Action::ResetSettings:
+    case Action::ResetScores: return "Reset";
+    default: return "Delete";
+    }
 }
 
 }
@@ -74,18 +110,22 @@ void Renderer::storageScreen(bool top)
     if (top) {
         C2D_DrawRectSolid(0, 0, 0, 400, 240, navy);
         canvas.text("Storage", 22, 28, 29, 350, white);
+        // Nothing has been measured until the first read finishes.
+        if (app.storage.working() == Action::OpenStorage)
+            return;
         char detail[64];
         if (view.screen == StorageView::Screen::Folders && count) {
             const auto& selected = storage.folders[view.focus];
-            canvas.text(selected.name.c_str(), 22, 68, 21, 356, cyan);
-            std::snprintf(detail, sizeof(detail), "%zu difficulties   /   %d broken", selected.charts.size(), selected.broken);
+            canvas.name(selected.name.c_str(), 22, 68, 21, 356, cyan);
+            std::snprintf(detail, sizeof(detail), "%zu %s   /   %d broken", selected.charts.size(),
+                          selected.charts.size() == 1 ? "difficulty" : "difficulties", selected.broken);
             canvas.text(detail, 22, 94, 17, 356, white);
         } else if (folder) {
-            canvas.text(folder->name.c_str(), 22, 68, 21, 356, cyan);
+            canvas.name(folder->name.c_str(), 22, 68, 21, 356, cyan);
             if (chart) {
-                canvas.text(chart->file.c_str(), 22, 94, 17, 356, white);
+                canvas.name(chart->file.c_str(), 22, 94, 17, 356, white);
                 if (chart->issue != StorageChart::Issue::None)
-                    canvas.text(chart->issue == StorageChart::Issue::MissingAudio ? "Audio missing or empty" : "Invalid or unsupported chart",
+                    canvas.text(chart->issue == StorageChart::Issue::MissingAudio ? "Audio missing or empty" : "Invalid or unsupported difficulty",
                                 22, 117, 16, 356, alert);
             }
         }
@@ -93,7 +133,7 @@ void Renderer::storageScreen(bool top)
         if (!view.browsing()) {
             struct Category { const char* name; std::uint64_t bytes; bool known; u32 color; };
             const Category categories[] = {
-                {"Beatmaps", usage.songs, usage.songsKnown, cyan},
+                {"Songs", usage.songs, usage.songsKnown, cyan},
                 {"Artwork cache", usage.cache, usage.cacheKnown, pink},
                 {"Scores and stats", usage.scores, usage.scoresKnown, C2D_Color32(255, 191, 77, 255)},
                 {"Settings", usage.settings, usage.settingsKnown, C2D_Color32(171, 140, 255, 255)},
@@ -114,94 +154,112 @@ void Renderer::storageScreen(bool top)
                 }
                 C2D_DrawCircleSolid(27, y, 0, 4, item.color);
                 canvas.text(item.name, 40, y, 17, 192, white);
-                canvas.text(sizeText(item.bytes, item.known).c_str(), 304, y, 17, 144, white, true);
+                sizeColumn(canvas, sizeText(item.bytes, item.known), 378, y, 17, 130, white);
                 y += 25;
             }
             canvas.text("SD free space", 40, 216, 18, 190, cyan);
-            canvas.text(sizeText(usage.free, usage.freeKnown).c_str(), 304, 216, 18, 144, cyan, true);
+            sizeColumn(canvas, sizeText(usage.free, usage.freeKnown), 378, 216, 18, 130, cyan);
             return;
         }
-        canvas.text("Song files", 22, 154, 17, 230, white);
-        canvas.text("Cache files", 22, 179, 17, 230, white);
+        canvas.text("All songs", 22, 154, 17, 230, white);
+        canvas.text("Artwork cache", 22, 179, 17, 230, white);
         canvas.text("SD free space", 22, 204, 17, 230, white);
-        canvas.text(sizeText(usage.songs, usage.songsKnown).c_str(), 288, 154, 17, 176, cyan, true);
-        canvas.text(sizeText(usage.cache, usage.cacheKnown).c_str(), 288, 179, 17, 176, cyan, true);
-        canvas.text(sizeText(usage.free, usage.freeKnown).c_str(), 288, 204, 17, 176, cyan, true);
+        sizeColumn(canvas, sizeText(usage.songs, usage.songsKnown), 378, 154, 17, 130, cyan);
+        sizeColumn(canvas, sizeText(usage.cache, usage.cacheKnown), 378, 179, 17, 130, cyan);
+        sizeColumn(canvas, sizeText(usage.free, usage.freeKnown), 378, 204, 17, 130, cyan);
         return;
     }
     C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
     if (app.storage.busy()) {
-        canvas.text("Working...", 160, 116, 23, 300, cyan, true);
+        canvas.text(workingText(app.storage.working()), 160, 116, 23, 300, cyan, true);
         return;
     }
     if (view.confirmation != Action::None) {
-        canvas.text(confirmationTitle(view.confirmation), 160, 45, 24, 296, white, true);
+        canvas.text(confirmationTitle(view.confirmation), 160, 40, 24, 296, white, true);
         if (view.confirmation == Action::DeleteFolder && count)
-            canvas.text(storage.folders[view.focus].name.c_str(), 160, 80, 18, 292, cyan, true);
+            canvas.name(storage.folders[view.focus].name.c_str(), 160, 80, 18, 292, cyan, true);
         if (view.confirmation == Action::DeleteChart && chart)
-            canvas.text(chart->file.c_str(), 160, 80, 18, 292, cyan, true);
+            canvas.name(chart->name.c_str(), 160, 80, 18, 292, cyan, true);
         if (view.confirmation == Action::ResetAppData) {
-            canvas.text("Erase all players, songs and cache", 160, 76, 18, 296, white, true);
-            canvas.text("for both CIA and 3DSX.", 160, 94, 17, 296, cyan, true);
+            canvas.text("Erases all players, songs and artwork", 160, 72, 17, 296, white, true);
+            canvas.text("for both the CIA and 3DSX.", 160, 92, 17, 296, white, true);
         }
-        canvas.text(confirmationDetail(view.confirmation), 160, 115, 17, 296, white, true);
-        canvas.confirmation(145, view.confirmation == Action::ResetSettings || view.confirmation == Action::ResetScores ? "Reset" :
-                            view.confirmation == Action::CleanCache || view.confirmation == Action::ClearCache ? "Clear" : "Delete",
-                            view.confirmYes);
+        canvas.text(confirmationDetail(view.confirmation), 160, 118, 17, 296,
+                    view.confirmation == Action::ResetAppData ? alert : white, true);
+        canvas.confirmation(145, confirmationAccept(view.confirmation), view.confirmYes);
         return;
     }
 
     auto screen = view.screen;
-    const char* header = screen == StorageView::Screen::Folders ? "Song folders  /  Largest first" :
-                         screen == StorageView::Screen::Charts ? "Difficulties  /  Largest first" :
-                         screen == StorageView::Screen::Cache ? "Artwork cache" : "Manage storage";
-    canvas.text(header, 11, 11, 15, 297, cyan);
+    if (screen == StorageView::Screen::Overview) {
+        settingsTabs(canvas, app.menu, Menu::tabs);
+    } else {
+        const char* header = screen == StorageView::Screen::Folders ? "Songs  /  Largest first" :
+                             screen == StorageView::Screen::Charts ? "Difficulties  /  Largest first" :
+                             screen == StorageView::Screen::Cache ? "Artwork cache" : "Reset and delete";
+        if (view.browsing())
+            canvas.text(header, 11, 11, 15, 297, cyan);
+        else
+            canvas.text(header, 160, 20, 20, 296, white, true);
+    }
     if (view.browsing() && !count)
-        canvas.text(folder ? "No difficulties" : "No song folders", 160, 101, 21, 300, white, true);
+        canvas.text(folder ? "No difficulties" : "No songs", 160, 99, 21, 300, white, true);
 
+    const int step = view.rowStep(), height = step - 2;
     for (int index = view.first; index < std::min(count, view.first + StorageView::rows); ++index) {
-        int y = StorageView::top + (index - view.first) * StorageView::step;
-        rounded(10, y, 300, StorageView::step - 3, 6, index == view.focus ? pink : slate);
+        int y = view.rowTop() + (index - view.first) * step, center = y + height / 2;
+        const bool danger = screen == StorageView::Screen::Reset ||
+                            (screen == StorageView::Screen::Overview && index == StorageView::resetRow);
+        rounded(10, y, 300, height, 6, index == view.focus ? pink : danger ? palette::danger : slate);
         if (screen == StorageView::Screen::Overview) {
-            const char* labels[] = {"Artwork cache", "Manage beatmaps", "Import songs",
-                                    "Wireless transfer", "Reset settings", "Reset scores",
-                                    "Delete all app data"};
+            const char* labels[] = {"Wireless transfer", "Import songs", "Manage songs",
+                                    "Artwork cache", "Reset and delete"};
             static_assert(std::size(labels) == std::size(StorageView::overview));
-            canvas.text(labels[index], 20, y + 10, 18, 280, white);
+            canvas.text(labels[index], 20, center, 18, 260, white);
+            canvas.text(">", 296, center, 18, 12, white, true);
+        } else if (screen == StorageView::Screen::Reset) {
+            const char* labels[] = {"Reset settings", "Reset scores", "Delete all app data"};
+            canvas.text(labels[index], 20, center, 18, 280, white);
         } else if (screen == StorageView::Screen::Cache) {
             const char* labels[] = {"Cache limit", "Clean unused cache", "Clear artwork cache"};
-            canvas.text(labels[index], 20, y + 10, 18, 205, white);
+            canvas.text(labels[index], 20, center, 18, index ? 280 : 150, white);
             if (index == 0) {
                 char limit[32];
                 if (app.controls.cacheMiB)
-                    std::snprintf(limit, sizeof(limit), "<  %d MiB  >", app.controls.cacheMiB);
+                    std::snprintf(limit, sizeof(limit), "<  %d MB  >", app.controls.cacheMiB);
                 else
                     std::snprintf(limit, sizeof(limit), "<  RAM only  >");
-                canvas.text(limit, 242, y + 10, 18, 116, white, true);
+                canvas.text(limit, 242, center, 18, 116, white, true);
             }
         } else {
             const auto& name = folder ? folder->charts[index].name : storage.folders[index].name;
             auto bytes = folder ? folder->charts[index].bytes : storage.folders[index].bytes;
             bool broken = folder ? folder->charts[index].issue != StorageChart::Issue::None : storage.folders[index].broken > 0;
-            canvas.text(name.c_str(), 20, y + 10, 17, broken ? 156 : 200, white);
+            canvas.name(name.c_str(), 20, center, 17, broken ? 164 : 212, white);
             if (broken)
-                canvas.text("Broken", 204, y + 10, 13, 48, cyan, true);
-            canvas.text(sizeText(bytes).c_str(), 267, y + 10, 14, 69, white, true);
+                canvas.text("Broken", 212, center, 13, 44, cyan, true);
+            sizeColumn(canvas, sizeText(bytes), 302, center, 14, 64, white);
         }
     }
     if (count > StorageView::rows) {
-        float height = (StorageView::bottom - StorageView::top) * float(StorageView::rows) / count;
-        float pos = StorageView::top + (StorageView::bottom - StorageView::top - height) *
+        float bar = (StorageView::bottom - StorageView::top) * float(StorageView::rows) / count;
+        float pos = StorageView::top + (StorageView::bottom - StorageView::top - bar) *
                     view.first / (count - StorageView::rows);
-        C2D_DrawRectSolid(314, pos, 0, 3, std::max(5.f, height), cyan);
+        C2D_DrawRectSolid(314, pos, 0, 3, std::max(5.f, bar), cyan);
     }
-    rowButton(canvas, 10, StorageView::footer, 100, 29, "B   Back", false);
-    if (view.browsing() && count)
-        rowButton(canvas, 177, StorageView::footer, 133, 29, folder ? "X   Delete chart" : "X   Delete folder", false);
+    const int footer = StorageView::footer, center = footer + StorageView::footerHeight / 2;
+    rounded(10, footer, 100, StorageView::footerHeight, 7, slate);
+    canvas.prompt({"B"}, "Back", 60, center, 16, 86, white, true);
+    if (screen == StorageView::Screen::Overview)
+        canvas.prompt({"L", "R"}, "Change tab", 212, center, 15, 190, cyan, true);
+    if (view.browsing() && count) {
+        rounded(160, footer, 150, StorageView::footerHeight, 7, palette::danger);
+        canvas.prompt({"X"}, folder ? "Delete difficulty" : "Delete song", 235, center, 15, 138, white, true);
+    }
     const char* message = app.storage.message ? app.storage.message :
-                          app.storage.incomplete() && view.browsing() ? "Some folders could not be read" : nullptr;
+                          app.storage.incomplete() && view.browsing() ? "Some songs could not be read" : nullptr;
     if (message)
-        canvas.text(message, 160, 234, 12, 300, cyan, true);
+        canvas.text(message, 160, 188, 16, 300, cyan, true);
 }
 
 }

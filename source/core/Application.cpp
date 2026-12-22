@@ -200,7 +200,7 @@ bool Application::choose(u32 down, Renderer& renderer)
         }
         break;
     case Action::CloseStorage:
-        menu.show(Page::Settings);
+        menu.leaveStorage(storage.view.leaveTab);
         storage.close();
         break;
     case Action::Import:

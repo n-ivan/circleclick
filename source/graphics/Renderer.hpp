@@ -12,10 +12,14 @@
 namespace practice {
 
 struct Application;
+struct Canvas;
+struct Menu;
 struct Slider;
 struct Spinner;
 
 C3D_RenderTarget* gameplayTarget(gfxScreen_t screen, gfx3dSide_t side = GFX_LEFT);
+// The tab bar shared by Settings and the Storage overview.
+void settingsTabs(const Canvas& canvas, const Menu& menu, int selected);
 
 class Renderer {
 public:

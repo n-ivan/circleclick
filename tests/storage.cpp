@@ -321,13 +321,29 @@ TEST_CASE("Storage - score reset preserves favourites and neither slot restores 
     CHECK(damaged.load(base));
 }
 
+namespace {
+
+int menuRow(int index)
+{
+    return StorageView::menuTop + index * StorageView::menuStep + 5;
+}
+
+Action tapStorage(StorageView& view, const Storage& storage, int column, int row)
+{
+    REQUIRE(view.touch(storage, true, column, row) == Action::None);
+    return view.touch(storage, false, 0, 0);
+}
+
+}
+
 TEST_CASE("Storage - Home-only settings, import action and explicit destructive confirmations")
 {
     Menu menu;
     menu.show(Page::Pause);
     menu.show(Page::Settings);
-    CHECK(menu.visibleTabs() == 4);
-    CHECK(menu.press(Button::Previous) == Action::None);
+    CHECK(menu.visibleTabs() == 3);
+    menu.press(Button::Previous);
+    CHECK(menu.tab == 2);
     menu.show(Page::Storage);
     CHECK(menu.page == Page::Settings);
     menu.press(Button::Back);
@@ -335,24 +351,22 @@ TEST_CASE("Storage - Home-only settings, import action and explicit destructive 
 
     menu.show(Page::Home);
     menu.show(Page::Settings);
-    CHECK(menu.visibleTabs() == 5);
+    CHECK(menu.visibleTabs() == 4);
     REQUIRE(menu.press(Button::Previous) == Action::OpenStorage);
     menu.show(Page::Storage);
     REQUIRE(menu.page == Page::Storage);
 
     Storage storage("unused");
     StorageView view;
-    auto tap = [&](int column, int row) {
-        REQUIRE(view.touch(storage, true, column, row) == Action::None);
-        return view.touch(storage, false, 0, 0);
-    };
-    CHECK(tap(80, StorageView::top + 2 * StorageView::step + 5) == Action::Import);
-    CHECK(tap(80, StorageView::top + 5) == Action::None);
+    auto tap = [&](int column, int row) { return tapStorage(view, storage, column, row); };
+    CHECK(tap(80, menuRow(1)) == Action::Import);
+    CHECK(tap(80, menuRow(2)) == Action::ManageBeatmaps);
+    CHECK(tap(80, menuRow(StorageView::cacheRow)) == Action::None);
     REQUIRE(view.screen == StorageView::Screen::Cache);
-    CHECK(tap(290, StorageView::top + 5) == Action::StorageBudget);
-    CHECK(tap(30, StorageView::top + 5) == Action::StorageBudget);
+    CHECK(tap(290, menuRow(0)) == Action::StorageBudget);
+    CHECK(tap(30, menuRow(0)) == Action::StorageBudget);
     CHECK(view.direction == -1);
-    CHECK(tap(80, StorageView::top + StorageView::step + 5) == Action::None);
+    CHECK(tap(80, menuRow(1)) == Action::None);
     REQUIRE(view.confirmation == Action::CleanCache);
     CHECK(view.press(storage, Button::Confirm) == Action::None);
     CHECK(view.confirmation == Action::None);
@@ -374,39 +388,114 @@ TEST_CASE("Storage - Home-only settings, import action and explicit destructive 
     CHECK(view.press(storage, Button::Confirm) == Action::None);
     CHECK(view.confirmation == Action::DeleteChart);
     CHECK(tap(230, 160) == Action::DeleteChart);
-    menu.show(Page::Settings);
-    CHECK(menu.page == Page::Settings);
-    CHECK(menu.press(Button::Back) == Action::None);
+    menu.leaveStorage(-1);
     CHECK(menu.page == Page::Home);
+    CHECK(menu.focus == 1);
+}
+
+TEST_CASE("Storage - the overview changes tabs like any other Settings tab")
+{
+    Storage storage("unused");
+    Menu menu;
+    menu.show(Page::Settings);
+    auto visit = [&](Button button) {
+        REQUIRE(menu.press(button) == Action::OpenStorage);
+        menu.show(Page::Storage);
+    };
+
+    StorageView view;
+    visit(Button::Previous);
+    REQUIRE(view.press(storage, Button::Previous) == Action::CloseStorage);
+    menu.leaveStorage(view.leaveTab);
+    CHECK(menu.page == Page::Settings);
+    CHECK(menu.tab == 2);
+    CHECK(menu.focus == 0);
+
+    visit(Button::Next);
+    REQUIRE(view.press(storage, Button::Next) == Action::CloseStorage);
+    menu.leaveStorage(view.leaveTab);
+    CHECK(menu.page == Page::Settings);
+    CHECK(menu.tab == 0);
+
+    visit(Button::Previous);
+    CHECK(tapStorage(view, storage, 280, 20) == Action::None);
+    REQUIRE(tapStorage(view, storage, 100, 20) == Action::CloseStorage);
+    menu.leaveStorage(view.leaveTab);
+    CHECK(menu.tab == 1);
+
+    CHECK(menu.press(Button::Next) == Action::None);
+    visit(Button::Next);
+    REQUIRE(view.press(storage, Button::Back) == Action::CloseStorage);
+    menu.leaveStorage(view.leaveTab);
+    CHECK(menu.page == Page::Home);
+    menu.show(Page::Settings);
+    CHECK(menu.tab == 0);
+}
+
+TEST_CASE("Storage - sub-screens return to the row they came from and L/R stay inside them")
+{
+    Storage storage("unused");
+    storage.folders.resize(StorageView::rows * 2);
+    StorageView view;
+    auto open = [&](int row) {
+        while (view.focus < row)
+            view.press(storage, Button::Down);
+        while (view.focus > row)
+            view.press(storage, Button::Up);
+        return view.press(storage, Button::Confirm);
+    };
+    CHECK(open(StorageView::cacheRow) == Action::None);
+    REQUIRE(view.screen == StorageView::Screen::Cache);
+    CHECK(view.press(storage, Button::Next) == Action::None);
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    CHECK(view.focus == StorageView::cacheRow);
+
+    CHECK(open(StorageView::resetRow) == Action::None);
+    REQUIRE(view.screen == StorageView::Screen::Reset);
+    CHECK(view.press(storage, Button::Confirm) == Action::None);
+    CHECK(view.confirmation == Action::ResetSettings);
+    view.press(storage, Button::Back);
+    view.press(storage, Button::Down);
+    view.press(storage, Button::Confirm);
+    CHECK(view.confirmation == Action::ResetScores);
+    view.press(storage, Button::Back);
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    CHECK(view.focus == StorageView::resetRow);
+
+    CHECK(open(2) == Action::ManageBeatmaps);
+    view.showFolders(storage);
+    CHECK(view.press(storage, Button::Next) == Action::None);
+    CHECK(view.focus == StorageView::rows);
+    CHECK(view.press(storage, Button::Previous) == Action::None);
+    CHECK(view.focus == 0);
+    CHECK(view.press(storage, Button::Back) == Action::None);
+    CHECK(view.screen == StorageView::Screen::Overview);
+    CHECK(view.focus == 2);
+    CHECK(tapStorage(view, storage, 200, StorageView::footer + 5) == Action::None);
+    CHECK(view.screen == StorageView::Screen::Overview);
 }
 
 TEST_CASE("Storage - wireless transfer opens from the overview and stays modal until stopped")
 {
     Storage storage("unused");
     StorageView view;
-    auto tap = [&](int column, int row) {
-        REQUIRE(view.touch(storage, true, column, row) == Action::None);
-        return view.touch(storage, false, 0, 0);
-    };
-    int wirelessRow = StorageView::top + 3 * StorageView::step + 5;
-    CHECK(view.count(storage) == StorageView::rows);
-    CHECK(view.press(storage, Button::Down) == Action::None);
-    CHECK(view.press(storage, Button::Down) == Action::None);
-    CHECK(view.press(storage, Button::Down) == Action::None);
+    auto tap = [&](int column, int row) { return tapStorage(view, storage, column, row); };
     REQUIRE(view.press(storage, Button::Confirm) == Action::StartWireless);
     CHECK(view.screen == StorageView::Screen::Wireless);
     CHECK(view.confirmation == Action::None);
     CHECK(view.press(storage, Button::Confirm) == Action::None);
     CHECK(view.press(storage, Button::Down) == Action::None);
-    CHECK(tap(80, StorageView::top + 5) == Action::None);
+    CHECK(view.press(storage, Button::Next) == Action::None);
+    CHECK(tap(80, menuRow(1)) == Action::None);
+    CHECK(tap(100, 20) == Action::None);
     CHECK(tap(240, StorageView::footer + 5) == Action::None);
     CHECK(view.press(storage, Button::Back) == Action::StopWireless);
     CHECK(view.screen == StorageView::Screen::Wireless);
 
     view.closeWireless();
     CHECK(view.screen == StorageView::Screen::Overview);
-    CHECK(view.focus == 3);
-    REQUIRE(tap(80, wirelessRow) == Action::StartWireless);
+    CHECK(view.focus == 0);
+    REQUIRE(tap(80, menuRow(0)) == Action::StartWireless);
     CHECK(view.touch(storage, true, 80, StorageView::footer + 5) == Action::None);
     CHECK(view.touch(storage, true, 140, StorageView::footer + 5) == Action::None);
     CHECK(view.touch(storage, false, 0, 0) == Action::None);
@@ -414,6 +503,7 @@ TEST_CASE("Storage - wireless transfer opens from the overview and stays modal u
     CHECK(view.screen == StorageView::Screen::Wireless);
     view.closeWireless();
     CHECK(view.press(storage, Button::Back) == Action::CloseStorage);
+    CHECK(view.leaveTab == -1);
 }
 
 TEST_CASE("Storage - startup removes interrupted imports and leaves everything else in Songs")
@@ -496,11 +586,10 @@ TEST_CASE("Storage - full reset requires explicit confirmation and ignores taps 
 {
     Storage storage("unused");
     StorageView view;
-    auto tap = [&](int x, int y) {
-        REQUIRE(view.touch(storage, true, x, y) == Action::None);
-        return view.touch(storage, false, 0, 0);
-    };
-    CHECK(tap(80, StorageView::bottom - 12) == Action::None);
+    auto tap = [&](int x, int y) { return tapStorage(view, storage, x, y); };
+    CHECK(tap(80, menuRow(StorageView::resetRow)) == Action::None);
+    REQUIRE(view.screen == StorageView::Screen::Reset);
+    CHECK(tap(80, menuRow(2)) == Action::None);
     REQUIRE(view.confirmation == Action::ResetAppData);
     CHECK(view.press(storage, Button::Confirm) == Action::None);
     CHECK(view.confirmation == Action::None);

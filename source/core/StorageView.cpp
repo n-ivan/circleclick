@@ -8,6 +8,8 @@ int StorageView::count(const Storage& storage) const
         return std::size(overview);
     if (screen == Screen::Cache)
         return std::size(cache);
+    if (screen == Screen::Reset)
+        return std::size(reset);
     if (screen == Screen::Folders)
         return storage.folders.size();
     if (screen == Screen::Wireless)
@@ -28,6 +30,13 @@ void StorageView::showFolders(const Storage& storage)
     focus = folderFocus;
     first = 0;
     reveal(count(storage));
+}
+
+void StorageView::showOverview(int row)
+{
+    screen = Screen::Overview;
+    focus = row;
+    first = 0;
 }
 
 void StorageView::refresh(const Storage& storage)
@@ -65,16 +74,20 @@ Action StorageView::press(const Storage& storage, Button button)
             showFolders(storage);
         } else if (screen == Screen::Folders) {
             folderFocus = focus;
-            screen = Screen::Overview;
-            first = 0;
-            focus = 1;
+            showOverview(2);
         } else if (screen == Screen::Cache) {
-            screen = Screen::Overview;
-            focus = first = 0;
+            showOverview(cacheRow);
+        } else if (screen == Screen::Reset) {
+            showOverview(resetRow);
         } else {
+            leaveTab = -1;
             return Action::CloseStorage;
         }
         return Action::None;
+    }
+    if (screen == Screen::Overview && (button == Button::Previous || button == Button::Next)) {
+        leaveTab = button == Button::Previous ? Menu::tabs - 1 : 0;
+        return Action::CloseStorage;
     }
     int size = count(storage);
     if (!size)
@@ -85,28 +98,28 @@ Action StorageView::press(const Storage& storage, Button button)
         reveal(size);
         return Action::None;
     }
-    if (!browsing()) {
-        auto action = screen == Screen::Cache ? cache[focus] : overview[focus];
-        if (action == Action::None && button == Button::Confirm) {
-            screen = Screen::Cache;
+    if (screen == Screen::Overview) {
+        if (button != Button::Confirm)
+            return Action::None;
+        if (focus == cacheRow || focus == resetRow) {
+            screen = focus == cacheRow ? Screen::Cache : Screen::Reset;
             focus = first = 0;
             return Action::None;
         }
-        if (action == Action::StorageBudget &&
+        if (overview[focus] == Action::StartWireless)
+            screen = Screen::Wireless;
+        return overview[focus];
+    }
+    if (screen == Screen::Cache) {
+        if (cache[focus] == Action::StorageBudget &&
             (button == Button::Left || button == Button::Right || button == Button::Confirm)) {
             direction = button == Button::Left ? -1 : 1;
-            return action;
+            return cache[focus];
         }
-        if (button != Button::Confirm || action == Action::None)
-            return Action::None;
-        if (action == Action::StartWireless) {
-            screen = Screen::Wireless;
-            return action;
-        }
-        if (action == Action::ManageBeatmaps || action == Action::Import)
-            return action;
-        return confirm(action);
+        return button == Button::Confirm ? confirm(cache[focus]) : Action::None;
     }
+    if (screen == Screen::Reset)
+        return button == Button::Confirm ? confirm(reset[focus]) : Action::None;
     if (button == Button::Toggle)
         return confirm(screen == Screen::Folders ? Action::DeleteFolder : Action::DeleteChart);
     if (button == Button::Confirm && screen == Screen::Folders) {
@@ -129,16 +142,24 @@ Action StorageView::tap(const Storage& storage, int column, int row)
         }
         return Action::None;
     }
-    if (row >= footer && row < footer + 29) {
+    if (row >= footer && row < footer + footerHeight) {
         if (column >= 10 && column < 110)
             return press(storage, Button::Back);
-        if (browsing() && column >= 177 && column < 310)
+        if (browsing() && column >= 160 && column < 310)
             return press(storage, Button::Toggle);
     }
-    if (column < 10 || column >= 310 || row < top || row >= bottom)
+    if (screen == Screen::Overview && row >= 5 && row < 37) {
+        const int tab = column / (320 / (Menu::tabs + 1));
+        if (tab >= Menu::tabs)
+            return Action::None;
+        leaveTab = tab;
+        return Action::CloseStorage;
+    }
+    if (column < 10 || column >= 310 || row < rowTop() || row >= rowTop() + rowStep() * rows)
         return Action::None;
-    int index = first + (row - top) / step;
-    if (index >= count(storage))
+    int index = first + (row - rowTop()) / rowStep();
+    // The gap between two rows belongs to neither.
+    if (index >= count(storage) || (row - rowTop()) % rowStep() >= rowStep() - 2)
         return Action::None;
     focus = index;
     if (screen == Screen::Charts)

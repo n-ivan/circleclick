@@ -85,8 +85,7 @@ Action Menu::setting(int row) const
     static constexpr Action items[tabs][5] = {
         {Action::Mode, Action::BindFirst, Action::BindSecond},
         {Action::MusicVolume, Action::HitVolume, Action::UiVolume, Action::Offset, Action::Calibrate},
-        {Action::NoFail},
-        {Action::Dim, Action::Performance}
+        {Action::NoFail, Action::Dim, Action::Performance}
     };
     return items[tab][row];
 }
@@ -152,7 +151,7 @@ void Menu::show(Page destination)
         filter = Filter::All;
     }
     if (destination == Page::Home)
-        focus = page == Page::Settings ? 1 : page == Page::Stats ? 2 : 0;
+        focus = page == Page::Settings || page == Page::Storage ? 1 : page == Page::Stats ? 2 : 0;
     else
         focus = destination == Page::Pause && page == Page::Settings ? 2 : 0;
     if (destination == Page::Home) {
@@ -171,6 +170,13 @@ void Menu::show(Page destination)
     age = pulse = focusPulse = 0;
     if (page == Page::Library && !returningFromMods)
         reveal(true);
+}
+
+void Menu::leaveStorage(int next)
+{
+    show(next < 0 ? Page::Home : Page::Settings);
+    if (next >= 0)
+        tab = next;
 }
 
 int Menu::selected() const
@@ -581,10 +587,11 @@ Action Menu::tap(int column, int row)
                 return Action::OpenStorage;
             tab = next;
             focus = 0;
-        } else if (row >= settingsBack && row < settingsBack + 33) {
+        } else if (row >= settingsBack && row < settingsBack + settingsBackHeight) {
             if (showExit() && column >= exitLeft && column < 310)
                 return Action::Exit;
-            return press(Button::Back);
+            if (column >= 10 && column < 10 + settingsBackWidth)
+                return press(Button::Back);
         } else if (row >= settingsTop && row < settingsTop + settingStep() * settingCount()) {
             focus = (row - settingsTop) / settingStep();
             if (setting(focus) == Action::Mode || setting(focus) == Action::Offset)
