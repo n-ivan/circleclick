@@ -1,9 +1,9 @@
-#include "core/StorageSession.hpp"
+#include "core/StorageController.hpp"
 #include <utility>
 
 namespace practice {
 
-void StorageSession::open()
+void StorageController::open()
 {
     view = {};
     message = nullptr;
@@ -11,13 +11,13 @@ void StorageSession::open()
     pending = Action::OpenStorage;
 }
 
-void StorageSession::request(Action action)
+void StorageController::request(Action action)
 {
     message = nullptr;
     pending = action;
 }
 
-void StorageSession::refresh(const StorageHost& host)
+void StorageController::refresh(const StorageHost& host)
 {
     usage = files.usage(host.playerDirectory());
     if (view.browsing()) {
@@ -26,7 +26,7 @@ void StorageSession::refresh(const StorageHost& host)
     }
 }
 
-bool StorageSession::refreshFolder(StorageHost& host, const std::string& name)
+bool StorageController::refreshFolder(StorageHost& host, const std::string& name)
 {
     const auto size = [&] {
         const auto* folder = files.find(name);
@@ -41,7 +41,7 @@ bool StorageSession::refreshFolder(StorageHost& host, const std::string& name)
     return true;
 }
 
-void StorageSession::remove(StorageHost& host, bool wholeFolder)
+void StorageController::remove(StorageHost& host, bool wholeFolder)
 {
     bool removed = false;
     const auto name = wholeFolder ? files.folders[view.focus].name : view.folder;
@@ -61,7 +61,7 @@ void StorageSession::remove(StorageHost& host, bool wholeFolder)
               !cacheOk ? "Deleted. Cache cleanup failed." : "Deleted. Records kept.";
 }
 
-void StorageSession::run(StorageHost& host)
+void StorageController::run(StorageHost& host)
 {
     const auto action = pending;
     pending = Action::None;
@@ -121,7 +121,7 @@ void StorageSession::run(StorageHost& host)
     }
 }
 
-void StorageSession::finishImport(StorageHost& host)
+void StorageController::finishImport(StorageHost& host)
 {
     host.refreshLibrary();
     if (!host.manageCache(false))
@@ -129,7 +129,7 @@ void StorageSession::finishImport(StorageHost& host)
     refresh(host);
 }
 
-void StorageSession::finishWireless(StorageHost& host, bool failed)
+void StorageController::finishWireless(StorageHost& host, bool failed)
 {
     view.closeWireless();
     files.folders.clear();
@@ -144,7 +144,7 @@ void StorageSession::finishWireless(StorageHost& host, bool failed)
         message = cacheOk ? "Wireless transfer stopped" : "Wireless stopped. Cache cleanup failed.";
 }
 
-void StorageSession::suspend(bool transferring)
+void StorageController::suspend(bool transferring)
 {
     if (transferring)
         wirelessInterrupted = true;

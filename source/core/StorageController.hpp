@@ -28,9 +28,9 @@ public:
 
 // Runs the Storage screens: one requested action at a time, then the lists, sizes and
 // message that describe the result.
-class StorageSession {
+class StorageController {
 public:
-    explicit StorageSession(std::string root) : files(std::move(root)) {}
+    explicit StorageController(std::string root) : files(std::move(root)) {}
 
     Storage files;
     StorageView view;

@@ -6,7 +6,7 @@
 #include "storage/Profile.hpp"
 #include "storage/Players.hpp"
 #include "storage/Paths.hpp"
-#include "core/StorageSession.hpp"
+#include "core/StorageController.hpp"
 #include "core/WirelessMode.hpp"
 #include "core/ImportMenu.hpp"
 #include "audio/Music.hpp"
@@ -38,7 +38,7 @@ struct Application {
     PlayerPanel playerPanel = PlayerPanel::Closed;
     int playerRow = 0;
     const char* playerError = nullptr;
-    StorageSession storage{paths::root};
+    StorageController storage{paths::root};
     WirelessMode wireless;
     ImportMenu imports;
     PlayComparison comparison;
