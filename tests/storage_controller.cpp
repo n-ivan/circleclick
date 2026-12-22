@@ -169,6 +169,7 @@ TEST_CASE_FIXTURE(Fixture, "Storage controller - an incomplete scan is flagged u
     REQUIRE(controller.files.folders.front().name == "One");
     confirm(Button::Toggle);
     CHECK_FALSE(controller.incomplete());
+    CHECK_FALSE(console.listed("One/easy.osu"));
     CHECK(console.listed("Two/easy.osu"));
     CHECK(controller.usage.songs == chart.size() + 5);
 }
