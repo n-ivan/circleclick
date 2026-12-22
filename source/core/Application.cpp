@@ -383,10 +383,32 @@ void Application::refreshStorage()
     }
 }
 
+bool Application::refreshFolder(const std::string& name)
+{
+    const auto size = [&] {
+        const auto* folder = storage.find(name);
+        return folder ? folder->bytes : 0;
+    };
+    const auto before = size();
+    if (storageScanFailed || !storageUsage.songsKnown || storageUsage.songs < before || !storage.rescan(name))
+        return false;
+    storageUsage.songs = storageUsage.songs - before + size();
+    menuMusic.stop(music);
+    rescanSong(songs, paths::songs, name);
+    showLibrary();
+    storageView.refresh(storage);
+    return true;
+}
+
 void Application::refreshLibrary()
 {
     menuMusic.stop(music);
     songs = scanSongs(paths::songs.c_str());
+    showLibrary();
+}
+
+void Application::showLibrary()
+{
     menu.group(songs);
     menu.refresh(songs, profile);
     loadFailed = false;
@@ -494,14 +516,19 @@ void Application::serviceStorage(Renderer& renderer)
     case Action::DeleteChart:
     case Action::DeleteFolder: {
         bool removed = false;
-        if (action == Action::DeleteFolder) {
-            removed = storage.removeFolder(storage.folders[storageView.focus].name);
-        } else if (auto folder = storage.find(storageView.folder)) {
-            removed = storage.removeChart(folder->name, folder->charts[storageView.focus].file);
-        }
-        refreshLibrary();
+        const auto name = action == Action::DeleteFolder ? storage.folders[storageView.focus].name : storageView.folder;
+        if (action == Action::DeleteFolder)
+            removed = storage.removeFolder(name);
+        else if (auto folder = storage.find(name))
+            removed = storage.removeChart(name, folder->charts[storageView.focus].file);
+        const bool updated = refreshFolder(name);
+        if (!updated)
+            refreshLibrary();
         bool cacheOk = renderer.manageCache(controls.cacheMiB, false);
-        refreshStorage();
+        if (updated)
+            storageUsage = storage.usage(players.directory(player), storageUsage.songs);
+        else
+            refreshStorage();
         storageMessage = !removed ? "Delete incomplete. Library refreshed." :
                          !cacheOk ? "Deleted. Cache cleanup failed." : "Deleted. Records kept.";
         break;

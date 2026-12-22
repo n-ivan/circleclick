@@ -111,6 +111,40 @@ StorageChart describeChart(const std::string& folder, const std::string& name, s
     return chart;
 }
 
+bool scanFolder(const std::string& songs, const std::string& name, StorageFolder& folder)
+{
+    const auto path = songs + "/" + name;
+    folder.name = name;
+    const bool complete = entries(path, [&](const std::string& file) {
+        auto item = path + "/" + file;
+        struct stat info{};
+        if (inspect(item, info))
+            return false;
+        if (S_ISDIR(info.st_mode))
+            return bytesUsed(item, folder.bytes);
+        if (!S_ISREG(info.st_mode))
+            return true;
+        folder.bytes += info.st_size;
+        if (component(file) && extension(file, ".osu")) {
+            auto chart = describeChart(path, file, info.st_size);
+            folder.broken += chart.issue != StorageChart::Issue::None;
+            folder.charts.push_back(std::move(chart));
+        }
+        return true;
+    });
+    std::sort(folder.charts.begin(), folder.charts.end(), [](const auto& left, const auto& right) {
+        return left.bytes != right.bytes ? left.bytes > right.bytes : left.file < right.file;
+    });
+    return complete;
+}
+
+void sortFolders(std::vector<StorageFolder>& folders)
+{
+    std::sort(folders.begin(), folders.end(), [](const auto& left, const auto& right) {
+        return left.bytes != right.bytes ? left.bytes > right.bytes : left.name < right.name;
+    });
+}
+
 enum class File { Missing, Regular, Unusable };
 
 File fileType(const std::string& path)
@@ -129,7 +163,7 @@ bool discard(const std::string& path)
 
 }
 
-StorageUsage Storage::usage(const std::string& playerRoot) const
+StorageUsage Storage::usage(const std::string& playerRoot, std::optional<std::uint64_t> songBytes) const
 {
     StorageUsage result;
     auto countFile = [&](const char* name, std::uint64_t& bytes) {
@@ -146,7 +180,9 @@ StorageUsage Storage::usage(const std::string& playerRoot) const
                            countFile("controls.cfg.backup", result.settings) &&
                            countFile("controls.cfg.new", result.settings);
     result.archivesKnown = bytesUsed(root + "/Import", result.archives, true);
-    result.songsKnown = bytesUsed(root + "/Songs", result.songs, true);
+    result.songsKnown = songBytes || bytesUsed(root + "/Songs", result.songs, true);
+    if (songBytes)
+        result.songs = *songBytes;
     result.cacheKnown = bytesUsed(root + "/cache", result.cache, true);
 #ifdef __3DS__
     FS_ArchiveResource sd{};
@@ -193,35 +229,28 @@ bool Storage::scan()
     bool ok = entries(songs, [&](const std::string& name) {
         if (!component(name) || !directory(songs + "/" + name))
             return true;
-        auto path = songs + "/" + name;
-        StorageFolder folder;
-        folder.name = name;
-        bool complete = entries(path, [&](const std::string& file) {
-            auto item = path + "/" + file;
-            struct stat info{};
-            if (inspect(item, info))
-                return false;
-            if (S_ISDIR(info.st_mode))
-                return bytesUsed(item, folder.bytes);
-            if (!S_ISREG(info.st_mode))
-                return true;
-            folder.bytes += info.st_size;
-            if (component(file) && extension(file, ".osu")) {
-                auto chart = describeChart(path, file, info.st_size);
-                folder.broken += chart.issue != StorageChart::Issue::None;
-                folder.charts.push_back(std::move(chart));
-            }
-            return true;
-        });
-        std::sort(folder.charts.begin(), folder.charts.end(), [](const auto& left, const auto& right) {
-            return left.bytes != right.bytes ? left.bytes > right.bytes : left.file < right.file;
-        });
-        folders.push_back(std::move(folder));
-        return complete;
+        folders.emplace_back();
+        return scanFolder(songs, name, folders.back());
     });
-    std::sort(folders.begin(), folders.end(), [](const auto& left, const auto& right) {
-        return left.bytes != right.bytes ? left.bytes > right.bytes : left.name < right.name;
-    });
+    sortFolders(folders);
+    return ok;
+}
+
+bool Storage::rescan(const std::string& name)
+{
+    const auto songs = root + "/Songs";
+    if (!component(name) || !directory(songs))
+        return false;
+    folders.erase(std::remove_if(folders.begin(), folders.end(), [&](const auto& folder) { return folder.name == name; }),
+                  folders.end());
+    struct stat info{};
+    if (inspect(songs + "/" + name, info))
+        return errno == ENOENT;
+    if (!S_ISDIR(info.st_mode))
+        return true;
+    folders.emplace_back();
+    const bool ok = scanFolder(songs, name, folders.back());
+    sortFolders(folders);
     return ok;
 }
 

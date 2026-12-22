@@ -93,7 +93,9 @@ private:
     bool choose(u32 down, Renderer& renderer);
     void serviceStorage(Renderer& renderer);
     void finishWireless(Renderer& renderer, WirelessMode::Completion completion);
+    void showLibrary();
     void refreshStorage();
+    bool refreshFolder(const std::string& name);
     bool pauseShortcut(u32 down);
     void pausePlay(bool includeMenuSound = false);
     void interruptConsole();

@@ -386,38 +386,36 @@ bool Beatmap::load(const std::string& filename, bool full)
            (extension(audio, ".mp3") || extension(audio, ".ogg"));
 }
 
-std::vector<Beatmap> scanSongs(const char* root)
+namespace {
+
+mode_t fileMode(const std::string& path)
 {
-    auto type = [](const std::string& path) {
-        struct stat info{};
+    struct stat info{};
 #ifdef __3DS__
-        return stat(path.c_str(), &info) ? 0 : int(info.st_mode);
+    return stat(path.c_str(), &info) ? 0 : info.st_mode;
 #else
-        return lstat(path.c_str(), &info) ? 0 : int(info.st_mode);
+    return lstat(path.c_str(), &info) ? 0 : info.st_mode;
 #endif
-    };
-    std::vector<Beatmap> songs;
-    auto parent = S_ISDIR(type(root)) ? opendir(root) : nullptr;
-    if (!parent)
-        return songs;
-    while (auto entry = readdir(parent)) {
-        if (entry->d_name[0] == '.')
+}
+
+void loadFolder(std::vector<Beatmap>& songs, const std::string& folder)
+{
+    auto directory = S_ISDIR(fileMode(folder)) ? opendir(folder.c_str()) : nullptr;
+    if (!directory)
+        return;
+    while (auto item = readdir(directory)) {
+        if (!extension(item->d_name, ".osu"))
             continue;
-        std::string folder = std::string(root) + "/" + entry->d_name;
-        auto directory = S_ISDIR(type(folder)) ? opendir(folder.c_str()) : nullptr;
-        if (!directory)
-            continue;
-        while (auto item = readdir(directory)) {
-            if (!extension(item->d_name, ".osu"))
-                continue;
-            Beatmap map;
-            auto path = folder + "/" + item->d_name;
-            if (S_ISREG(type(path)) && map.load(path, false))
-                songs.push_back(std::move(map));
-        }
-        closedir(directory);
+        Beatmap map;
+        auto path = folder + "/" + item->d_name;
+        if (S_ISREG(fileMode(path)) && map.load(path, false))
+            songs.push_back(std::move(map));
     }
-    closedir(parent);
+    closedir(directory);
+}
+
+void sortSongs(std::vector<Beatmap>& songs)
+{
     std::sort(songs.begin(), songs.end(), [](const Beatmap& left, const Beatmap& right) {
         if (left.title != right.title)
             return left.title < right.title;
@@ -425,9 +423,38 @@ std::vector<Beatmap> scanSongs(const char* root)
             return left.artist < right.artist;
         if (left.audio != right.audio)
             return left.audio < right.audio;
-        return left.difficulty < right.difficulty;
+        if (left.difficulty != right.difficulty)
+            return left.difficulty < right.difficulty;
+        return left.path < right.path;
     });
+}
+
+}
+
+std::vector<Beatmap> scanSongs(const char* root)
+{
+    std::vector<Beatmap> songs;
+    auto parent = S_ISDIR(fileMode(root)) ? opendir(root) : nullptr;
+    if (!parent)
+        return songs;
+    while (auto entry = readdir(parent)) {
+        if (entry->d_name[0] != '.')
+            loadFolder(songs, std::string(root) + "/" + entry->d_name);
+    }
+    closedir(parent);
+    sortSongs(songs);
     return songs;
+}
+
+void rescanSong(std::vector<Beatmap>& songs, const std::string& root, const std::string& folder)
+{
+    const auto path = root + "/" + folder;
+    const auto prefix = path + "/";
+    songs.erase(std::remove_if(songs.begin(), songs.end(), [&](const Beatmap& map) {
+        return map.path.compare(0, prefix.size(), prefix) == 0;
+    }), songs.end());
+    loadFolder(songs, path);
+    sortSongs(songs);
 }
 
 }
