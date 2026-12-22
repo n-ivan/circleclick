@@ -170,7 +170,7 @@ void writeArchive(const fs::path& path, const std::vector<Member>& members)
 std::vector<Member> song()
 {
     return {{"map.osu", chart, true}, {"audio.mp3", "test audio"}, {"background.jpg", "test image"},
-            {"clip.MP4", "test video"}, {"scene.OSB", "test storyboard"},
+            {"clip.MP4", "test video"}, {"clip.MP4.CCV", "converted"}, {"scene.OSB", "test storyboard"},
             {"hits\\normal.wav", "test hit sound"}, {"hits/", ""}};
 }
 
@@ -273,6 +273,7 @@ TEST_CASE("Native import applies video and storyboard options independently")
     REQUIRE(result.status == Import::Status::Imported);
     const fs::path folder = result.songDirectory;
     CHECK(fs::exists(folder / "clip.MP4") == !options.skipVideo);
+    CHECK(fs::exists(folder / "clip.MP4.CCV") == !options.skipVideo);
     CHECK(fs::exists(folder / "scene.OSB") == !options.skipStoryboard);
     CHECK(contents(folder / "map.osu") == chart);
     CHECK(fs::is_regular_file(folder / "background.jpg"));

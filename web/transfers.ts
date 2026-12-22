@@ -1,6 +1,7 @@
 import { Api, ApiError } from "./api";
 import { byId, button, bytes, checkbox, count, element, empty, errorText } from "./dom";
 import { prepare } from "./prepare";
+import { formats, type Quality, type VideoFailure } from "./video";
 
 type Options = Parameters<typeof prepare>[1];
 
@@ -13,9 +14,16 @@ interface Preview {
   artist?: string;
   difficulties?: number;
   size?: number;
+  videoStatus?: string;
+  stream?: Blob;
   art?: { url: string; bytes: number };
   error?: string;
 }
+
+const videoFailures: Record<VideoFailure, string> = {
+  unsupported: "Unsupported video skipped · still artwork available",
+  timeout: "Video took too long and was skipped · remove and add the beatmap to try again",
+};
 
 type Phase = "queued" | "preparing" | "uploading" | "done" | "failed" | "cancelled" | "duplicate";
 
@@ -24,6 +32,7 @@ interface Transfer {
   name: string;
   title: string;
   file?: File;
+  stream?: Blob;
   options: Options;
   phase: Phase;
   sent: number;
@@ -59,8 +68,9 @@ export class Transfers {
   private free?: number;
   private nextId = 1;
   private previewArt = 0;
-  private running = false;
-  private active?: { id: number; controller: AbortController };
+  // Converting a movie can take minutes, so previews and uploads run side by side.
+  private preparing?: { id: number; controller: AbortController };
+  private sending?: { id: number; controller: AbortController };
   private readonly progressNodes = new Map<number, { meter: HTMLProgressElement; status: HTMLElement }>();
   private readonly previewsNode = byId("div", "previews");
   private readonly transferNode = byId("div", "transfer-list");
@@ -70,6 +80,8 @@ export class Transfers {
   private readonly clear = byId("button", "clear-transfers");
   private readonly optionInputs = {
     skipVideo: byId("input", "skip-video"),
+    benchmark: byId("input", "benchmark"),
+    quality: byId("select", "video-quality"),
     skipStoryboard: byId("input", "skip-storyboard"),
     optimizeArtwork: byId("input", "optimize-art"),
   };
@@ -89,10 +101,26 @@ export class Transfers {
       this.kick();
     });
     for (const input of Object.values(this.optionInputs)) {
-      input.addEventListener("change", () => this.resetPreviews());
+      input.addEventListener("change", () => {
+        this.syncVideoOptions();
+        this.resetPreviews();
+      });
     }
+    this.syncVideoOptions();
     this.renderPreviews();
     this.renderQueue();
+  }
+
+  private syncVideoOptions() {
+    const { benchmark, skipVideo, quality } = this.optionInputs;
+    skipVideo.disabled = benchmark.checked;
+    quality.disabled = skipVideo.checked || benchmark.checked;
+    const { width, height, fps } = formats[this.options.quality];
+    const limit = Math.ceil(width * height / 1024) * 512 * fps * 60 / 1048576;
+    byId('small', 'video-hint').textContent = benchmark.checked ?
+      'Benchmark overrides video settings. Installs separately (~143 MiB).' :
+      skipVideo.checked ? 'Uncheck Skip videos to convert in this browser.' :
+      `Up to ${Math.ceil(limit)} MiB/min. Unchanged tiles are reused. Keep this tab open.`;
   }
 
   get activeCount() {
@@ -117,7 +145,9 @@ export class Transfers {
 
   private get options(): Options {
     return {
-      skipVideo: this.optionInputs.skipVideo.checked,
+      benchmark: this.optionInputs.benchmark.checked,
+      quality: this.optionInputs.quality.value as Quality,
+      skipVideo: !this.optionInputs.benchmark.checked && this.optionInputs.skipVideo.checked,
       skipStoryboard: this.optionInputs.skipStoryboard.checked,
       optimizeArtwork: this.optionInputs.optimizeArtwork.checked,
     };
@@ -179,10 +209,12 @@ export class Transfers {
 
   private resetPreviews() {
     for (const preview of this.previews) {
-      if (preview.id === this.active?.id) this.active.controller.abort();
+      if (preview.id === this.preparing?.id) this.preparing.controller.abort();
       this.releaseArt(preview);
       preview.phase = "waiting";
       preview.size = undefined;
+      preview.stream = undefined;
+      preview.videoStatus = undefined;
       preview.error = undefined;
     }
     this.renderPreviews();
@@ -190,11 +222,15 @@ export class Transfers {
   }
 
   private removePreview(preview: Preview) {
-    if (preview.id === this.active?.id) this.active.controller.abort();
+    if (preview.id === this.preparing?.id) this.preparing.controller.abort();
     this.releaseArt(preview);
     this.previews = this.previews.filter((item) => item !== preview);
     this.renderPreviews();
     this.kick();
+  }
+
+  private uploadName(file: File) {
+    return this.options.benchmark ? 'Benchmark - ' + file.name : file.name;
   }
 
   private duplicateReasons(): Map<number, string> {
@@ -202,7 +238,7 @@ export class Transfers {
     const queued = new Set(this.jobs.filter((job) => job.file).map((job) => destination(job.name)));
     const seen = new Set<string>();
     for (const preview of this.previews) {
-      const key = destination(preview.file.name);
+      const key = destination(this.uploadName(preview.file));
       if (this.installed.has(key)) result.set(preview.id, "Already installed");
       else if (queued.has(key)) result.set(preview.id, "Already in Transfers");
       else if (seen.has(key)) result.set(preview.id, "Duplicate file name");
@@ -245,6 +281,7 @@ export class Transfers {
     const info = element("div", "preview-info");
     info.append(element("h3", "", title));
     if (preview.artist) info.append(element("p", "muted", preview.artist));
+    if (preview.videoStatus) info.append(element("p", "muted", preview.videoStatus));
     const stats = element("div", "preview-stats");
     if (duplicate) {
       row.toggleAttribute("data-skipped", true);
@@ -291,8 +328,8 @@ export class Transfers {
     const options = this.options;
     for (const preview of items) {
       this.jobs.push({
-        id: this.nextId++, name: preview.file.name, title: preview.title || preview.file.name, file: preview.file,
-        options, phase: "queued", sent: 0, total: preview.size ?? 0,
+        id: this.nextId++, name: this.uploadName(preview.file), title: preview.title || preview.file.name, file: preview.file,
+        options, stream: preview.stream, phase: "queued", sent: 0, total: preview.size ?? 0,
       });
       this.releaseArt(preview);
     }
@@ -306,8 +343,8 @@ export class Transfers {
   private cancel(job: Transfer) {
     if (job.phase === "queued") {
       job.phase = "cancelled";
-    } else if (this.active?.id === job.id) {
-      this.active.controller.abort();
+    } else if (this.sending?.id === job.id) {
+      this.sending.controller.abort();
     }
     this.changed();
   }
@@ -342,7 +379,7 @@ export class Transfers {
     const details = element("div");
     details.append(element("h3", "", job.title));
     if (job.title !== job.name) details.append(element("p", "muted", job.name));
-    const cancelling = this.active?.id === job.id && this.active.controller.signal.aborted && !finished(job);
+    const cancelling = this.sending?.id === job.id && this.sending.controller.signal.aborted && !finished(job);
     const tone = job.phase === "failed" ? "error" : job.phase === "duplicate" ? "warning" : "muted";
     const status = element("p", tone, cancelling ? "Cancelling…" : description(job));
     details.append(status);
@@ -367,7 +404,7 @@ export class Transfers {
 
   private showProgress(job: Transfer) {
     const nodes = this.progressNodes.get(job.id);
-    if (!nodes || this.active?.controller.signal.aborted) return;
+    if (!nodes || this.sending?.controller.signal.aborted) return;
     const next = description(job);
     if (nodes.status.textContent !== next) nodes.status.textContent = next;
     if (job.sent < job.total) {
@@ -388,8 +425,18 @@ export class Transfers {
     preview.phase = "preparing";
     this.renderPreviews();
     try {
-      const result = await prepare(preview.file, this.options, controller.signal);
+      const result = await prepare(preview.file, this.options, controller.signal, message => {
+        if (controller.signal.aborted || preview.videoStatus === message) return;
+        preview.videoStatus = message;
+        this.renderPreviews();
+      });
       if (controller.signal.aborted) return;
+      // Do not seek and encode the whole movie again when Send is pressed.
+      if (result.video || result.skipped) preview.stream = result.stream;
+      const { width, height, fps } = formats[this.options.quality];
+      preview.videoStatus = result.skipped ? videoFailures[result.skipped] :
+        this.options.benchmark ? "Benchmark ready · 6 passes" :
+        result.video ? `Video ready · ${width}×${height} · ${fps} fps` : undefined;
       preview.title = result.title;
       preview.artist = result.artist;
       preview.difficulties = result.difficulties;
@@ -401,6 +448,7 @@ export class Transfers {
       preview.phase = "ready";
     } catch (error) {
       if (controller.signal.aborted) return;
+      preview.videoStatus = undefined;
       preview.phase = "failed";
       preview.error = errorText(error, "Could not prepare this beatmap.");
     } finally {
@@ -411,6 +459,7 @@ export class Transfers {
   private async install(job: Transfer, controller: AbortController) {
     if (!job.file) return;
     if (this.installed.has(destination(job.name))) {
+      job.stream = undefined;
       job.phase = "duplicate";
       job.file = undefined;
       this.changed();
@@ -420,7 +469,7 @@ export class Transfers {
     job.phase = "preparing";
     this.changed();
     try {
-      const { stream } = await prepare(job.file, job.options, controller.signal);
+      const stream = job.stream ?? (await prepare(job.file, job.options, controller.signal)).stream;
       if (controller.signal.aborted) throw new DOMException("Transfer cancelled.", "AbortError");
       job.total = stream.size;
       job.sent = 0;
@@ -445,32 +494,44 @@ export class Transfers {
         job.error = errorText(error, "Could not transfer this beatmap.");
       }
     }
+    if (!job.file) job.stream = undefined;
     byId("p", "transfer-announcement").textContent = `${job.title}. ${description(job)}`;
     if (requested && this.api.token) await this.onInstallSettled();
     this.changed();
   }
 
   kick() {
-    if (!this.running && this.api.token) void this.run();
+    if (!this.api.token) return;
+    if (!this.sending) void this.sendQueued();
+    if (!this.preparing) void this.prepareWaiting();
   }
 
-  private async run() {
-    this.running = true;
-    try {
-      while (this.api.token) {
-        const next = this.canSend() ? this.jobs.find((job) => job.phase === "queued") : undefined;
-        const duplicates = this.duplicateReasons();
-        const preview = next ? undefined : this.previews.find((item) => item.phase === "waiting" && !duplicates.has(item.id));
-        if (!next && !preview) break;
-        const controller = new AbortController();
-        this.active = { id: next?.id ?? preview!.id, controller };
-        if (next) await this.install(next, controller);
-        else if (preview) await this.preparePreview(preview, controller);
-        this.active = undefined;
+  private async sendQueued() {
+    while (this.api.token && this.canSend()) {
+      const job = this.jobs.find((item) => item.phase === "queued");
+      if (!job) return;
+      const controller = new AbortController();
+      this.sending = { id: job.id, controller };
+      try {
+        await this.install(job, controller);
+      } finally {
+        this.sending = undefined;
       }
-    } finally {
-      this.running = false;
-      this.active = undefined;
+    }
+  }
+
+  private async prepareWaiting() {
+    while (this.api.token) {
+      const duplicates = this.duplicateReasons();
+      const preview = this.previews.find((item) => item.phase === "waiting" && !duplicates.has(item.id));
+      if (!preview) return;
+      const controller = new AbortController();
+      this.preparing = { id: preview.id, controller };
+      try {
+        await this.preparePreview(preview, controller);
+      } finally {
+        this.preparing = undefined;
+      }
     }
   }
 }

@@ -208,7 +208,7 @@ bool skipFile(const std::string& name, const Options& options)
         return false;
     const auto extension = std::string_view(name).substr(dot);
     constexpr std::string_view video[] = {
-        ".3gp", ".asf", ".avi", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4",
+        ".3gp", ".asf", ".avi", ".ccv", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4",
         ".mpeg", ".mpg", ".mts", ".ogv", ".webm", ".wmv"
     };
     return (options.skipStoryboard && extension == ".osb") ||
@@ -662,6 +662,9 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
         std::string artwork;
         if (stagedFileExists(stage.root, map.background, &artwork))
             summary.artworkPaths.push_back(std::move(artwork));
+        std::string video;
+        if (stagedFileExists(stage.root, map.video, &video))
+            summary.videoPaths.push_back(std::move(video));
     }
     if (!summary.chartCount)
         return failure("The archive has no supported osu!standard chart with audio.");
@@ -685,9 +688,10 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
     }
     stage.root.clear();
     if (metadata) {
-        auto& paths = summary.artworkPaths;
-        std::sort(paths.begin(), paths.end());
-        paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+        for (auto paths : {&summary.artworkPaths, &summary.videoPaths}) {
+            std::sort(paths->begin(), paths->end());
+            paths->erase(std::unique(paths->begin(), paths->end()), paths->end());
+        }
         *metadata = std::move(summary);
     }
     progress.completed = Progress::total;

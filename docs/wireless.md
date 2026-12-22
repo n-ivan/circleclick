@@ -37,12 +37,59 @@ Closing a browser tab alone leaves the console listening.
   installed songs intact. Bulk actions run sequentially. Earlier successful
   deletions remain in effect if a later operation fails.
 
+## Video backgrounds
+
+On **Import**, uncheck **Skip videos**, choose a quality and select the
+original `.osz`. Keep the tab open until **Video ready**, review the actual
+transfer size and send. The sizes below assume every frame changes completely.
+Reusing unchanged tiles reduces both transfer and storage by a content-dependent amount.
+
+| Quality | Resolution | Video fps | Approx. maximum MiB/min |
+| --- | --- | ---: | ---: |
+| Saver | 256×128 | 15 | 14.1 |
+| Balanced (default) | 256×128 | 30 | 28.1 |
+| Native | 400×240 | 30 | 82.6 |
+| Large | 512×256 | 30 | 112.5 |
+
+Try one song first. The browser decodes the first quoted
+`Video` or `1` event per difficulty. The WebAssembly worker converts each
+shared movie once. This runs locally, without WebCodecs, HTTPS or external
+services. Format support depends on the browser and its installed codecs.
+If a movie can't be decoded or stops responding, the preview says which and you
+can still send the charts with still artwork. Keep the tab visible, because
+browsers slow down hidden ones and a converted frame may then repeat. You can
+send other songs while a movie converts. An already installed folder isn't overwritten.
+
+The worker sends `movie.ext.ccv` **instead of** the referenced `movie.ext`.
+The original `.osz` is untouched. Frames are cropped to 400:240 before
+scaling and carry no audio. Direct SD imports don't perform this conversion;
+keeping an original movie alone won't enable playback. The prepared song
+must fit in 512 MiB, with at most 65,535 frames per video.
+
+CCV2 begins with `CCV2ETC1`, little-endian width (u16), fps (u8), a zero
+byte, frame count (u32) and one u8 sector count per frame, padded to 512
+bytes. Height follows from width. Frame zero and every eighth frame are full
+ETC1 images. Full records contain 8×8 tiles in PICA order, padded to a
+sector boundary. Shorter records start with one bit per tile (low bit first,
+rounded up to whole bytes), then 32 bytes per changed tile in order, then
+sector padding. Changes are relative to the preceding decoded frame. The
+reader expands Native's row stride to 512 pixels off the render thread.
+Legacy `CCV1ETC1` files (512-byte header, raw 256×128 ETC1 at 15 fps) still play.
+
+For the [performance benchmark](console.md#video-benchmark-test-build-only) in test builds,
+**Build benchmark pack** overrides **Skip videos**. It prepares five
+sequential streams in `movie.ext.ccb` instead of a normal gameplay `.ccv`.
+Use the original archive for browser conversion, or use SD import for an
+already prepared pack. `GET /api/benchmark` requires the same session token
+as library access and serves only the completed `benchmarks/results.csv`.
+
 ## How an install works
 
 A browser worker runs the [shared importer](../wasm/API.md) in WebAssembly.
-It validates each archive and keeps a small preview. The worker prepares
-the selected file again when its turn comes so a large queue doesn't keep
-every unpacked song in memory. Each song travels in one HTTP request.
+It validates each archive and keeps a small preview. Ordinarily the worker
+prepares the selected file again when its turn comes. For video conversions
+the page instead retains the prepared transfer blob to avoid encoding twice.
+Each song travels in one HTTP request.
 The file list comes first, followed by the uncompressed file contents.
 Transfer size can exceed the compressed archive size.
 

@@ -1,4 +1,5 @@
 #include "core/Menu.hpp"
+#include "core/BenchmarkBuild.hpp"
 #include "core/ModsMenu.hpp"
 #include "storage/Profile.hpp"
 #include <cctype>
@@ -86,9 +87,11 @@ Action Menu::setting(int row) const
         {Action::Mode, Action::BindFirst, Action::BindSecond},
         {Action::MusicVolume, Action::HitVolume, Action::UiVolume, Action::Offset, Action::Calibrate},
         {Action::NoFail},
-        {Action::Dim, Action::Performance}
+        {Action::Dim, Action::Performance, Action::RunBenchmark}
     };
-    return items[tab][row];
+    auto action = items[tab][row];
+    const bool hidden = !benchmarkBuild || settingsOrigin != Page::Home;
+    return action == Action::RunBenchmark && hidden ? Action::None : action;
 }
 
 int Menu::settingCount() const

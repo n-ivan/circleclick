@@ -3,11 +3,11 @@
 Run from the repository root with Emscripten and its zlib port available.
 
 ```sh
-em++ -std=c++17 -O2 -Isource wasm/Importer.cpp source/storage/Import.cpp \
+em++ -std=c++17 -O2 -Isource wasm/Importer.cpp wasm/Video.cpp source/storage/Import.cpp \
   source/storage/Files.cpp source/beatmap/Beatmap.cpp source/beatmap/BeatmapParser.cpp \
   source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp \
   --use-port=zlib -sMODULARIZE=1 -sEXPORT_NAME=createImporter \
-  -sEXPORTED_FUNCTIONS=_cc_prepare -sEXPORTED_RUNTIME_METHODS=FS,ccall \
+  -sEXPORTED_FUNCTIONS=_cc_prepare,_cc_pixels,_cc_encode -sEXPORTED_RUNTIME_METHODS=FS,ccall,HEAPU8 \
   -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker,node \
   -o build/importer.js
 ```
@@ -46,7 +46,8 @@ directory when needed. A successful call returns this shape.
   "artworkPaths": [
     "/job/songs/Example/background.jpg",
     "/job/songs/Example/art/alternate.png"
-  ]
+  ],
+  "videoPaths": []
 }
 ```
 
@@ -57,6 +58,16 @@ unique paths to existing referenced background files for those charts. The
 worker can read or overwrite the artwork at those paths, then send the
 contents of `songDirectory` using the [wireless transfer format](../docs/wireless.md#transfer-format).
 Use the original archive basename as the upload name.
+
+`videoPaths` similarly identifies distinct existing movie references. With
+videos enabled, the page seeks a muted local video element at 15 or 30 fps
+and sends one canvas frame at a time to the worker. Copy RGBA8 pixels into
+`HEAPU8` at `_cc_pixels()`, then call `_cc_encode(layout)` and consume the
+result before encoding the next frame. Layout 0 is 256×128 (16 KiB), 1 is
+512×256 (64 KiB) and 2 is 400×240 (48,000 bytes). Benchmark packs use
+layouts 0 and 1. Both pointers belong to the module.
+The [CCV2 packing and file naming](../docs/wireless.md#video-backgrounds)
+are handled by the worker; `cc_prepare` alone never transcodes files.
 
 Failure returns `{"error":"message"}`. The adapter owns its return string
 until the next call. The worker owns its MEMFS inputs and successful outputs.

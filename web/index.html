@@ -98,8 +98,17 @@
             <fieldset id="import-options">
               <legend class="sr-only">Preparation options</legend>
               <label><input type="checkbox" id="skip-video" checked> Skip videos</label>
+              <label for="video-quality">Video quality</label>
+              <select id="video-quality" disabled>
+                <option value="saver">Saver · 256×128 · 15 fps</option>
+                <option value="balanced" selected>Balanced · 256×128 · 30 fps</option>
+                <option value="native">Native · 400×240 · 30 fps</option>
+                <option value="large">Large · 512×256 · 30 fps</option>
+              </select>
+              <small id="video-hint" class="muted">Uncheck Skip videos to convert in this browser.</small>
               <label><input type="checkbox" id="skip-storyboard" checked> Skip storyboards</label>
               <label><input type="checkbox" id="optimize-art" checked> Optimize artwork</label>
+              <label data-benchmark hidden><input type="checkbox" id="benchmark"> Build benchmark pack</label>
             </fieldset>
             <dl class="totals">
               <div><dt>Original size</dt><dd id="original-size">0 B</dd></div>
@@ -128,6 +137,7 @@
           <div><h1 id="storage-title">Storage</h1><p>SD card usage</p></div>
           <button type="button" class="secondary" data-refresh>Refresh</button>
         </div>
+        <button type="button" id="benchmark-download" class="secondary" data-benchmark hidden>Download benchmark CSV</button>
         <div id="storage-content"></div>
       </section>
     </div>

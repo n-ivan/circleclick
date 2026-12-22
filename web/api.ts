@@ -57,6 +57,10 @@ export class Api {
     return response;
   }
 
+  async benchmark() {
+    return (await this.request('/api/benchmark')).blob();
+  }
+
   private async textPost<T>(path: string, body: string, token = this.token): Promise<T> {
     const response = await this.request(path, {
       method: "POST",

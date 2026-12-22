@@ -84,6 +84,20 @@ void checkError(const wireless::Response& response, int status)
     CHECK(response.body.rfind("{\"error\":\"", 0) == 0);
 }
 
+TEST_CASE("Wireless - download only the finished benchmark report")
+{
+    Fixture fixture;
+    fixture.write("benchmarks/results.tmp", "incomplete");
+    checkError(fixture.request("GET", "/api/benchmark"), 404);
+    fixture.write("benchmarks/results.csv", "test,music\nsd,1\n");
+    auto report = fixture.request("GET", "/api/benchmark");
+    CHECK(report.status == 200);
+    CHECK(report.type == "text/csv");
+    CHECK(report.file == (fixture.root / "benchmarks/results.csv").string());
+    checkError(fixture.request("GET", "/api/benchmark?path=other.csv"), 400);
+    checkError(fixture.request("POST", "/api/benchmark"), 400);
+}
+
 void littleEndian(std::string& out, std::uint32_t value, int bytes)
 {
     for (int i = 0; i < bytes; ++i) {

@@ -32,6 +32,54 @@ The top screen stays flat near the slider's off position and ramps up to full
 depth above it. The right-eye render target is allocated on first use, and
 the second eye is drawn only when needed. The lower screen remains flat.
 
+## Video benchmark (test build only)
+
+Build with `make BENCHMARK=1` (or `make cia BENCHMARK=1`). Normal builds hide
+the benchmark on the console and in the browser. Run `make` without it to
+switch back.
+
+**Compare an installed movie:** Import normally with **Skip videos** and
+**Build benchmark pack** both unchecked. On the difficulty picker highlight
+the chart and press **START → A** with the depth slider up. This runs the
+same chart twice in Autoplay, first static and then with the actual installed
+movie, without an SD probe or score writes. The chart and music must run at
+least 32 seconds and the movie must cover seconds 1–31. Download the latest
+CSV as in step 4 below before starting another test.
+
+**Full SD and six-mode benchmark:**
+
+1. In the paired browser, select **Import → Build benchmark pack**, then
+   choose a single `.osz` with a shared video starting at 0 ms and at least
+   32 seconds of chart, music and video. Send the prepared pack. It installs
+   under a separate `Benchmark - ` name. Alternatively import an already
+   prepared benchmark `.osz` from the SD Import folder. Don't convert it again.
+2. From Home, open **Settings → Visuals → Performance benchmark**. Check
+   the song and difficulty. The test selects the chart with the most hit
+   objects across eligible packs. Set full 3D, plug in power and press A.
+   B cancels. Sleep or HOME invalidates a run. A cancelled run leaves the
+   last completed report intact. Allow about four minutes.
+3. The first two stages time 128 sequential reads per block size (4, 16,
+   32, 64, 128 KiB) with and without music. Six unranked Tablet Autoplay
+   passes follow: static, 256×128 at 15/30/60 and 512×256 at 15/30 fps.
+   The `.ccb` pack contains 32 seconds per stream, 142.5 MiB total plus a
+   512-byte header. The 60 fps stress stream stores each 30 fps frame twice
+   so both copies require real reads. Each pass uses song time 1–31 seconds,
+   70% dim, zero calibration and the physical depth slider. Unlike regular
+   play, the benchmark keeps streaming after underruns so they remain visible.
+4. After the summary, return to **Wireless transfer** and open **Storage →
+   Download benchmark CSV** in the paired browser. The same file is at
+   `/circleclick/benchmarks/results.csv`. Only the latest completed run is
+   served. No library names, player IDs or scores are included.
+
+For SD rows, `p95_ms` and `max_ms` measure read latency. For gameplay they
+measure frame intervals. `low_1pct_fps` uses the mean of the slowest 1% of
+intervals. `missed_vblanks` counts extra refreshes elapsed between submissions.
+Video drops count distinct scheduled frames not submitted; late and empty
+counts are in gameplay draws. At ~59.8 Hz a 60 fps stream necessarily skips
+some frames. Buffer occupancy includes the current frame when available.
+`min_depth` verifies the stereo setting. Use the static row as the baseline
+and compare like-for-like runs on hardware, not emulator timings.
+
 ## Hardware checks
 
 - On an original 3DS or 2DS, verify touch and D-pad navigation and complete a
@@ -46,6 +94,11 @@ the second eye is drawn only when needed. The lower screen remains flat.
   ~16.7 to ~33.4 ms suggests a missed refresh. If play freezes while Peak
   stays near 16.7 ms, check audio clock progress as well as underruns.
   Check large rings, curved slider rims and reversals in each eye.
+- For video, import a test set through Wireless transfer with **Skip videos**
+  unchecked. Compare against the same chart without its `.ccv` file, at the
+  same dim level. Verify both eyes agree, pause and restart follow the audio,
+  and Double Time doesn't starve the music stream. Check for new underruns,
+  frame drops and slow returns to the library, including with a slower SD card.
 - Suspend with HOME and separately with the lid during a long slider, an
   intro seek, and at each stage of the resume countdown. Leave the system
   suspended for a few seconds and verify that playback and scoring continue
