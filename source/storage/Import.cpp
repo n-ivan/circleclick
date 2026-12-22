@@ -40,8 +40,18 @@ constexpr std::size_t maxPaths = 8192;
 constexpr std::size_t maxName = 768;
 constexpr std::size_t bufferSize = 32 * 1024;
 
-using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
-using Directory = std::unique_ptr<DIR, decltype(&closedir)>;
+struct FileCloser
+{
+    void operator()(FILE* file) const { std::fclose(file); }
+};
+
+struct DirectoryCloser
+{
+    void operator()(DIR* directory) const { closedir(directory); }
+};
+
+using File = std::unique_ptr<FILE, FileCloser>;
+using Directory = std::unique_ptr<DIR, DirectoryCloser>;
 using ReadExact = std::function<bool(void*, std::size_t)>;
 
 std::string folded(std::string_view path)
@@ -608,7 +618,7 @@ Result destinationStatus(const std::string& songs, const std::string& name)
         return failure("Cannot check the song destination.");
 
     // Mirror FAT's ASCII case aliases on case-sensitive host filesystems.
-    Directory directory(opendir(songs.c_str()), closedir);
+    Directory directory(opendir(songs.c_str()));
     if (!directory)
         return failure("Cannot read the Songs directory.");
     const auto key = folded(name);
@@ -749,7 +759,7 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
     if (destination.status != Status::Imported)
         return destination;
 
-    File file(std::fopen(archive.c_str(), "rb"), std::fclose);
+    File file(std::fopen(archive.c_str(), "rb"));
     if (!file)
         return failure("Cannot open the .osz archive.");
     Plan plan;
@@ -797,7 +807,7 @@ ArchiveList scanArchives(const std::string& importDirectory)
 {
     if (!ensureDirectory(importDirectory))
         return {{}, "Cannot create or open the Import directory."};
-    Directory directory(opendir(importDirectory.c_str()), closedir);
+    Directory directory(opendir(importDirectory.c_str()));
     if (!directory)
         return {{}, "Cannot open the Import directory."};
     ArchiveList result;

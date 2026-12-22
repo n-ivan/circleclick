@@ -25,7 +25,12 @@ namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Time = Clock::time_point;
-using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+
+struct FileCloser {
+    void operator()(std::FILE* file) const { std::fclose(file); }
+};
+
+using File = std::unique_ptr<std::FILE, FileCloser>;
 
 constexpr std::size_t bufferSize = 8192;
 constexpr std::size_t textLimit = 8192;
@@ -479,7 +484,7 @@ void sendFile(const Connection& socket, std::vector<char>& buffer, int status, c
         sendError(socket, 404);
         return;
     }
-    File file(std::fopen(path.c_str(), "rb"), std::fclose);
+    File file(std::fopen(path.c_str(), "rb"));
     if (!file) {
         sendError(socket, 404);
         return;
