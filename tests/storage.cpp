@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 #include "beatmap/BeatmapParser.hpp"
-#include "core/Profile.hpp"
+#include "storage/Profile.hpp"
 #include "core/StorageView.hpp"
 #include "input/Controls.hpp"
 #include <filesystem>

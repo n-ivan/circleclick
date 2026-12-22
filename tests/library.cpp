@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 #include "core/Menu.hpp"
-#include "core/Profile.hpp"
+#include "storage/Profile.hpp"
 
 using namespace practice;
 

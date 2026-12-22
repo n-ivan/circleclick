@@ -1,6 +1,6 @@
 #include "wireless/Library.hpp"
 #include "beatmap/BeatmapParser.hpp"
-#include "core/Storage.hpp"
+#include "storage/Storage.hpp"
 #include "graphics/ArtworkCache.hpp"
 #include "storage/Import.hpp"
 #include "storage/Players.hpp"

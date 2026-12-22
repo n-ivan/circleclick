@@ -1,6 +1,6 @@
 #include "core/Menu.hpp"
 #include "core/ModsMenu.hpp"
-#include "core/Profile.hpp"
+#include "storage/Profile.hpp"
 #include <cctype>
 #include <cstdlib>
 
