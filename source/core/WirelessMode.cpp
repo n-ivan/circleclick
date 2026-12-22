@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <malloc.h>
 #include <unistd.h>
+#include <utility>
 
 namespace practice {
 
@@ -87,9 +88,19 @@ const char* WirelessMode::start()
         std::snprintf(message, sizeof(message), "Wi-Fi %s failed (errno %d)", operation, errno);
         return fail(message);
     };
+    // Pause StreetPass and other background wireless use while songs transfer.
+    if (R_SUCCEEDED(ndmuInit())) {
+        prioritized = R_SUCCEEDED(NDMU_EnterExclusiveState(NDM_EXCLUSIVE_STATE_INFRASTRUCTURE));
+        if (!prioritized)
+            ndmuExit();
+    }
     listener = socket(AF_INET, SOCK_STREAM, 0);
     if (listener < 0)
         return socketError("socket");
+    // Connections inherit this. A larger window keeps data arriving during SD writes.
+    // Transfers still work with the default size, so a failure doesn't matter.
+    const int receiveSize = 32 * 1024;
+    setsockopt(listener, SOL_SOCKET, SO_RCVBUF, &receiveSize, sizeof(receiveSize));
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
@@ -147,6 +158,10 @@ void WirelessMode::release()
     if (listener >= 0) {
         ::close(listener);
         listener = -1;
+    }
+    if (std::exchange(prioritized, false)) {
+        NDMU_LeaveExclusiveState();
+        ndmuExit();
     }
     if (socBuffer) {
         socExit();

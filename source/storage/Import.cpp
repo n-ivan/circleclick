@@ -41,7 +41,7 @@ constexpr unsigned maxStages = 4096;
 constexpr std::string_view stagePrefix = ".cc-import-";
 constexpr std::size_t maxPaths = 8192;
 constexpr std::size_t maxName = 768;
-constexpr std::size_t bufferSize = 32 * 1024;
+constexpr std::size_t bufferSize = 128 * 1024; // Fewer, larger SD writes are faster.
 
 using ReadExact = std::function<bool(void*, std::size_t)>;
 

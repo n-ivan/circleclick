@@ -27,7 +27,9 @@ using Clock = std::chrono::steady_clock;
 using Time = Clock::time_point;
 using files::File;
 
-constexpr std::size_t bufferSize = 8192;
+constexpr std::size_t bufferSize = 32 * 1024;
+constexpr std::size_t headerLimit = 8192;
+constexpr std::size_t sendSize = 8192;
 constexpr std::size_t textLimit = 8192;
 constexpr std::size_t targetLimit = 4096;
 constexpr std::uint64_t uploadLimit = (512ULL << 20) + 12 + 4096ULL * (10 + 768);
@@ -86,11 +88,16 @@ struct Connection {
 
     ssize_t read(char* data, std::size_t size, Time deadline) const
     {
-        while (waitFor(fd, POLLIN, deadline, stop)) {
+        // Uploads usually have data queued already. Waiting before every read made
+        // them several times slower, so wait only when there is nothing to read.
+        while (!stop.load() && Clock::now() < deadline) {
             const auto count = recv(fd, data, size, 0);
             if (count >= 0 || !retryable(errno))
                 return count;
+            if (!waitFor(fd, POLLIN, deadline, stop))
+                return -1;
         }
+        errno = stop.load() ? ECANCELED : ETIMEDOUT;
         return -1;
     }
 
@@ -105,7 +112,7 @@ struct Connection {
         while (!data.empty()) {
             if (!waitFor(fd, POLLOUT, std::min(deadline, idle), stop))
                 return false;
-            const auto count = send(fd, data.data(), std::min(data.size(), bufferSize), flags);
+            const auto count = send(fd, data.data(), std::min(data.size(), sendSize), flags);
             if (count < 0 && retryable(errno))
                 continue;
             if (count <= 0)
@@ -259,8 +266,8 @@ int receiveHeaders(const Connection& socket, std::vector<char>& buffer, std::str
 {
     const auto deadline = Clock::now() + 2s;
     std::size_t used = 0;
-    while (used < buffer.size()) {
-        const auto count = socket.read(buffer.data() + used, buffer.size() - used, deadline);
+    while (used < headerLimit) {
+        const auto count = socket.read(buffer.data() + used, headerLimit - used, deadline);
         if (count <= 0)
             return count < 0 && errno == ETIMEDOUT ? 408 : 400;
         const auto received = std::string_view(buffer.data(), used + count);
