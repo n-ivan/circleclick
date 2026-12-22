@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/ConfirmationLayout.hpp"
 #include "graphics/Backgrounds.hpp"
 #include "graphics/StereoView.hpp"
 #include <initializer_list>
@@ -24,7 +25,8 @@ struct Canvas {
                 float height, float limit, u32 color = 0xffffffff, bool centered = false) const;
     // Every delete and reset uses this pair. Focus starts on Cancel, and A picks the focused button.
     void confirmation(int row, const char* accept, bool accepting) const;
-    static constexpr int cancelLeft = 20, acceptLeft = 165, confirmWidth = 135, confirmHeight = 37;
+    static constexpr int cancelLeft = confirmationLayout::cancelLeft, acceptLeft = confirmationLayout::acceptLeft,
+                         confirmWidth = confirmationLayout::width, confirmHeight = confirmationLayout::height;
     void scene(int index) const;
     bool songBackground(const std::string& path, StereoView view, bool preview = false, u32 overlay = 0,
                         C2D_Image frame = {}) const;
