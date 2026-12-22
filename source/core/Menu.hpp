@@ -49,8 +49,9 @@ struct Menu {
     static constexpr int musicRow = 216;
     static constexpr int musicSpacing = 72;
     static constexpr int settingsTop = 44, settingsStep = 37, settingsBack = 198;
+    static constexpr int settingsBackWidth = 90, settingsBackHeight = 32;
     static constexpr int sliderLeft = 121, sliderWidth = 126;
-    static constexpr int tabs = 4;
+    static constexpr int tabs = 3;
     static constexpr int exitLeft = 225;
     static constexpr int filterLeft = 50, filterWidth = 220, filterTop = 41, filterStep = 36, filterHeight = 32;
     bool choosingFilter = false;
@@ -85,10 +86,18 @@ struct Menu {
     int circles = 0, sliders = 0, spinners = 0;
 
     static constexpr int progressionTop = 41, progressionStep = 31, progressionPageSize = 5;
-    bool showMiis = true;
+    static constexpr int progressionLeft = 7, progressionWidth = 306, progressionHeight = 28;
+    static constexpr int progressionTabTop = 5, progressionTabHeight = 30;
+    static constexpr int footerTop = 205, footerHeight = 30, footerBack = 5, footerBackWidth = 60;
+    static constexpr int previousPage = 69, nextPage = 149, pageWidth = 34;
+    static constexpr int newLeft = 220, newWidth = 93;
+    enum RecordTab { MyScores, Miis, ByMods, Collections, recordTabs };
+    enum StatsTab { Overview, History, Achievements, statsTabs };
     int progressionTab = 0, progressionRow = 0, progressionCount = 0;
     int openedCollection = -1;
     Action progressionConfirmation = Action::None;
+    bool progressionAccepting = false;
+    int progressionTabs() const { return page == Page::Stats ? int(statsTabs) : int(recordTabs); }
     bool libraryContext() const { return page == Page::Library || page == Page::Mods || page == Page::Records || page == Page::Collection; }
     bool progression() const { return page == Page::Stats || page == Page::Records || page == Page::Collection; }
     int progressionFirst() const { return progressionRow / progressionPageSize * progressionPageSize; }
@@ -101,6 +110,8 @@ struct Menu {
     void refresh(const std::vector<Beatmap>& maps, const Profile& profile);
     int track() const { return groups.empty() ? -1 : groups[song].first; }
     void show(Page destination);
+    // Storage is the last tab: go on to a Settings tab, or Home when there is none.
+    void leaveStorage(int next);
     bool paused() const;
     void startResume(std::uint64_t nowMs);
     bool updateResume(std::uint64_t nowMs);

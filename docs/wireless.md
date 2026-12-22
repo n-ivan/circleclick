@@ -16,6 +16,12 @@ requests, including artwork. The tab can remember the token across reloads.
 storage usage and artwork cache. Starting again generates fresh credentials.
 Closing a browser tab alone leaves the console listening.
 
+The 3DS shows when a browser has paired, the song being received and how far
+it has got, how many songs have been added and whether the last one was added,
+already there or failed. It can't tell whether a paired tab is still open.
+While a song is being received, **B** or **Stop** asks before stopping, and
+that song is not saved.
+
 After pairing, a connecting screen stays up until the song list arrives. If
 the console can't be reached, choose **Try again** or **Enter a new code**.
 

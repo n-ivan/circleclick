@@ -65,7 +65,7 @@ X in the song browser opens [Mods](mods.md). MP3 previews use the chart's
 preview timestamp or fall back to 40% of the track. Gameplay starts at
 the beginning of the song.
 
-**Settings → Visuals → BG dim** adjusts the playfield in 10% steps.
+**Settings → Gameplay → Background dim** adjusts the playfield in 10% steps.
 The default is 70%. Use 0% for full artwork or 100% for a solid dark
 playfield. Play waits for artwork to load before starting the song.
 Press B or tap Back to cancel while loading. Missing or unreadable
@@ -76,7 +76,7 @@ of the top screen. The lower screen shows score, combo and accuracy
 while keeping the entire tablet active. Touch and Hybrid put all five
 indicators on the upper screen so the lower playfield stays clear.
 
-Enable **Settings → Visuals → Performance stats** for live FPS from the last frame,
+Enable **Settings → Gameplay → Performance stats** for live FPS from the last frame,
 average FPS and frame time over the last 30 frames, free linear
 memory in KiB and audio underruns for the current stream. U0 means
 the audio queue has never run dry during playback. During play the screen
@@ -117,11 +117,10 @@ adjust a value. Press A to toggle, bind a button or start calibration.
   the new level. Music covers menu playback, previews and gameplay.
   Charts can use custom WAV, Ogg and MP3 samples. Missing samples fall
   back to the built-in normal, soft and drum banks.
-- **Gameplay** toggles No Fail for new runs.
-- **Visuals** adjusts background dimming and performance stats. The physical
-  slider alone controls 3D depth.
+- **Gameplay** toggles No Fail for new runs and adjusts background dimming
+  and performance stats. The physical slider alone controls 3D depth.
 - **[Storage](storage.md)** is available from Home. View SD usage,
-  manage beatmaps, import archives, change the cache limit, clean unused
+  manage songs, import archives, change the cache limit, clean unused
   artwork, clear all artwork or reset settings and scores separately.
   **Delete all app data** removes all players, installed songs and cache
   for both builds after confirmation. It keeps the Import inbox.
@@ -143,14 +142,15 @@ battery warnings and resuming a chart. For a HOME Menu install, see the
 Open **Settings → Storage → Wireless transfer** and visit the displayed
 HTTP address from a browser on the same trusted Wi-Fi network. Enter the
 six-digit code to browse songs, send `.osz` files or manage storage.
-Press **B** to stop and refresh the library. The connection is unencrypted.
+The 3DS shows each song as it arrives. Press **B** to stop and refresh the
+library; during a song it asks first. The connection is unencrypted.
 See the [wireless guide](wireless.md) for limits and troubleshooting.
 
 For [video backgrounds](wireless.md#video-backgrounds), open the song's
 **Settings** on the browser's Import tab. Start with **Balanced** (30 fps), choose
 **Native** for 400×240, or **Saver** for smaller 15 fps transfers. The movie plays behind the notes, not on the score dashboard. The
 music clock controls playback, including the chart's video offset, pauses,
-retries and speed mods. Gameplay still targets 60 fps. **BG dim** controls
+retries and speed mods. Gameplay still targets 60 fps. **Background dim** controls
 brightness; 100% disables video reads. If the card can't keep up, the game
 skips movie frames or falls back to still artwork rather than waiting.
 
@@ -158,7 +158,7 @@ skips movie frames or falls back to still artwork rather than waiting.
 
 Copy one or more `.osz` files to `/circleclick/Import/`. From Home,
 open **Settings → Storage → Import songs**. Use Left/Right or the arrows
-to pick one archive or the entire folder. Videos and storyboards are
+on **Files** to pick one archive or all of them. Videos and storyboards are
 skipped by default. Select **Start import** to extract. B cancels the
 remaining work. Completed songs stay in the library, and the original
 archives stay in Import. Check the results for skipped files and errors.

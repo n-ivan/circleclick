@@ -1,4 +1,5 @@
 #include "core/Menu.hpp"
+#include "core/ConfirmationLayout.hpp"
 #include "core/ModsMenu.hpp"
 #include "storage/Profile.hpp"
 #include <cctype>
@@ -130,8 +131,7 @@ Action Menu::setting(int row) const
     static constexpr Action items[tabs][5] = {
         {Action::Mode, Action::BindFirst, Action::BindSecond},
         {Action::MusicVolume, Action::HitVolume, Action::UiVolume, Action::Offset, Action::Calibrate},
-        {Action::NoFail},
-        {Action::Dim, Action::Performance}
+        {Action::NoFail, Action::Dim, Action::Performance}
     };
     return items[tab][row];
 }
@@ -197,7 +197,7 @@ void Menu::show(Page destination)
         filter = Filter::All;
     }
     if (destination == Page::Home)
-        focus = page == Page::Settings ? 1 : page == Page::Stats ? 2 : 0;
+        focus = page == Page::Settings || page == Page::Storage ? 1 : page == Page::Stats ? 2 : 0;
     else
         focus = destination == Page::Pause && page == Page::Settings ? 2 : 0;
     if (destination == Page::Home) {
@@ -209,7 +209,6 @@ void Menu::show(Page destination)
     bool returningFromMods = page == Page::Mods;
     page = destination;
     if (progression()) {
-        showMiis = true;
         progressionTab = progressionRow = progressionCount = 0;
         progressionConfirmation = Action::None;
     }
@@ -217,6 +216,13 @@ void Menu::show(Page destination)
     age = pulse = focusPulse = 0;
     if (page == Page::Library && !returningFromMods)
         reveal(true);
+}
+
+void Menu::leaveStorage(int next)
+{
+    show(next < 0 ? Page::Home : Page::Settings);
+    if (next >= 0)
+        tab = next;
 }
 
 int Menu::selected() const
@@ -411,7 +417,7 @@ Action Menu::press(Button button)
         if (button == Button::Favourite) {
             show(Page::Records);
             if (groups.empty())
-                switchProgressionTab(2);
+                switchProgressionTab(Collections);
         }
         if (vertical)
             stepRow(step);
@@ -465,7 +471,7 @@ void Menu::openCollection(int index)
 void Menu::returnToCollections()
 {
     show(Page::Records);
-    progressionTab = 2;
+    progressionTab = Collections;
     progressionRow = openedCollection + 2;
 }
 
@@ -480,10 +486,13 @@ void Menu::switchProgressionTab(int next)
 Action Menu::progressionPress(Button button)
 {
     if (progressionConfirmation != Action::None) {
+        if (button == Button::Left || button == Button::Right)
+            progressionAccepting = button == Button::Right;
+        if (button != Button::Back && button != Button::Confirm)
+            return Action::None;
         Action confirmed = progressionConfirmation;
-        if (button == Button::Back || button == Button::Confirm)
-            progressionConfirmation = Action::None;
-        return button == Button::Confirm ? confirmed : Action::None;
+        progressionConfirmation = Action::None;
+        return button == Button::Confirm && progressionAccepting ? confirmed : Action::None;
     }
     if (button == Button::Back) {
         if (page == Page::Collection)
@@ -493,15 +502,11 @@ Action Menu::progressionPress(Button button)
         return Action::None;
     }
     if (page != Page::Collection && (button == Button::Previous || button == Button::Next)) {
-        switchProgressionTab((progressionTab + (button == Button::Next ? 1 : 2)) % 3);
+        int count = progressionTabs();
+        switchProgressionTab((progressionTab + (button == Button::Next ? 1 : count - 1)) % count);
         return Action::None;
     }
-    if (page == Page::Records && progressionTab == 0 && button == Button::Toggle) {
-        showMiis = !showMiis;
-        progressionRow = 0;
-        return Action::None;
-    }
-    if (page == Page::Records && progressionTab == 2 && button == Button::Favourite)
+    if (page == Page::Records && progressionTab == Collections && button == Button::Favourite)
         return Action::NewCollection;
     if (button == Button::Up || button == Button::Down) {
         progressionRow += button == Button::Up ? -1 : 1;
@@ -513,7 +518,7 @@ Action Menu::progressionPress(Button button)
     }
     if (button != Button::Confirm || !progressionCount)
         return Action::None;
-    if (page == Page::Records && progressionTab == 2)
+    if (page == Page::Records && progressionTab == Collections)
         return progressionRow == 0 ? Action::BrowseCollection : Action::OpenCollection;
     if (page == Page::Collection) {
         if (progressionRow == 0) return Action::BrowseCollection;
@@ -521,33 +526,37 @@ Action Menu::progressionPress(Button button)
         if (openedCollection >= 0 && progressionRow == 2) return Action::RenameCollection;
         progressionConfirmation = openedCollection >= 0 && progressionRow == 3 ?
                                   Action::DeleteCollection : Action::RemoveCollectionSong;
+        progressionAccepting = false;
     }
     return Action::None;
 }
 
 Action Menu::progressionTap(int column, int row)
 {
+    auto within = [](int value, int start, int size) { return value >= start && value < start + size; };
     if (progressionConfirmation != Action::None) {
-        if (row >= 139 && row < 169) {
-            if (column >= 24 && column < 154)
-                return progressionPress(Button::Back);
-            if (column >= 166 && column < 296)
-                return progressionPress(Button::Confirm);
+        namespace layout = confirmationLayout;
+        bool cancel = within(column, layout::cancelLeft, layout::width);
+        if (within(row, layout::top, layout::height) && (cancel || within(column, layout::acceptLeft, layout::width))) {
+            progressionAccepting = !cancel;
+            return progressionPress(Button::Confirm);
         }
         return Action::None;
     }
-    if (row >= 5 && row < 36 && page != Page::Collection) {
-        switchProgressionTab(std::min(2, column * 3 / 320));
-    } else if (row >= 204) {
-        if (column < 72)
+    if (within(row, progressionTabTop, progressionTabHeight) && page != Page::Collection) {
+        switchProgressionTab(std::clamp(column * progressionTabs() / 320, 0, progressionTabs() - 1));
+    } else if (within(row, footerTop, footerHeight)) {
+        if (within(column, footerBack, footerBackWidth))
             return progressionPress(Button::Back);
-        if (column < 122)
+        if (within(column, previousPage, pageWidth))
             return progressionPress(Button::Left);
-        if (column >= 167 && column < 218)
+        if (within(column, nextPage, pageWidth))
             return progressionPress(Button::Right);
-        if (column >= 218)
-            return progressionPress(progressionTab == 0 ? Button::Toggle : Button::Favourite);
-    } else if (row >= progressionTop && row < progressionTop + progressionStep * progressionPageSize) {
+        if (page == Page::Records && progressionTab == Collections && within(column, newLeft, newWidth))
+            return progressionPress(Button::Favourite);
+    } else if (within(row, progressionTop, progressionStep * progressionPageSize) &&
+               (row - progressionTop) % progressionStep < progressionHeight &&
+               within(column, progressionLeft, progressionWidth)) {
         int index = progressionFirst() + (row - progressionTop) / progressionStep;
         if (index < progressionCount) {
             progressionRow = index;
@@ -642,10 +651,11 @@ Action Menu::tap(int column, int row)
                 return Action::OpenStorage;
             tab = next;
             focus = 0;
-        } else if (row >= settingsBack && row < settingsBack + 33) {
+        } else if (row >= settingsBack && row < settingsBack + settingsBackHeight) {
             if (showExit() && column >= exitLeft && column < 310)
                 return Action::Exit;
-            return press(Button::Back);
+            if (column >= 10 && column < 10 + settingsBackWidth)
+                return press(Button::Back);
         } else if (row >= settingsTop && row < settingsTop + settingStep() * settingCount()) {
             focus = (row - settingsTop) / settingStep();
             if (setting(focus) == Action::Mode || setting(focus) == Action::Offset)

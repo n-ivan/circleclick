@@ -101,6 +101,7 @@ void Application::serviceStorage(Renderer& renderer)
     const auto transfer = wireless.poll();
     if (transfer != WirelessMode::Completion::Pending)
         storage.finishWireless(host, transfer == WirelessMode::Completion::Failed);
+    storage.view.receiving = wireless.transfer().receiving && !wireless.stopping() && !wireless.finishing();
     if (storage.busy() && music.tryStop())
         storage.run(host);
 }

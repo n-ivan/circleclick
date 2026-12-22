@@ -150,7 +150,7 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     canvas.name(line, 16, 111, 17, 219);
     rounded(15, 132, 116, 25, 12, pink);
     canvas.name(map.version.c_str(), 73, 143, 19, 99, white, true);
-    canvas.prompt({"R"}, app.profile.favourite(map.audio) ? "Unfavourite" : "Favourite", 141, 144, 15, 98, lilac);
+    canvas.prompt({"R"}, app.profile.favourite(map.audio) ? "Unfavourite" : "Favourite", 141, 144, 15, 98, white);
     char filtered[128]{};
     if (!menu.collectionFilter.empty())
         std::snprintf(filtered, sizeof(filtered), "Collection: %.28s%s%s%s%.60s", menu.collectionFilter.c_str(),

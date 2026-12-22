@@ -286,7 +286,7 @@ std::string inspect(FILE* file, const Options& options, const Progress& progress
         if (directory || skipFile(name, options))
             continue;
         if (entry.size > maxOutputBytes - plan.bytes)
-            return "The extracted song exceeds 512 MiB.";
+            return "The extracted song exceeds 512 MB.";
         plan.bytes += entry.size;
         plan.hasChart |= name.find('/') == std::string::npos && endsWith(name, ".osu");
         plan.files.push_back(std::move(entry));
@@ -341,7 +341,7 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
         if (nameSize == 0 || nameSize > maxName)
             return "Invalid stream file name length.";
         if (size > maxOutputBytes - plan.bytes)
-            return "The extracted song exceeds 512 MiB.";
+            return "The extracted song exceeds 512 MB.";
         std::string path(nameSize, '\0');
         if (!readManifest(path.data(), path.size()))
             return "Cannot read a stream file name.";
@@ -603,7 +603,7 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
     if (progress.cancelled())
         return cancelled();
     if (!hasSpace(songs, &plan))
-        return failure("Cannot verify enough free space for the song and 16 MiB reserve.");
+        return failure("Cannot verify enough free space for the song and 16 MB reserve.");
     stage.directories.reserve(plan.directories.size());
     stage.files.reserve(plan.files.size());
     if (!stage.create(songs))
@@ -679,7 +679,7 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
     if (destination.status != Status::Imported)
         return destination;
     if (!hasSpace(songs, nullptr))
-        return failure("Cannot verify the 16 MiB free space reserve.");
+        return failure("Cannot verify the 16 MB free space reserve.");
     if (progress.cancelled())
         return cancelled();
     if (!renameSong(stage.root, destination.songDirectory)) {

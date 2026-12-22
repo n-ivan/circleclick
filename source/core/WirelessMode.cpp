@@ -60,6 +60,9 @@ WirelessMode::~WirelessMode()
 const char* WirelessMode::start(const std::vector<Beatmap>& songs)
 {
     stop = false;
+    ended = Completion::Pending;
+    status.reset();
+    shown = {};
     if (!credentials(code, token))
         return "Could not generate a pairing code";
 
@@ -124,7 +127,7 @@ const char* WirelessMode::start(const std::vector<Beatmap>& songs)
     worker = threadCreate([](void* context) {
         auto& session = *static_cast<WirelessMode*>(context);
         const bool ok = wireless::serve(session.listener, session.host, session.code,
-                                        session.token, paths::root, webRoot, session.stop,
+                                        session.token, paths::root, webRoot, session.stop, session.status,
                                         std::move(session.charts));
         threadExit(ok ? 0 : 1);
     }, this, 128 * 1024, 0x32, -1, false);
@@ -135,7 +138,11 @@ const char* WirelessMode::start(const std::vector<Beatmap>& songs)
 
 WirelessMode::Completion WirelessMode::poll()
 {
-    return finish(0);
+    status.read(shown);
+    if (ended != Completion::Pending)
+        return std::exchange(ended, Completion::Pending);
+    ended = finish(0);
+    return Completion::Pending;
 }
 
 WirelessMode::Completion WirelessMode::close()

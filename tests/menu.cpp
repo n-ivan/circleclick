@@ -63,13 +63,13 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     REQUIRE(tap(60, 169) == Action::Calibrate);
     tap(160, 20);
     REQUIRE(tap(60, 57) == Action::NoFail);
-    menu.press(Button::Next);
+    REQUIRE(menu.press(Button::Down) == Action::None);
     REQUIRE(menu.press(Button::Right) == Action::Dim);
     CHECK(menu.direction == 1);
     menu.press(Button::Down);
     REQUIRE(menu.press(Button::Confirm) == Action::Performance);
-    REQUIRE(tap(60, 90) == Action::Performance);
-    tap(160, 204);
+    REQUIRE(tap(60, Menu::settingsTop + 2 * menu.settingStep() + 10) == Action::Performance);
+    tap(50, 204);
     menu.press(Button::Right);
     menu.press(Button::Confirm);
     REQUIRE(menu.page == Page::Stats);
@@ -161,26 +161,29 @@ TEST_CASE("Settings - the footer returns to the installed game or paused chart")
         CHECK(menu.press(Button::Confirm) == Action::None);
         CHECK(menu.page == origin);
         menu.show(Page::Settings);
-        menu.touch(true, 268, 215);
+        menu.touch(true, 50, 215);
         CHECK(menu.touch(false, 0, 0) == Action::None);
         CHECK(menu.page == origin);
     }
 }
 
-TEST_CASE("Home switches players and Records switches between Mii and personal scores")
+TEST_CASE("Home switches players and Records keeps personal and Mii scores on separate tabs")
 {
     Menu menu;
     CHECK(menu.press(Button::Favourite) == Action::SwitchPlayer);
     menu.touch(true, 242, 17);
     CHECK(menu.touch(false, 242, 17) == Action::SwitchPlayer);
     menu.show(Page::Records);
-    REQUIRE(menu.showMiis);
+    CHECK(menu.progressionTab == Menu::MyScores);
     menu.progressionRows(4);
     menu.press(Button::Down);
     menu.press(Button::Toggle);
-    CHECK_FALSE(menu.showMiis);
+    CHECK(menu.progressionTab == Menu::MyScores);
+    CHECK(menu.progressionRow == 1);
+    menu.press(Button::Next);
+    CHECK(menu.progressionTab == Menu::Miis);
     CHECK(menu.progressionRow == 0);
     menu.touch(true, 270, 220);
-    menu.touch(false, 270, 220);
-    CHECK(menu.showMiis);
+    CHECK(menu.touch(false, 270, 220) == Action::None);
+    CHECK(menu.progressionTab == Menu::Miis);
 }

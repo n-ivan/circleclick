@@ -22,17 +22,28 @@ const char* songPath(const std::string& path)
     return start == std::string::npos ? path.c_str() : path.c_str() + start + 7;
 }
 
-void compactButton(const Canvas& canvas, int x, int y, int width, const char* label, bool active = true)
+void footerButton(const Canvas& canvas, int x, int width, const char* button, const char* label)
 {
-    rounded(x, y, width, 30, 6, active ? slate : dark);
-    canvas.text(label, x + width / 2, y + 15, 15, width - 8, active ? white : lilac, true);
+    rounded(x, Menu::footerTop, width, Menu::footerHeight, 6, slate);
+    canvas.prompt({button}, label, x + width / 2, Menu::footerTop + Menu::footerHeight / 2, 14, width - 8, white, true);
+}
+
+// A D-pad with the arm that turns the page lit.
+void pageButton(int x, int direction, bool active)
+{
+    rounded(x, Menu::footerTop, Menu::pageWidth, Menu::footerHeight, 6, active ? slate : dark);
+    float column = x + Menu::pageWidth / 2, row = Menu::footerTop + Menu::footerHeight / 2;
+    u32 pad = active ? lilac : slate;
+    C2D_DrawRectSolid(column - 10, row - 3.5f, 0, 20, 7, pad);
+    C2D_DrawRectSolid(column - 3.5f, row - 10, 0, 7, 20, pad);
+    C2D_DrawRectSolid(direction < 0 ? column - 10 : column + 3, row - 3.5f, 0, 7, 7, active ? cyan : pad);
 }
 
 void panelHeader(const Canvas& canvas, const char* title, const char* subtitle)
 {
     C2D_DrawRectSolid(17, 17, 0, 3, 48, cyan);
-    canvas.text(title, 28, 30, 28, 350);
-    canvas.text(subtitle, 29, 56, 16, 349, lilac);
+    canvas.name(title, 28, 30, 28, 350);
+    canvas.name(subtitle, 29, 56, 16, 349, lilac);
 }
 
 void metric(const Canvas& canvas, int x, int y, const char* value, const char* caption)
@@ -55,7 +66,14 @@ void scoreDetail(const Canvas& canvas, const Result& result, const char* caption
     canvas.text(line, 118, 150, 20, 245, cyan);
     auto mods = modsName(result);
     std::snprintf(line, sizeof(line), "%s   /   %s", mods.c_str(), caption);
-    canvas.text(line, 118, 179, 16, 247, lilac);
+    canvas.name(line, 118, 179, 16, 247, lilac);
+}
+
+void emptyDetail(const Canvas& canvas, const char* title, const char* advice)
+{
+    rounded(18, 82, 364, 121, 10, dark);
+    canvas.text(title, 200, 125, 25, 340, white, true);
+    canvas.text(advice, 200, 164, 17, 340, lilac, true);
 }
 
 void collectionDetail(const Canvas& canvas, const Application& app)
@@ -70,16 +88,16 @@ void collectionDetail(const Canvas& canvas, const Application& app)
     int member = menu.progressionRow - menu.collectionActions();
     if (member >= 0) {
         canvas.text("SAVED SONG", 22, 103, 15, 350, cyan);
-        canvas.text(songPath(files[member]), 22, 139, 26, 352);
-        canvas.text("A  Remove from this collection", 22, 180, 17, 352, lilac);
+        canvas.name(songPath(files[member]), 22, 139, 26, 352);
+        canvas.prompt({"A"}, "Remove from this collection", 22, 180, 16, 352, lilac);
     } else if (index >= 0) {
         const auto& map = app.songs[index];
         canvas.text("SELECTED IN LIBRARY", 22, 103, 15, 350, cyan);
-        canvas.text(map.title.c_str(), 22, 136, 27, 352);
+        canvas.name(map.title.c_str(), 22, 136, 27, 352);
         bool contains = std::binary_search(files.begin(), files.end(), map.audio);
         canvas.text(contains ? "In this collection" : "Available to add", 22, 172, 17, 352, lilac);
     } else {
-        canvas.text("Choose a song in the Library to add it.", 22, 123, 19, 352, lilac);
+        canvas.text("Songs you add are listed below.", 22, 123, 19, 352, lilac);
     }
 }
 
@@ -88,9 +106,10 @@ void statsDetail(const Canvas& canvas, const Application& app)
     const auto& menu = app.menu;
     const auto& totals = app.profile.totals;
     char line[80];
-    if (menu.progressionTab == 1) {
+    if (menu.progressionTab == Menu::History) {
         if (app.profile.history().empty()) {
             panelHeader(canvas, "Play history", "Recent clears and failed attempts");
+            emptyDetail(canvas, "No attempts yet", "Play a song to start your history");
             return;
         }
         const auto& play = app.profile.history()[menu.progressionRow];
@@ -99,7 +118,7 @@ void statsDetail(const Canvas& canvas, const Application& app)
         scoreDetail(canvas, play.result, play.result.rank == Rank::Failed ? "Failed attempt" : "Clear");
         return;
     }
-    if (menu.progressionTab == 2) {
+    if (menu.progressionTab == Menu::Achievements) {
         const auto awards = achievements(totals);
         const auto& award = awards[menu.progressionRow];
         panelHeader(canvas, award.title, award.goal);
@@ -129,52 +148,56 @@ void statsDetail(const Canvas& canvas, const Application& app)
 void recordsDetail(const Canvas& canvas, const Application& app)
 {
     const auto& menu = app.menu;
-    if (menu.progressionTab == 2) {
+    if (menu.progressionTab == Menu::Collections) {
         panelHeader(canvas, "Collections", "Organize songs across all their difficulties");
         int index = menu.selected();
         if (index >= 0) {
             canvas.text("SELECTED IN LIBRARY", 22, 98, 15, 352, cyan);
-            canvas.text(app.songs[index].title.c_str(), 22, 128, 27, 352);
+            canvas.name(app.songs[index].title.c_str(), 22, 128, 27, 352);
         }
         canvas.text("Open a collection to browse or manage its songs.", 22, 171, 18, 352, lilac);
         return;
     }
     auto index = menu.selected();
     if (index < 0) {
-        panelHeader(canvas, "Chart records", "Select a difficulty in the Library");
+        panelHeader(canvas, "Records", "Scores for one difficulty");
+        emptyDetail(canvas, "No songs to show", "Add songs or clear the Library filters");
         return;
     }
     const auto& map = app.songs[index];
     panelHeader(canvas, map.title.c_str(), map.version.c_str());
     const auto& entry = app.libraryRecord();
-    if (menu.progressionTab == 0 && menu.showMiis) {
-        if (app.leaderboard.empty())
-            canvas.text("No Mii clears yet", 200, 134, 25, 352, lilac, true);
-        else {
+    if (menu.progressionTab == Menu::Miis) {
+        if (app.leaderboard.empty()) {
+            emptyDetail(canvas, "No Mii clears yet", app.player.guest ? "Switch to a Mii on Home to rank here" :
+                                                                       "Clear this difficulty to rank here");
+        } else {
             const auto& row = app.leaderboard[menu.progressionRow];
             scoreDetail(canvas, row.result, row.player.name.c_str());
         }
         return;
     }
-    const auto& scores = menu.progressionTab == 0 ? entry.top : entry.byMods;
+    bool mine = menu.progressionTab == Menu::MyScores;
+    const auto& scores = mine ? entry.top : entry.byMods;
     if (scores.empty()) {
-        canvas.text(entry.plays ? "No clears recorded" : "This difficulty is unplayed", 200, 134, 25, 352, lilac, true);
+        emptyDetail(canvas, mine ? "No scores yet" : "No mod scores yet",
+                    mine ? "Clear this difficulty to set a score" : "Clear with any mods to set their best");
         return;
     }
     const auto& score = scores[menu.progressionRow];
-    scoreDetail(canvas, score, menu.progressionTab == 0 ? app.player.name.c_str() : "Best for this mod set");
+    scoreDetail(canvas, score, mine ? app.player.name.c_str() : "Best for this mod set");
 }
 
 void listRow(const Canvas& canvas, int y, bool selected, const char* title, const char* detail, const char* status)
 {
-    rounded(7, y, 306, 28, 5, selected ? slate : dark);
+    rounded(Menu::progressionLeft, y, Menu::progressionWidth, Menu::progressionHeight, 5, selected ? slate : dark);
     if (selected)
         C2D_DrawRectSolid(10, y + 4, 0, 2, 20, cyan);
     bool sub = detail && *detail;
     int limit = status ? 209 : 282;
-    canvas.text(title, 17, y + (sub ? 8 : 14), 16, limit);
+    canvas.name(title, 17, y + (sub ? 8 : 14), 16, limit);
     if (sub)
-        canvas.text(detail, 17, y + 21, 12, limit, lilac);
+        canvas.name(detail, 17, y + 21, 12, limit, lilac);
     if (status)
         canvas.text(status, 267, y + 14, 14, 76, selected ? cyan : lilac, true);
 }
@@ -185,12 +208,14 @@ void collectionRow(const Canvas& canvas, const Application& app, int index, int 
     bool selected = index == menu.progressionRow;
     const auto& files = app.collectionSongs();
     if (index == 0) {
-        listRow(canvas, y, selected, "Browse this collection", nullptr, "Library");
+        bool showing = menu.openedCollection < 0 ? menu.filter == Filter::Favourites :
+                       menu.collectionFilter == app.profile.collections()[menu.openedCollection].name;
+        listRow(canvas, y, selected, "Show in Library", nullptr, showing ? "Showing" : nullptr);
     } else if (index == 1) {
         int chart = menu.selected();
         bool member = chart >= 0 && std::binary_search(files.begin(), files.end(), app.songs[chart].audio);
         listRow(canvas, y, selected, member ? "Remove selected song" : "Add selected song",
-                chart >= 0 ? app.songs[chart].title.c_str() : "Select a song in the Library first", member ? "Remove" : "Add");
+                chart >= 0 ? app.songs[chart].title.c_str() : "Pick a song in the Library first", member ? "Remove" : "Add");
     } else if (menu.openedCollection >= 0 && index < menu.collectionActions()) {
         listRow(canvas, y, selected, index == 2 ? "Rename collection" : "Delete collection", nullptr, nullptr);
     } else {
@@ -203,7 +228,7 @@ void overviewRows(const Canvas& canvas, const Application& app)
     const auto& menu = app.menu;
     const auto& totals = app.profile.totals;
     char lines[5][96];
-    std::snprintf(lines[0], sizeof(lines[0]), "Distinct charts cleared   %u", totals.chartsCleared);
+    std::snprintf(lines[0], sizeof(lines[0]), "Difficulties cleared   %u", totals.chartsCleared);
     std::snprintf(lines[1], sizeof(lines[1]), "SS clears   %u     /     Modded clears   %u", totals.perfectClears, totals.moddedClears);
     std::snprintf(lines[2], sizeof(lines[2]), "%dx longest combo", totals.combo);
     std::snprintf(lines[3], sizeof(lines[3]), "Songs   %u     /     Difficulties   %u", unsigned(menu.groups.size()), unsigned(app.songs.size()));
@@ -219,12 +244,13 @@ void progressionRows(const Canvas& canvas, const Application& app)
 {
     const auto& menu = app.menu;
     bool noRows = menu.progressionCount == 0;
-    if (noRows && menu.page == Page::Stats && menu.progressionTab == 0) {
+    if (noRows && menu.page == Page::Stats && menu.progressionTab == Menu::Overview) {
         overviewRows(canvas, app);
     } else if (noRows) {
-        canvas.text(menu.page == Page::Stats ? "No attempts in history yet" :
-                    menu.groups.empty() ? "Select a difficulty in the Library" : "No scores yet",
-                    160, 107, 22, 292, lilac, true);
+        // The top screen says why; keep the list's shape here.
+        for (int index = 0; index < Menu::progressionPageSize; ++index)
+            rounded(Menu::progressionLeft, Menu::progressionTop + index * Menu::progressionStep,
+                    Menu::progressionWidth, Menu::progressionHeight, 5, dark);
     }
     int first = menu.progressionFirst();
     for (int index = first; index < std::min(menu.progressionCount, first + Menu::progressionPageSize); ++index) {
@@ -233,44 +259,45 @@ void progressionRows(const Canvas& canvas, const Application& app)
         char title[96], detail[96], status[64];
         if (menu.page == Page::Collection) {
             collectionRow(canvas, app, index, y);
-        } else if (menu.page == Page::Stats && menu.progressionTab == 1) {
+        } else if (menu.page == Page::Stats && menu.progressionTab == Menu::History) {
             const auto& play = app.profile.history()[index];
             auto mods = modsName(play.result);
             std::snprintf(detail, sizeof(detail), "#%u   /   %s   /   %.2f%%", play.play, mods.c_str(), play.result.accuracy / 100.);
             std::snprintf(status, sizeof(status), "%s   %d", rankName(play.result.rank), play.result.score);
             listRow(canvas, y, focused, play.label.empty() ? songPath(play.path) : play.label.c_str(), detail, status);
-        } else if (menu.page == Page::Stats && menu.progressionTab == 2) {
+        } else if (menu.page == Page::Stats && menu.progressionTab == Menu::Achievements) {
             const auto awards = achievements(app.profile.totals);
             const auto& award = awards[index];
             std::snprintf(status, sizeof(status), "%u / %u", std::min(award.current, award.target), award.target);
             listRow(canvas, y, focused, award.title, award.goal, award.unlocked() ? "Unlocked" : status);
-        } else if (menu.progressionTab == 2) {
+        } else if (menu.progressionTab == Menu::Collections) {
             bool favourites = index == 1;
             const char* name = index == 0 ? "All songs" : favourites ? "Favourites" : app.profile.collections()[index - 2].name.c_str();
             if (index == 0) {
-                listRow(canvas, y, focused, name, "Clear the Library filters", "Library");
+                bool all = menu.filter == Filter::All && menu.collectionFilter.empty();
+                listRow(canvas, y, focused, name, "Show every song in the Library", all ? "Showing" : "Show all");
             } else {
                 size_t count = favourites ? app.profile.favouriteSongs().size() : app.profile.collections()[index - 2].songs.size();
                 std::snprintf(detail, sizeof(detail), "%u %s", unsigned(count), count == 1 ? "song" : "songs");
-                bool active = favourites ? menu.filter == Filter::Favourites : menu.collectionFilter == name;
-                listRow(canvas, y, focused, name, detail, active ? "Active" : "Open");
+                bool showing = favourites ? menu.filter == Filter::Favourites : menu.collectionFilter == name;
+                listRow(canvas, y, focused, name, detail, showing ? "Showing" : "Open");
             }
         } else {
-            if (menu.progressionTab == 0 && menu.showMiis) {
+            if (menu.progressionTab == Menu::Miis) {
                 const auto& row = app.leaderboard[index];
                 const auto& best = row.result;
-                std::snprintf(title, sizeof(title), "%d.  %s%s", index + 1, row.player.name.c_str(),
-                              row.player.id == app.player.id ? "  (you)" : "");
-                std::snprintf(detail, sizeof(detail), "%d pts   /   %.2f%%   /   %dx", best.score,
+                std::snprintf(title, sizeof(title), "%d.  %s", index + 1, row.player.name.c_str());
+                std::snprintf(detail, sizeof(detail), "%s%d pts   /   %.2f%%   /   %dx",
+                              row.player.id == app.player.id ? "You   /   " : "", best.score,
                               best.accuracy / 100., best.combo);
                 std::snprintf(status, sizeof(status), "%s  %s", rankName(best.rank), modsName(best).c_str());
                 listRow(canvas, y, focused, title, detail, status);
                 continue;
             }
             const auto& entry = app.libraryRecord();
-            const auto& result = (menu.progressionTab == 0 ? entry.top : entry.byMods)[index];
+            const auto& result = (menu.progressionTab == Menu::MyScores ? entry.top : entry.byMods)[index];
             auto mods = modsName(result);
-            if (menu.progressionTab == 0) {
+            if (menu.progressionTab == Menu::MyScores) {
                 std::snprintf(title, sizeof(title), "%d.   %d pts", index + 1, result.score);
                 std::snprintf(detail, sizeof(detail), "%.2f%%   /   %dx", result.accuracy / 100., result.combo);
                 std::snprintf(status, sizeof(status), "%s  %s", rankName(result.rank), mods.c_str());
@@ -308,45 +335,51 @@ void Renderer::progressionScreen(bool top)
     }
 
     if (menu.page != Page::Collection) {
-        const char* statsTabs[] = {"Overview", "History", "Achievements"};
-        const char* recordTabs[] = {menu.showMiis ? "Miis" : "My scores", "By mods", "Collections"};
-        auto labels = menu.page == Page::Stats ? statsTabs : recordTabs;
-        for (int index = 0; index < 3; ++index) {
-            int x = index * 320 / 3 + 4;
+        const char* statsLabels[] = {"Overview", "History", "Achievements"};
+        const char* recordLabels[] = {"My scores", "Miis", "By mods", "Collections"};
+        auto labels = menu.page == Page::Stats ? statsLabels : recordLabels;
+        int count = menu.progressionTabs(), width = 320 / count;
+        for (int index = 0; index < count; ++index) {
+            int x = index * 320 / count + 2;
             bool active = menu.progressionTab == index;
-            rounded(x, 5, 99, 30, 6, active ? cyan : slate);
-            canvas.text(labels[index], x + 49, 20, 16, 89, active ? navy : white, true);
+            rounded(x, Menu::progressionTabTop, width - 4, Menu::progressionTabHeight, 6, active ? cyan : slate);
+            canvas.text(labels[index], x + (width - 4) / 2, 20, 16, width - 9, active ? navy : white, true);
         }
     } else {
-        rounded(7, 5, 306, 30, 6, slate);
+        rounded(Menu::progressionLeft, Menu::progressionTabTop, Menu::progressionWidth, Menu::progressionTabHeight, 6, dark);
         canvas.text("Manage collection", 160, 20, 18, 290, white, true);
     }
 
     progressionRows(canvas, app);
-    compactButton(canvas, 7, 205, 60, "B Back");
+    footerButton(canvas, Menu::footerBack, Menu::footerBackWidth, "B", "Back");
     int first = menu.progressionFirst(), rows = menu.progressionCount;
-    if (rows > Menu::progressionPageSize) {
-        compactButton(canvas, 77, 205, 36, "<", first > 0);
-        compactButton(canvas, 172, 205, 36, ">", first + Menu::progressionPageSize < rows);
+    bool paged = rows > Menu::progressionPageSize;
+    bool creating = menu.page == Page::Records && menu.progressionTab == Menu::Collections;
+    if (paged) {
+        pageButton(Menu::previousPage, -1, first > 0);
+        pageButton(Menu::nextPage, 1, first + Menu::progressionPageSize < rows);
         char page[24];
         std::snprintf(page, sizeof(page), "%d / %d", first / Menu::progressionPageSize + 1,
                       (rows + Menu::progressionPageSize - 1) / Menu::progressionPageSize);
-        canvas.text(page, 143, 220, 15, 54, lilac, true);
-    } else if (menu.page != Page::Collection) {
-        canvas.text("L / R  Tabs", 142, 220, 15, 124, lilac, true);
+        canvas.text(page, 126, 220, 15, 42, lilac, true);
     }
-    if (menu.page == Page::Records && menu.progressionTab == 0)
-        compactButton(canvas, 220, 205, 93, menu.showMiis ? "X  Mine" : "X  Miis");
-    if (menu.page == Page::Records && menu.progressionTab == 2)
-        compactButton(canvas, 220, 205, 93, "Y  New");
+    if (menu.page != Page::Collection && !(paged && creating)) {
+        int center = paged ? 250 : creating ? 143 : 192;
+        canvas.prompt({"L", "R"}, "Change tab", center, 220, 13, paged ? 128 : 144, lilac, true);
+    }
+    if (creating)
+        footerButton(canvas, Menu::newLeft, Menu::newWidth, "Y", "New");
     if (menu.progressionConfirmation != Action::None) {
         C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(6, 8, 31, 213));
-        rounded(12, 55, 296, 133, 9, navy);
+        rounded(8, 42, 304, 186, 9, navy);
         bool deleting = menu.progressionConfirmation == Action::DeleteCollection;
-        canvas.text(deleting ? "Delete this collection?" : "Remove this song?", 160, 83, 23, 268, white, true);
-        canvas.text(deleting ? "Its songs stay in the Library." : "The song stays in the Library.", 160, 112, 16, 270, lilac, true);
-        compactButton(canvas, 24, 139, 130, "B  Cancel");
-        compactButton(canvas, 166, 139, 130, deleting ? "A  Delete" : "A  Remove");
+        int member = menu.progressionRow - menu.collectionActions();
+        const char* name = deleting ? app.profile.collections()[menu.openedCollection].name.c_str() :
+                           songPath(app.collectionSongs()[member]);
+        canvas.text(deleting ? "Delete this collection?" : "Remove this song?", 160, 68, 23, 288, white, true);
+        canvas.name(name, 160, 100, 18, 284, cyan, true);
+        canvas.text(deleting ? "Its songs stay in the Library." : "The song stays in the Library.", 160, 125, 15, 284, lilac, true);
+        canvas.confirmation(confirmationLayout::top, deleting ? "Delete" : "Remove", menu.progressionAccepting);
     }
 }
 

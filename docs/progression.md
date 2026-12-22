@@ -1,15 +1,14 @@
 # Local progression
 
-From the Library, select a difficulty and press **Y** or tap **Records**.
-**Miis** shows each player's highest saved clear on that difficulty.
-Rankings use score, then accuracy. Exact ties between players use Mii ID
-for consistent ordering. Guest runs never appear here. Press **X** or
-tap **Mine** to switch to **My scores**, the active player's ten highest
-clears for that difficulty, sorted
-by the score shown on Results and then by accuracy. Exact ties keep the
-earlier attempt ahead. **By mods** shows the best clear for each exact mod
-combination. NM means no mods. Results compares a run with both the previous
-overall best and the previous best for the same combination.
+From the Library, select a difficulty and press **Y** or tap **Records**. It has
+four tabs. **My scores** opens first and shows the active player's ten highest
+clears for that difficulty, sorted by the score shown on Results and then by
+accuracy. Exact ties keep the earlier attempt ahead. **Miis** shows each
+player's highest saved clear, using the same order; exact ties between players
+use Mii ID. Guest runs never appear there. **By mods** shows the best clear for
+each exact mod combination. NM means no mods. Results compares a run with both
+the previous overall best and the previous best for the same combination.
+**Collections** is described below.
 
 Use **L/R** or tap a tab to switch views. Use D-pad up/down or tap a row to
 inspect it. D-pad left/right and the arrow buttons move between pages.
@@ -24,11 +23,12 @@ difficulties. Open a different collection to add the same song there too.
 **Favourites** works as a built-in collection; R in the Library adds or removes
 the selected song.
 
-Choose **Browse this collection** to filter the Library, then use search or
-the usual play-status filter to narrow it further. Choose **All songs** in
-Collections to clear Library filters. Collections can be renamed or deleted.
+Choose **Show in Library** to filter the Library, then use search or
+the usual play-status filter to narrow it further. Collections marks the one
+the Library is showing. Choose **All songs** there to clear Library filters. Collections can be renamed or deleted.
 Select a saved song within a collection to remove it, including songs whose
-files are currently missing. Removing a membership or collection keeps the beatmap files.
+files are currently missing. Deleting and removing ask first, with **Cancel**
+selected; move to **Delete** or **Remove** and press **A**, or tap it. Removing a membership or collection keeps the beatmap files.
 Names can use up to 28 characters. ASCII letters ignore case when checking
 for duplicate names. Each profile can hold 32 named collections of 256 songs each.
 

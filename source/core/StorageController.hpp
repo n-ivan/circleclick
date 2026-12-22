@@ -42,6 +42,7 @@ public:
     // Actions wait until music has stopped, so the caller runs them from the frame loop.
     void request(Action action);
     bool busy() const { return pending != Action::None; }
+    Action working() const { return pending; }
     void run(StorageHost& host);
     bool incomplete() const { return scanFailed; }
 
