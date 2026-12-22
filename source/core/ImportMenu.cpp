@@ -1,4 +1,5 @@
 #include "core/ImportMenu.hpp"
+#include "core/StorageView.hpp"
 #include "graphics/Canvas.hpp"
 #include "graphics/Palette.hpp"
 #include "storage/Paths.hpp"
@@ -13,6 +14,31 @@ const char* filename(const std::string& path)
 }
 
 using namespace palette;
+
+// Rows are label and value, then Start import on its own.
+constexpr int rowTop = 36, rowStep = 37, rowHeight = 33;
+constexpr int startTop = 153, startHeight = 36;
+constexpr int pageTop = 169, pageHeight = 25;
+constexpr int shownReports = 6;
+
+// Long errors go on several lines instead of shrinking.
+void addWrapped(std::vector<std::string>& lines, std::string message)
+{
+    constexpr std::size_t width = 42;
+    while (message.size() > width) {
+        auto cut = message.rfind(' ', width);
+        if (cut == std::string::npos || !cut)
+            break;
+        lines.push_back(message.substr(0, cut));
+        message.erase(0, cut + 1);
+    }
+    lines.push_back(std::move(message));
+}
+
+bool footerTap(int x, int y)
+{
+    return x >= 10 && x < 110 && y >= StorageView::footer && y < StorageView::footer + StorageView::footerHeight;
+}
 }
 
 ImportMenu::~ImportMenu()
@@ -43,7 +69,7 @@ void ImportMenu::startFile()
                                            job.options, job.progress);
     }, this, 128 * 1024, 0x32, -1, false);
     if (!worker) {
-        reports.emplace_back("Couldn't start import. Try restarting CircleClick.");
+        addWrapped(reports, "Couldn't start import. Try restarting CircleClick.");
         ++failed;
         screen = Screen::Results;
     }
@@ -56,7 +82,7 @@ void ImportMenu::cancel()
 
 bool ImportMenu::poll()
 {
-    if (R_FAILED(threadJoin(worker, 0)))
+    if (threadJoin(worker, 0) != 0)
         return false;
     threadFree(worker);
     worker = nullptr;
@@ -69,7 +95,7 @@ bool ImportMenu::poll()
     }
     reports.emplace_back(std::string(label) + "   " + filename(archives.paths[current]));
     if (!result.message.empty())
-        reports.push_back(result.message);
+        addWrapped(reports, result.message);
     ++current;
     if (!progress.cancelRequested && current < end) {
         startFile();
@@ -82,7 +108,7 @@ bool ImportMenu::poll()
 
 bool ImportMenu::update(Button button, bool tapped, int x, int y)
 {
-    bool back = button == Button::Back || (tapped && y >= 198);
+    bool back = button == Button::Back || (tapped && footerTap(x, y));
     if (screen == Screen::Running) {
         if (back)
             cancel();
@@ -95,23 +121,37 @@ bool ImportMenu::update(Button button, bool tapped, int x, int y)
         return false;
     }
     if (screen == Screen::Results) {
-        int delta = (button == Button::Down) - (button == Button::Up);
-        if (tapped && y >= 48)
-            delta = x < 160 ? -6 : 6;
-        focus = std::clamp(focus + delta, 0, std::max(0, int(reports.size()) - 6));
+        int delta = (button == Button::Down) - (button == Button::Up) +
+                    shownReports * ((button == Button::Next) - (button == Button::Previous));
+        if (tapped && y >= pageTop && y < pageTop + pageHeight) {
+            if (x >= 12 && x < 156)
+                delta = -shownReports;
+            else if (x >= 164 && x < 308)
+                delta = shownReports;
+        }
+        focus = std::clamp(focus + delta, 0, std::max(0, int(reports.size()) - shownReports));
         return false;
     }
     if (archives.paths.empty())
         return false;
     if (button == Button::Up || button == Button::Down)
         focus = (focus + (button == Button::Up ? 3 : 1)) % 4;
-    if (tapped && y >= 34 && y < 190)
-        focus = (y - 34) / 39;
-    else if (button != Button::Confirm && button != Button::Left && button != Button::Right)
+    if (tapped) {
+        if (x < 12 || x >= 308)
+            return false;
+        if (y >= startTop && y < startTop + startHeight)
+            focus = 3;
+        else if (y >= rowTop && y < rowTop + 3 * rowStep && (y - rowTop) % rowStep < rowHeight)
+            focus = (y - rowTop) / rowStep;
+        else
+            return false;
+    } else if (button != Button::Confirm && button != Button::Left && button != Button::Right) {
         return false;
+    }
     if (focus == 0) {
         int count = int(archives.paths.size()) + 1;
-        choice = (choice + ((tapped ? x < 160 : button == Button::Left) ? count - 1 : 1)) % count;
+        // Tapping the left half of the value goes back, as does Left.
+        choice = (choice + ((tapped ? x < 193 : button == Button::Left) ? count - 1 : 1)) % count;
     } else if (focus == 1) {
         options.skipVideo = !options.skipVideo;
     } else if (focus == 2) {
@@ -129,11 +169,11 @@ bool ImportMenu::update(Button button, bool tapped, int x, int y)
 void ImportMenu::draw(const Canvas& canvas) const
 {
     char line[128];
-    canvas.text("Import beatmaps", 160, 17, 22, 298, cyan, true);
+    canvas.text("Import songs", 160, 17, 22, 298, cyan, true);
     if (screen == Screen::Running) {
         std::snprintf(line, sizeof(line), "%d / %d", current - first + 1, end - first);
         canvas.text(line, 160, 51, 20, 300, cyan, true);
-        canvas.text(filename(archives.paths[current]), 160, 81, 18, 296, 0xffffffff, true);
+        canvas.name(filename(archives.paths[current]), 160, 81, 18, 296, white, true);
         float ratio = float(progress.completed) / Import::Progress::total;
         rounded(14, 108, 292, 10, 5, slate);
         if (ratio > 0)
@@ -144,30 +184,48 @@ void ImportMenu::draw(const Canvas& canvas) const
         canvas.text(phase, 160, 144, 18, 296, cyan, true);
     } else if (screen == Screen::Results) {
         std::snprintf(line, sizeof(line), "%d added   %d skipped   %d failed", imported, skipped, failed);
-        canvas.text(line, 160, 41, 17, 298, 0xffffffff, true);
-        for (int i = 0; i < 6 && i + focus < int(reports.size()); ++i)
-            canvas.text(reports[i + focus].c_str(), 12, 65 + 19 * i, 15, 296);
-        if (reports.size() > 6)
-            canvas.text("< Previous                 Next >", 160, 183, 16, 295, cyan, true);
-    } else if (archives.paths.empty()) {
-        canvas.text(archives.error.empty() ? "Copy .osz files to" : archives.error.c_str(),
-                    160, 84, 18, 296, 0xffffffff, true);
-        canvas.text("/circleclick/Import", 160, 114, 20, 296, cyan, true);
-        canvas.text("Reopen this page to scan again", 160, 153, 16, 296, 0xffffffff, true);
-    } else {
-        std::snprintf(line, sizeof(line), "All archives (%u)", unsigned(archives.paths.size()));
-        const char* labels[] = {choice ? filename(archives.paths[choice - 1]) : line,
-            options.skipVideo ? "Videos    Skip" : "Videos    Keep",
-            options.skipStoryboard ? "Storyboards    Skip" : "Storyboards    Keep", "A   Start import"};
-        for (int i = 0; i < 4; ++i) {
-            rounded(12, 35 + i * 39, 296, 35, 9, focus == i ? cyan : slate);
-            canvas.text(labels[i], 160, 52 + i * 39, 17, i ? 276 : 236, focus == i ? navy : 0xffffffff, true);
+        canvas.text(line, 160, 41, 17, 298, white, true);
+        for (int i = 0; i < shownReports && i + focus < int(reports.size()); ++i)
+            canvas.name(reports[i + focus].c_str(), 12, 63 + 19 * i, 15, 296);
+        if (int(reports.size()) > shownReports) {
+            rounded(12, pageTop, 144, pageHeight, 7, slate);
+            rounded(164, pageTop, 144, pageHeight, 7, slate);
+            canvas.prompt({"L"}, "Previous", 84, pageTop + pageHeight / 2, 14, 130, white, true);
+            canvas.prompt({"R"}, "Next", 236, pageTop + pageHeight / 2, 14, 130, white, true);
         }
-        canvas.text("<", 23, 52, 19, 18, focus == 0 ? navy : cyan);
-        canvas.text(">", 284, 52, 19, 18, focus == 0 ? navy : cyan);
+    } else if (archives.paths.empty()) {
+        std::vector<std::string> lines;
+        addWrapped(lines, archives.error.empty() ? "Copy .osz files to" : archives.error);
+        for (int i = 0; i < int(lines.size()) && i < 2; ++i)
+            canvas.text(lines[i].c_str(), 160, 52 + 19 * i, 17, 296, white, true);
+        canvas.text("/circleclick/Import", 160, 92, 20, 296, cyan, true);
+        canvas.text("then open this page again.", 160, 118, 17, 296, white, true);
+        canvas.text("Or use Wireless transfer in Storage:", 160, 156, 16, 296, lilac, true);
+        canvas.text("no SD card copying needed.", 160, 175, 16, 296, lilac, true);
+    } else {
+        const char* labels[] = {"Files", "Videos", "Storyboards"};
+        const char* values[] = {line, options.skipVideo ? "Skip" : "Keep", options.skipStoryboard ? "Skip" : "Keep"};
+        std::snprintf(line, sizeof(line), "All (%u)", unsigned(archives.paths.size()));
+        if (choice)
+            values[0] = filename(archives.paths[choice - 1]);
+        for (int i = 0; i < 3; ++i) {
+            int y = rowTop + rowStep * i, center = y + rowHeight / 2;
+            rounded(12, y, 296, rowHeight, 8, focus == i ? pink : slate);
+            canvas.text(labels[i], 21, center, 18, i ? 150 : 56, white);
+            if (i) {
+                canvas.text(values[i], 242, center, 18, 116, white, true);
+            } else {
+                canvas.text("<", 88, center, 18, 12, white, true);
+                canvas.name(values[i], 193, center, 17, 182, white, true);
+                canvas.text(">", 298, center, 18, 12, white, true);
+            }
+        }
+        rounded(12, startTop, 296, startHeight, 10, focus == 3 ? pink : slate);
+        canvas.prompt({"A"}, "Start import", 160, startTop + startHeight / 2, 19, 270, white, true);
     }
-    rounded(12, 199, 296, 33, 9, slate);
-    canvas.text(screen == Screen::Running ? "B   Cancel" : "B   Back", 160, 215, 18, 280, 0xffffffff, true);
+    rounded(10, StorageView::footer, 100, StorageView::footerHeight, 7, slate);
+    canvas.prompt({"B"}, screen == Screen::Running ? "Cancel" : "Back", 60,
+                  StorageView::footer + StorageView::footerHeight / 2, 16, 86, white, true);
 }
 
 }

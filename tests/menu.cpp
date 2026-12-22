@@ -63,13 +63,13 @@ TEST_CASE("Menu - touch navigation, empty library, settings and grouped difficul
     REQUIRE(tap(60, 169) == Action::Calibrate);
     tap(160, 20);
     REQUIRE(tap(60, 57) == Action::NoFail);
-    menu.press(Button::Next);
+    REQUIRE(menu.press(Button::Down) == Action::None);
     REQUIRE(menu.press(Button::Right) == Action::Dim);
     CHECK(menu.direction == 1);
     menu.press(Button::Down);
     REQUIRE(menu.press(Button::Confirm) == Action::Performance);
-    REQUIRE(tap(60, 90) == Action::Performance);
-    tap(160, 204);
+    REQUIRE(tap(60, Menu::settingsTop + 2 * menu.settingStep() + 10) == Action::Performance);
+    tap(50, 204);
     menu.press(Button::Right);
     menu.press(Button::Confirm);
     REQUIRE(menu.page == Page::Stats);
@@ -161,7 +161,7 @@ TEST_CASE("Settings - the footer returns to the installed game or paused chart")
         CHECK(menu.press(Button::Confirm) == Action::None);
         CHECK(menu.page == origin);
         menu.show(Page::Settings);
-        menu.touch(true, 268, 215);
+        menu.touch(true, 50, 215);
         CHECK(menu.touch(false, 0, 0) == Action::None);
         CHECK(menu.page == origin);
     }

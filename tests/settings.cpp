@@ -26,9 +26,53 @@ TEST_CASE("Settings - drag across a full volume range without activating adjacen
     CHECK(menu.sliderValue == 25);
     CHECK(menu.touch(false, 0, 0) == Action::None);
     menu.press(Button::Next);
-    menu.press(Button::Next);
-    CHECK(menu.touch(true, 184, 60) == Action::Dim);
+    CHECK(menu.touch(true, 184, Menu::settingsTop + menu.settingStep() + 10) == Action::Dim);
     CHECK(menu.sliderValue == 50);
+}
+
+TEST_CASE("Settings - Back is its own button and the tab hint beside it does nothing")
+{
+    Menu menu;
+    auto tap = [&](int column) {
+        menu.touch(true, column, Menu::settingsBack + 10);
+        return menu.touch(false, 0, 0);
+    };
+    menu.show(Page::Settings);
+    for (int column : {110, 205, 300})
+        CHECK(tap(column) == Action::None);
+    CHECK(menu.page == Page::Settings);
+    tap(50);
+    CHECK(menu.page == Page::Home);
+
+    menu.fromLauncher = true;
+    menu.show(Page::Settings);
+    CHECK(tap(162) == Action::None);
+    CHECK(menu.page == Page::Settings);
+    CHECK(tap(260) == Action::Exit);
+}
+
+TEST_CASE("Settings - Gameplay holds No Fail, dim and stats, and tabs wrap past Storage from Home only")
+{
+    Menu menu;
+    menu.show(Page::Pause);
+    menu.show(Page::Settings);
+    menu.press(Button::Previous);
+    CHECK(menu.tab == 2);
+    CHECK(menu.settingCount() == 3);
+    CHECK(menu.press(Button::Confirm) == Action::NoFail);
+    menu.press(Button::Down);
+    CHECK(menu.press(Button::Right) == Action::Dim);
+    menu.press(Button::Down);
+    CHECK(menu.press(Button::Confirm) == Action::Performance);
+    CHECK(menu.press(Button::Next) == Action::None);
+    CHECK(menu.tab == 0);
+
+    menu.show(Page::Home);
+    menu.show(Page::Settings);
+    CHECK(menu.press(Button::Previous) == Action::OpenStorage);
+    menu.press(Button::Next);
+    menu.press(Button::Next);
+    CHECK(menu.press(Button::Next) == Action::OpenStorage);
 }
 
 TEST_CASE("Timing calibration - ignore lead-in, duplicates and outliers for early and late taps")
