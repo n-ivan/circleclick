@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <cstdio>
 #include <dirent.h>
 #include <fcntl.h>
@@ -36,6 +37,8 @@ namespace
 constexpr std::uint32_t maxArchiveBytes = 1024 * 1024 * 1024;
 constexpr std::uint32_t maxOutputBytes = 512 * 1024 * 1024;
 constexpr std::size_t maxEntries = 4096;
+constexpr unsigned maxStages = 4096;
+constexpr std::string_view stagePrefix = ".cc-import-";
 constexpr std::size_t maxPaths = 8192;
 constexpr std::size_t maxName = 768;
 constexpr std::size_t bufferSize = 32 * 1024;
@@ -401,6 +404,11 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
     return {};
 }
 
+std::string stageName(unsigned index)
+{
+    return std::string(stagePrefix) + std::to_string(index);
+}
+
 struct Stage
 {
     std::string root;
@@ -409,8 +417,8 @@ struct Stage
 
     bool create(const std::string& songs)
     {
-        for (unsigned i = 0; i < maxEntries; ++i) {
-            auto path = child(songs, ".cc-import-" + std::to_string(i));
+        for (unsigned i = 0; i < maxStages; ++i) {
+            auto path = child(songs, stageName(i));
             if (mkdir(path.c_str(), 0700) == 0) {
                 root = std::move(path);
                 return true;
@@ -801,6 +809,17 @@ Result runStream(const std::string& archiveName, const std::string& songs, std::
         return failure(error);
     return extractAndClean(nullptr, readExact, plan, songs, name, progress, nullptr);
 }
+}
+
+bool isStagingFolder(std::string_view name)
+{
+    if (name.substr(0, stagePrefix.size()) != stagePrefix)
+        return false;
+    unsigned index = 0;
+    const auto digits = name.substr(stagePrefix.size());
+    const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), index);
+    // Comparing the whole name also rejects leading zeros and trailing characters.
+    return parsed.ec == std::errc{} && index < maxStages && name == stageName(index);
 }
 
 ArchiveList scanArchives(const std::string& importDirectory)

@@ -42,9 +42,12 @@ traversing paths, file aliases, links, special entries, overlapping records
 and encrypted archives are rejected. Import checks for enough free space
 for the retained files and a 16 MiB reserve, then checks the reserve again
 before publication. A failed or cancelled import removes its staging files.
-If power is lost during extraction, a staging directory can remain hidden
-from the library. It can be removed manually after confirming import has
-stopped.
+If power is lost or the app crashes during extraction, a staging directory
+can remain hidden from the library. CircleClick removes these at the next
+launch, before an import or wireless transfer can start. Only real directories
+directly inside Songs named `.cc-import-` plus an import number (0 to 4095)
+are deleted. A leftover that cannot be deleted stays in place and does not
+stop the app from starting.
 
 Host builds use zlib and support macOS and Linux filesystems with exclusive
 rename. The 3DS build uses its existing zlib portlib. Run the focused host

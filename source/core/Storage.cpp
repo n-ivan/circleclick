@@ -1,6 +1,7 @@
 #include "core/Storage.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "input/Controls.hpp"
+#include "storage/Import.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -244,6 +245,23 @@ bool Storage::removeFolder(const std::string& folder) const
     const auto songs = root + "/Songs";
     const auto path = songs + "/" + folder;
     return directory(root) && directory(songs) && directory(path) && removeTree(path);
+}
+
+bool Storage::removeInterruptedImports() const
+{
+    const auto songs = root + "/Songs";
+    if (!directory(root) || !directory(songs))
+        return false;
+    // Collect the names before removing entries so FAT directory iteration cannot skip any.
+    std::vector<std::string> leftovers;
+    bool ok = entries(songs, [&](const std::string& name) {
+        if (Import::isStagingFolder(name) && directory(songs + "/" + name))
+            leftovers.push_back(name);
+        return true;
+    });
+    for (const auto& name : leftovers)
+        ok = removeTree(songs + "/" + name) && ok;
+    return ok;
 }
 
 bool loadSettings(Controls& controls, const std::string& path)

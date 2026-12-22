@@ -38,6 +38,8 @@ public:
     const StorageFolder* find(const std::string& name) const;
     bool removeChart(const std::string& folder, const std::string& file) const;
     bool removeFolder(const std::string& folder) const;
+    // Call only while no import or wireless transfer can be running.
+    bool removeInterruptedImports() const;
 
     std::vector<StorageFolder> folders;
 

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Import
@@ -51,6 +52,9 @@ struct ArchiveList
     std::vector<std::string> paths;
     std::string error;
 };
+
+// Matches only the folder names that an import creates inside Songs while extracting.
+bool isStagingFolder(std::string_view name);
 
 // Creates the Import directory when missing.
 ArchiveList scanArchives(const std::string& importDirectory);
