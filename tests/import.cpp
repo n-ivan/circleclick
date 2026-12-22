@@ -245,7 +245,8 @@ TEST_CASE("Native import creates nested folders and refuses a redirected one")
     CHECK_FALSE(Import::scanArchives("").error.empty());
 
     const auto link = nested.parent_path() / "Linked";
-    fs::create_directory_symlink(nested, link);
+    fs::create_directory_symlink(fs::absolute(nested), link);
+    REQUIRE(fs::is_directory(link));
     CHECK_FALSE(Import::scanArchives(link.string()).error.empty());
     CHECK_FALSE(Import::scanArchives(link.string() + "/").error.empty());
 
