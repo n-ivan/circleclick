@@ -1,16 +1,13 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
+#include "graphics/Palette.hpp"
 #include "core/Application.hpp"
 #include <cstdio>
 
 namespace practice {
 namespace {
 
-const u32 navy = C2D_Color32(15, 17, 51, 255);
-const u32 slate = C2D_Color32(56, 59, 105, 255);
-const u32 pink = C2D_Color32(248, 10, 100, 255);
-const u32 cyan = C2D_Color32(23, 239, 246, 255);
-const u32 white = C2D_Color32(255, 255, 255, 255);
+using namespace palette;
 
 std::string sizeText(std::uint64_t bytes, bool known = true)
 {
@@ -68,29 +65,7 @@ void Renderer::storageScreen(bool top)
     const auto& view = app.storage.view;
     const auto& storage = app.storage.files;
     if (view.screen == StorageView::Screen::Wireless) {
-        const auto& wireless = app.wireless;
-        bool starting = app.storage.busy();
-        bool stopping = wireless.stopping();
-        C2D_DrawRectSolid(0, 0, 0, top ? 400 : 320, 240, navy);
-        if (top) {
-            canvas.text("Wireless transfer", 22, 28, 29, 350, white);
-            if (!starting && !stopping) {
-                canvas.text("Open this address in a browser on the same Wi-Fi.", 22, 70, 16, 356, white);
-                char address[40];
-                std::snprintf(address, sizeof(address), "http://%s", wireless.address().c_str());
-                canvas.text(address, 22, 101, 25, 356, cyan);
-                canvas.text("Pairing code", 22, 155, 18, 356, white);
-                canvas.text(wireless.pairingCode().c_str(), 22, 187, 33, 356, cyan);
-            }
-        } else {
-            if (starting || stopping) {
-                canvas.text(starting ? "Starting wireless transfer..." : "Stopping wireless transfer...",
-                            160, 110, 20, 296, cyan, true);
-            } else {
-                canvas.text("Keep this screen open while transferring.", 160, 100, 17, 296, white, true);
-                rowButton(canvas, 10, StorageView::footer, 100, 29, "B   Stop", false);
-            }
-        }
+        wirelessScreen(top);
         return;
     }
     const auto* folder = view.screen == StorageView::Screen::Charts ? storage.find(view.folder) : nullptr;
@@ -111,7 +86,7 @@ void Renderer::storageScreen(bool top)
                 canvas.text(chart->file.c_str(), 22, 94, 17, 356, white);
                 if (chart->issue != StorageChart::Issue::None)
                     canvas.text(chart->issue == StorageChart::Issue::MissingAudio ? "Audio missing or empty" : "Invalid or unsupported chart",
-                                22, 117, 16, 356, pink);
+                                22, 117, 16, 356, alert);
             }
         }
         const auto& usage = app.storage.usage;
@@ -156,7 +131,7 @@ void Renderer::storageScreen(bool top)
     }
     C2D_DrawRectSolid(0, 0, 0, 320, 240, navy);
     if (app.storage.busy()) {
-        canvas.text("Working…", 160, 116, 23, 300, cyan, true);
+        canvas.text("Working...", 160, 116, 23, 300, cyan, true);
         return;
     }
     if (view.confirmation != Action::None) {
@@ -170,9 +145,9 @@ void Renderer::storageScreen(bool top)
             canvas.text("for both CIA and 3DSX.", 160, 94, 17, 296, cyan, true);
         }
         canvas.text(confirmationDetail(view.confirmation), 160, 115, 17, 296, white, true);
-        rowButton(canvas, 20, 145, 135, 37, "Cancel", !view.confirmYes);
-        rowButton(canvas, 165, 145, 135, 37, "Confirm", view.confirmYes);
-        canvas.text("B   Cancel   /   A   Select", 160, 210, 16, 296, cyan, true);
+        canvas.confirmation(145, view.confirmation == Action::ResetSettings || view.confirmation == Action::ResetScores ? "Reset" :
+                            view.confirmation == Action::CleanCache || view.confirmation == Action::ClearCache ? "Clear" : "Delete",
+                            view.confirmYes);
         return;
     }
 

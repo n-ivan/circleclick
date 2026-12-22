@@ -1,5 +1,6 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/Canvas.hpp"
+#include "graphics/Palette.hpp"
 #include "core/Application.hpp"
 #include "input/Keys.hpp"
 #include <cstdio>
@@ -7,11 +8,7 @@
 namespace practice {
 namespace {
 
-const u32 pink = C2D_Color32(248, 10, 100, 255);
-const u32 cyan = C2D_Color32(23, 239, 246, 255);
-const u32 slate = C2D_Color32(56, 59, 105, 255);
-const u32 navy = C2D_Color32(15, 17, 51, 255);
-const u32 white = C2D_Color32(255, 255, 255, 255);
+using namespace palette;
 
 void calibrationScreen(const Canvas& canvas, const Calibration& cal)
 {

@@ -95,6 +95,7 @@ private:
     void settings();
     void progressionScreen(bool top);
     void storageScreen(bool top);
+    void wirelessScreen(bool top);
     void countdown(bool top);
     void results(StereoView view);
     void topScreen();
