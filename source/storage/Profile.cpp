@@ -268,9 +268,9 @@ double Lifetime::accuracy() const
 
 std::array<Achievement, 8> achievements(const Lifetime& totals)
 {
-    return {{{"First Clear", "Clear a chart", totals.clears, 1},
+    return {{{"First Clear", "Clear a difficulty", totals.clears, 1},
              {"Getting Started", "Finish 10 attempts", totals.plays, 10},
-             {"Set List", "Clear 5 different charts", totals.chartsCleared, 5},
+             {"Set List", "Clear 5 difficulties", totals.chartsCleared, 5},
              {"On a Roll", "Reach a 100x combo", unsigned(totals.combo), 100},
              {"Perfect Run", "Earn an SS rank", totals.perfectClears, 1},
              {"Switch It Up", "Clear 10 times with mods", totals.moddedClears, 10},

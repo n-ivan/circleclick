@@ -77,10 +77,18 @@ struct Menu {
     int circles = 0, sliders = 0, spinners = 0;
 
     static constexpr int progressionTop = 41, progressionStep = 31, progressionPageSize = 5;
-    bool showMiis = true;
+    static constexpr int progressionLeft = 7, progressionWidth = 306, progressionHeight = 28;
+    static constexpr int progressionTabTop = 5, progressionTabHeight = 30;
+    static constexpr int footerTop = 205, footerHeight = 30, footerBack = 5, footerBackWidth = 60;
+    static constexpr int previousPage = 69, nextPage = 149, pageWidth = 34;
+    static constexpr int newLeft = 220, newWidth = 93;
+    enum RecordTab { MyScores, Miis, ByMods, Collections, recordTabs };
+    enum StatsTab { Overview, History, Achievements, statsTabs };
     int progressionTab = 0, progressionRow = 0, progressionCount = 0;
     int openedCollection = -1;
     Action progressionConfirmation = Action::None;
+    bool progressionAccepting = false;
+    int progressionTabs() const { return page == Page::Stats ? int(statsTabs) : int(recordTabs); }
     bool libraryContext() const { return page == Page::Library || page == Page::Mods || page == Page::Records || page == Page::Collection; }
     bool progression() const { return page == Page::Stats || page == Page::Records || page == Page::Collection; }
     int progressionFirst() const { return progressionRow / progressionPageSize * progressionPageSize; }
