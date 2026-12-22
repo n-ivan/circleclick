@@ -1,5 +1,6 @@
 #include "wireless/Library.hpp"
 #include "beatmap/BeatmapParser.hpp"
+#include "storage/ChartIndex.hpp"
 #include "storage/Storage.hpp"
 #include "graphics/ArtworkCache.hpp"
 #include "storage/Files.hpp"
@@ -214,12 +215,24 @@ std::string describeSong(const std::string& songs, const practice::StorageFolder
     const auto folder = songs + "/" + song.name;
     std::string charts, title, artist;
     bool art = false, playable = false;
+    // Looking a file up is slow on the console. Most were seen in the folder listing, and
+    // difficulties usually share the rest.
+    std::map<std::string, bool> assets;
+    for (const auto& file : song.media)
+        assets.emplace(folder + "/" + file, true);
+    const auto present = [&](const std::string& path) {
+        const auto [found, added] = assets.try_emplace(path);
+        if (added)
+            found->second = localAsset(folder, path);
+        return found->second;
+    };
     for (const auto& chart : song.charts) {
         if (!chartId(chart.file))
             continue;
         auto issue = chart.issue;
-        if (issue == Issue::None && !localAsset(folder, chart.audio))
-            issue = Issue::MissingAudio;
+        // The chart may come from the index, so check the audio as it is now.
+        if (issue != Issue::Invalid)
+            issue = present(chart.audio) ? Issue::None : Issue::MissingAudio;
         if (!playable) {
             if (!chart.title.empty())
                 title = chart.title;
@@ -227,7 +240,7 @@ std::string describeSong(const std::string& songs, const practice::StorageFolder
                 artist = chart.artist;
             playable = issue == Issue::None;
         }
-        art = art || (imageType(chart.background) && localAsset(folder, chart.background));
+        art = art || (imageType(chart.background) && present(chart.background));
         if (!charts.empty())
             charts += ',';
         charts += "{\"id\":" + quoted(chart.file) + ",\"name\":" + quoted(chart.name) +
@@ -238,10 +251,10 @@ std::string describeSong(const std::string& songs, const practice::StorageFolder
            ",\"art\":" + (art ? "true" : "false") + ",\"charts\":[" + charts + "]}";
 }
 
-Response library(const std::string& root, const std::atomic<bool>& stop)
+Response library(const std::string& root, practice::ChartIndex& charts, const std::atomic<bool>& stop)
 {
     practice::Storage storage(root);
-    if (!storage.scan())
+    if (!storage.scan(&charts))
         return error(500, "Cannot read the Songs directory.");
     std::string json = "{\"songs\":[";
     const auto songs = root + "/Songs";
@@ -275,7 +288,7 @@ Response library(const std::string& root, const std::atomic<bool>& stop)
         }
     }
     practice::Players players(root);
-    const auto usage = storage.usage(players.directory(players.last()));
+    const auto usage = storage.usage(players.directory(players.last()), storage.songBytes);
     json += "],\"usage\":{\"songs\":" + std::to_string(usage.songs) +
             ",\"cache\":" + std::to_string(usage.cache) + ",\"settings\":" + std::to_string(usage.settings) +
             ",\"scores\":" + std::to_string(usage.scores) + ",\"archives\":" + std::to_string(usage.archives) +
@@ -283,7 +296,8 @@ Response library(const std::string& root, const std::atomic<bool>& stop)
     return {200, std::move(json), {}};
 }
 
-Response artwork(const std::string& root, const Fields& args, const std::atomic<bool>& stop)
+Response artwork(const std::string& root, const Fields& args, practice::ChartIndex& charts,
+                 const std::atomic<bool>& stop)
 {
     const auto& id = field(args, "song");
     if (args.size() != 1 || !idComponent(id) || id.front() == '.')
@@ -293,19 +307,24 @@ Response artwork(const std::string& root, const Fields& args, const std::atomic<
     if (!listed(songs, id) || files::kind(folder) != files::Kind::Directory)
         return error(404, "Song not found.");
     Response result = error(404, "Artwork not found.");
-    const bool read = files::entries(folder, [&](std::string_view name) {
+    const bool read = files::list(folder, [&](const files::Entry& entry) {
         if (stop)
             return false;
-        const std::string chart(name);
-        const auto path = folder + "/" + chart;
-        if (!chartId(chart) || files::kind(path) != files::Kind::File)
+        const std::string chart(entry.name);
+        if (!chartId(chart) || entry.kind != files::Kind::File)
             return true;
-        practice::Beatmap map;
-        map.load(path, false);
-        const auto type = imageType(map.background);
-        if (!type || !localAsset(folder, map.background))
+        std::string background;
+        if (const auto* known = charts.find(id, chart, entry.bytes)) {
+            background = known->background;
+        } else {
+            practice::Beatmap map;
+            map.load(folder + "/" + chart, false);
+            background = std::move(map.background);
+        }
+        const auto type = imageType(background);
+        if (!type || !localAsset(folder, background))
             return true;
-        result = {200, {}, std::move(map.background), type};
+        result = {200, {}, std::move(background), type};
         return false;
     });
     if (stop)
@@ -325,7 +344,7 @@ Response clearCache(const std::string& root)
     return artwork.manage(0, true, {}) ? ok() : error(500, "Cannot clear the artwork cache.");
 }
 
-Response remove(const std::string& root, const Fields& args)
+Response remove(const std::string& root, const Fields& args, practice::ChartIndex& charts)
 {
     const auto& kind = field(args, "kind");
     if (kind == "cache" && args.size() == 1)
@@ -350,6 +369,7 @@ Response remove(const std::string& root, const Fields& args)
         if (!listed(songs, song) || files::kind(folder) != files::Kind::Directory)
             return error(404, "Song not found.");
         practice::Storage storage(root);
+        charts.forget(song);
         if (kind == "song")
             return storage.removeFolder(song) ? ok() : error(500, "Cannot delete the song.");
         if (!listed(folder, chart) || files::kind(folder + "/" + chart) != files::Kind::File)
@@ -405,7 +425,7 @@ Response installStream(const std::string& root, const std::string& target, std::
 }
 
 Response handle(const std::string& root, const std::string& method, const std::string& target,
-                const std::string& body, std::atomic<bool>& stop)
+                const std::string& body, practice::ChartIndex& charts, std::atomic<bool>& stop)
 {
     const auto base = libraryRoot(root);
     if (base.empty())
@@ -422,15 +442,15 @@ Response handle(const std::string& root, const std::string& method, const std::s
         if (method != "GET")
             return error(405, "Use GET.");
         if (path == "/api/library")
-            return query.empty() ? library(base, stop) : error(400, "Unexpected library parameters.");
+            return query.empty() ? library(base, charts, stop) : error(400, "Unexpected library parameters.");
         const auto args = fields(query);
-        return args ? artwork(base, *args, stop) : error(400, "Invalid artwork parameters.");
+        return args ? artwork(base, *args, charts, stop) : error(400, "Invalid artwork parameters.");
     }
     if (path == "/api/delete") {
         if (method != "POST")
             return error(405, "Use POST.");
         const auto args = fields(body, true);
-        return args && query.empty() ? remove(base, *args) : error(400, "Invalid deletion parameters.");
+        return args && query.empty() ? remove(base, *args, charts) : error(400, "Invalid deletion parameters.");
     }
     return error(404, "Endpoint not found.");
 }

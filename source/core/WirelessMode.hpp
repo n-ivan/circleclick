@@ -3,8 +3,12 @@
 #include <3ds.h>
 #include <atomic>
 #include <string>
+#include <vector>
+#include "storage/ChartIndex.hpp"
 
 namespace practice {
+
+struct Beatmap;
 
 class WirelessMode {
 public:
@@ -15,7 +19,7 @@ public:
     WirelessMode(const WirelessMode&) = delete;
     WirelessMode& operator=(const WirelessMode&) = delete;
 
-    const char* start();
+    const char* start(const std::vector<Beatmap>& songs);
     void requestStop() { stop = true; }
     Completion poll();
     Completion close();
@@ -31,6 +35,7 @@ private:
     int listener = -1;
     bool prioritized = false;
     std::string host, code, token;
+    ChartIndex charts;
 
     Completion finish(u64 timeout);
     void release();

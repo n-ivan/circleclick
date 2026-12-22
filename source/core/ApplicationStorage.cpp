@@ -29,7 +29,7 @@ public:
     const char* startWireless() override
     {
         createAppDirectory();
-        return app.wireless.start();
+        return app.wireless.start(app.songs);
     }
 
     bool saveSettings(const Controls& next) override

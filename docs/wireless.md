@@ -101,6 +101,14 @@ chart with audio and renames the folder into place. On a failed checksum
 or interrupted transfer it removes the partial files. The standalone
 [SD importer](import.md) still reads local archives as before.
 
+### Library listing
+
+The song list reuses the charts the game loaded for its own menu, so opening
+the page doesn't read every `.osu` file again. Only charts the game hasn't
+loaded, such as new imports, and charts whose size changed are read, once per
+session. File sizes come from the directory listings. On the console, asking
+for them one file at a time is much slower.
+
 ### Transfer format
 
 `POST /api/install?name=<encoded .osz basename>` takes a binary body with

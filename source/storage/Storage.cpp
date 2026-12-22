@@ -1,4 +1,5 @@
 #include "storage/Storage.hpp"
+#include "storage/ChartIndex.hpp"
 #include "beatmap/BeatmapParser.hpp"
 #include "input/Controls.hpp"
 #include "storage/Files.hpp"
@@ -32,23 +33,25 @@ template<class Visit>
 bool visitAll(const std::string& path, Visit visit)
 {
     bool ok = true;
-    const bool read = files::entries(path, [&](std::string_view name) {
-        ok = visit(std::string(name)) && ok;
+    const bool read = files::list(path, [&](const files::Entry& entry) {
+        ok = visit(std::string(entry.name), entry) && ok;
         return true;
     });
     return read && ok;
 }
 
-bool bytesUsed(const std::string& path, std::uint64_t& bytes, bool missingAllowed = false)
+bool bytesUsed(const std::string& path, std::uint64_t& bytes)
 {
-    struct stat info{};
-    if (files::status(path, info))
-        return missingAllowed && errno == ENOENT;
-    if (S_ISREG(info.st_mode))
-        bytes += info.st_size;
-    if (!S_ISDIR(info.st_mode))
-        return !missingAllowed;
-    return visitAll(path, [&](const std::string& name) { return bytesUsed(path + "/" + name, bytes); });
+    return visitAll(path, [&](const std::string& name, const files::Entry& entry) {
+        bytes += entry.bytes;
+        return entry.kind != files::Kind::Directory || bytesUsed(path + "/" + name, bytes);
+    });
+}
+
+bool bytesUsedIfPresent(const std::string& path, std::uint64_t& bytes)
+{
+    const auto kind = files::kind(path);
+    return kind == files::Kind::Missing || (kind == files::Kind::Directory && bytesUsed(path, bytes));
 }
 
 bool removeTree(const std::string& path)
@@ -60,7 +63,7 @@ bool removeTree(const std::string& path)
         return !unlink(path.c_str());
     // Collect the names before removing entries so FAT directory iteration cannot skip any.
     std::vector<std::string> names;
-    if (!visitAll(path, [&](const std::string& name) {
+    if (!visitAll(path, [&](const std::string& name, const files::Entry&) {
         names.push_back(name);
         return true;
     }))
@@ -91,22 +94,24 @@ StorageChart describeChart(const std::string& folder, const std::string& name, s
     return chart;
 }
 
-bool scanFolder(const std::string& songs, const std::string& name, StorageFolder& folder)
+bool scanFolder(const std::string& songs, const std::string& name, StorageFolder& folder, ChartIndex* index = nullptr)
 {
     const auto path = songs + "/" + name;
     folder.name = name;
-    const bool complete = visitAll(path, [&](const std::string& file) {
-        auto item = path + "/" + file;
-        struct stat info{};
-        if (files::status(item, info))
-            return false;
-        if (S_ISDIR(info.st_mode))
-            return bytesUsed(item, folder.bytes);
-        if (!S_ISREG(info.st_mode))
+    const bool complete = visitAll(path, [&](const std::string& file, const files::Entry& entry) {
+        if (entry.kind == files::Kind::Directory)
+            return bytesUsed(path + "/" + file, folder.bytes);
+        if (entry.kind != files::Kind::File)
             return true;
-        folder.bytes += info.st_size;
+        folder.bytes += entry.bytes;
+        if (index && entry.bytes && (extension(file, ".mp3") || extension(file, ".ogg") || extension(file, ".jpg") ||
+                                     extension(file, ".jpeg") || extension(file, ".png")))
+            folder.media.push_back(file);
         if (component(file) && extension(file, ".osu")) {
-            auto chart = describeChart(path, file, info.st_size);
+            const auto* known = index ? index->find(name, file, entry.bytes) : nullptr;
+            auto chart = known ? *known : describeChart(path, file, entry.bytes);
+            if (index && !known)
+                index->add(name, chart);
             folder.broken += chart.issue != StorageChart::Issue::None;
             folder.charts.push_back(std::move(chart));
         }
@@ -143,11 +148,11 @@ StorageUsage Storage::usage(const std::string& playerRoot, std::optional<std::ui
     result.settingsKnown = countFile("controls.cfg", result.settings) &&
                            countFile("controls.cfg.backup", result.settings) &&
                            countFile("controls.cfg.new", result.settings);
-    result.archivesKnown = bytesUsed(root + "/Import", result.archives, true);
-    result.songsKnown = songBytes || bytesUsed(root + "/Songs", result.songs, true);
+    result.archivesKnown = bytesUsedIfPresent(root + "/Import", result.archives);
+    result.songsKnown = songBytes || bytesUsedIfPresent(root + "/Songs", result.songs);
     if (songBytes)
         result.songs = *songBytes;
-    result.cacheKnown = bytesUsed(root + "/cache", result.cache, true);
+    result.cacheKnown = bytesUsedIfPresent(root + "/cache", result.cache);
 #ifdef __3DS__
     FS_ArchiveResource sd{};
     result.freeKnown = R_SUCCEEDED(FSUSER_GetSdmcArchiveResource(&sd));
@@ -181,20 +186,26 @@ bool Storage::resetAppData()
            files::discard(root + "/last-player.backup");
 }
 
-bool Storage::scan()
+bool Storage::scan(ChartIndex* index)
 {
     folders.clear();
+    songBytes = 0;
     const auto songs = root + "/Songs";
     struct stat info{};
     if (files::status(songs, info))
         return errno == ENOENT;
     if (!S_ISDIR(info.st_mode))
         return false;
-    bool ok = visitAll(songs, [&](const std::string& name) {
-        if (!component(name) || !directory(songs + "/" + name))
+    bool ok = visitAll(songs, [&](const std::string& name, const files::Entry& entry) {
+        songBytes += entry.bytes;
+        if (entry.kind != files::Kind::Directory)
             return true;
+        if (!component(name))
+            return bytesUsed(songs + "/" + name, songBytes);
         folders.emplace_back();
-        return scanFolder(songs, name, folders.back());
+        const bool complete = scanFolder(songs, name, folders.back(), index);
+        songBytes += folders.back().bytes;
+        return complete;
     });
     sortFolders(folders);
     return ok;
@@ -251,8 +262,8 @@ bool Storage::removeInterruptedImports() const
         return false;
     // Collect the names before removing entries so FAT directory iteration cannot skip any.
     std::vector<std::string> leftovers;
-    bool ok = visitAll(songs, [&](const std::string& name) {
-        if (Import::isStagingFolder(name) && directory(songs + "/" + name))
+    bool ok = visitAll(songs, [&](const std::string& name, const files::Entry& entry) {
+        if (Import::isStagingFolder(name) && entry.kind == files::Kind::Directory)
             leftovers.push_back(name);
         return true;
     });

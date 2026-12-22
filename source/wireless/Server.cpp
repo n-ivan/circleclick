@@ -593,6 +593,7 @@ struct Session {
     const std::string& token;
     const std::string& root;
     const std::string webPrefix;
+    practice::ChartIndex& charts;
     std::atomic<bool>& stop;
     std::vector<char> buffer;
     PairLimit pairing;
@@ -650,7 +651,7 @@ struct Session {
             if (request.length)
                 sendError(socket, 400);
             else if (!stop.load())
-                sendResponse(socket, buffer, handle(root, request.method, request.target, {}, stop));
+                sendResponse(socket, buffer, handle(root, request.method, request.target, {}, charts, stop));
             return;
         }
         if (request.method != "POST") {
@@ -699,7 +700,7 @@ struct Session {
         if (stop.load())
             return;
         if (!pair) {
-            sendResponse(socket, buffer, handle(root, request.method, request.target, body, stop));
+            sendResponse(socket, buffer, handle(root, request.method, request.target, body, charts, stop));
         } else if (!std::all_of(body.begin(), body.end(), digit)) {
             sendError(socket, 400);
         } else if (!matchesSecret(body, code)) {
@@ -714,7 +715,7 @@ struct Session {
 
 bool serve(int listeningSocket, const std::string& host, const std::string& code,
            const std::string& token, const std::string& root, const std::string& webRoot,
-           std::atomic<bool>& stop)
+           std::atomic<bool>& stop, practice::ChartIndex charts)
 {
     if (host.empty() || token.empty() || webRoot.empty() || code.size() != 6
         || !std::all_of(code.begin(), code.end(), digit))
@@ -724,7 +725,7 @@ bool serve(int listeningSocket, const std::string& host, const std::string& code
         return false;
 
     Session session{host, "http://" + host, code, token, root,
-                    webRoot.back() == '/' ? webRoot : webRoot + '/', stop,
+                    webRoot.back() == '/' ? webRoot : webRoot + '/', charts, stop,
                     std::vector<char>(bufferSize), {}, {}};
     while (!stop.load()) {
         const short events = waitFor(listeningSocket, POLLIN, Clock::now() + 100ms, stop);
