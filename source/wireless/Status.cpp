@@ -15,10 +15,10 @@ void Status::pair()
     state.paired = true;
 }
 
-void Status::begin(const std::string& song, std::uint64_t total)
+void Status::begin(const std::string& name, std::uint64_t total)
 {
     const std::lock_guard<std::mutex> lock(mutex);
-    state.song = song;
+    state.name = name;
     state.total = total;
     state.receiving = true;
     received = 0;
@@ -28,7 +28,7 @@ void Status::finish(Result result)
 {
     const std::lock_guard<std::mutex> lock(mutex);
     state.receiving = false;
-    state.lastSong = state.song;
+    state.lastName = state.name;
     state.last = result;
     if (result == Result::Added)
         ++state.added;

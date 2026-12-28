@@ -142,7 +142,7 @@ battery warnings and resuming a chart. For a HOME Menu install, see the
 
 Open **Settings → Storage → Wireless transfer** and visit the displayed
 HTTP address from a browser on the same trusted Wi-Fi network. Enter the
-six-digit code to browse songs, send `.osz` files or manage storage.
+six-digit code to browse songs, send `.osz` and `.osk` files or manage storage.
 The 3DS shows each song as it arrives. Press **B** to stop and refresh the
 library; during a song it asks first. The connection is unencrypted.
 See the [wireless guide](wireless.md) for limits and troubleshooting.
@@ -157,7 +157,7 @@ skips movie frames or falls back to still artwork rather than waiting.
 
 ## SD beatmaps
 
-Copy one or more `.osz` files to `/circleclick/Import/`. From Home,
+Copy one or more `.osz` or `.osk` files to `/circleclick/Import/`. From Home,
 open **Settings → Storage → Import songs and skins**. Use Left/Right or the arrows
 on **Files** to pick one archive or all of them. Videos and storyboards are
 skipped by default. Select **Start import** to extract. B cancels the

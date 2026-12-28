@@ -19,8 +19,8 @@ global.fetch = async name => {
 const clip = name => readFileSync(join(__dirname, 'fixtures', name));
 require('../build/romfs/web/worker.js');
 
-async function prepare(contents, skipVideo, quality) {
-  const file = new File([contents], 'Example.osz');
+async function prepare(contents, skipVideo, quality, name = 'Example.osz') {
+  const file = new File([contents], name);
   let result;
   global.postMessage = data => {
     if (!data.progress) result = data;
@@ -155,9 +155,19 @@ Artist: Test artist
   online = false;
   assert.match((await prepare(song(clip('numbered.mp4')), false)).error, /Reconnect/);
   online = true;
+  const picture = clip('../public/logo.png');
+  const skin = await prepare(zipSync({ 'Wrapped/skin.ini': strToU8('[General]\nName: Night Rail\nAuthor: Someone\n'),
+    'Wrapped/hitcircle.png': picture, 'Wrapped/menu-background.jpg': audio, 'Wrapped/normal-hitnormal.wav': audio }),
+    true, undefined, 'Folder name.OSK');
+  assert.equal(skin.error, undefined);
+  assert.deepEqual([skin.title, skin.artist, skin.difficulties], ['Night Rail', 'Someone', undefined]);
+  const skinFiles = await unpackStream(skin.stream);
+  assert.deepEqual(Object.keys(skinFiles).sort(), ['Wrapped/hitcircle.png', 'Wrapped/skin.ini']);
+  assert.deepEqual(skinFiles['Wrapped/hitcircle.png'], new Uint8Array(picture));
+  assert.match((await prepare(zipSync({ 'a.wav': audio }), true, undefined, 'Sounds.osk')).error, /no images/);
   const invalid = await prepare(zipSync({ 'sound.mp3': audio }), false);
   assert.ok(invalid.error && !invalid.stream);
-  console.log('Worker converted every numbered frame in order, emitted valid CCS1 streams, preserved prepared files and rejected unplayable sets.');
+  console.log('Worker converted every numbered frame in order, emitted valid CCS1 streams, preserved prepared files, kept only the usable parts of a skin and rejected unplayable sets.');
 }
 
 test().catch(error => { console.error(error); process.exitCode = 1; });

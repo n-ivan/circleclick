@@ -16,16 +16,16 @@ requests, including artwork. The tab can remember the token across reloads.
 storage usage and artwork cache. Starting again generates fresh credentials.
 Closing a browser tab alone leaves the console listening.
 
-The 3DS shows when a browser has paired, the song being received and how far
-it has got, how many songs have been added and whether the last one was added,
-already there or failed. It can't tell whether a paired tab is still open.
-While a song is being received, **B** or **Stop** asks before stopping, and
-that song is not saved.
+The 3DS shows when a browser has paired, the song or skin being received and
+how far it has got, how many have been added and whether the last one was
+added, already there or failed. It can't tell whether a paired tab is still
+open. While one is being received, **B** or **Stop** asks before stopping, and
+it is not saved.
 
 After pairing, a connecting screen stays up until the song list arrives. If
 the console can't be reached, choose **Try again** or **Enter a new code**.
 
-## Manage music
+## Manage songs and skins
 
 - **Library** shows installed folders. Search, sort, switch between cards
   and a list, or open a song to inspect difficulties and import issues.
@@ -46,6 +46,11 @@ the console can't be reached, choose **Try again** or **Enter a new code**.
   cancel, retry or add more songs meanwhile. If the connection drops after
   upload, refresh Library before retrying. The console might already have
   installed the song. An existing destination folder is never overwritten.
+
+  `.osk` [skins](skins.md) go in the same list and have no settings. Only the
+  files CircleClick can use are sent, and images keep their original size.
+  Once a skin is installed, choose or delete it on the 3DS in
+  **Settings → Gameplay → Skin**.
 - **Storage** shows SD usage and lets you clear cached artwork or remove
   old archives from the SD Import folder. Deleting an archive leaves its
   installed songs intact. Bulk actions run sequentially. Earlier successful
@@ -105,13 +110,13 @@ Transfer size can exceed the compressed archive size.
 
 The 3DS checks paths, sizes, duplicate destinations and available SD space
 before writing. It writes each file directly into a temporary folder under
-`Songs`, checking CRC32 as the data arrives. Only the extracted files,
+`Songs`, or `Skins` for an `.osk`, checking CRC32 as the data arrives. Only the extracted files,
 directory allocations and the usual 16 MiB reserve need to fit on the SD
 card. No second copy or temporary ZIP is required.
 
 **Finalizing…** means the browser has sent the last byte and is awaiting
 confirmation. The console finishes pending writes, checks for a supported
-chart with audio and renames the folder into place. On a failed checksum
+chart with audio, or for an image a skin can use, and renames the folder into place. On a failed checksum
 or interrupted transfer it removes the partial files. The standalone
 [SD importer](import.md) still reads local archives as before.
 
@@ -125,12 +130,12 @@ for them one file at a time is much slower.
 
 ### Transfer format
 
-`POST /api/install?name=<encoded .osz basename>` takes a binary body with
-a known length. All integers are unsigned and little-endian.
+`POST /api/install?name=<encoded .osz or .osk basename>` takes a binary body
+with a known length. The extension decides between `Songs` and `Skins`. All integers are unsigned and little-endian.
 
 1. Four ASCII bytes `CCS1` followed by a 32-bit file count (1–4,096).
 2. One record per file with a 16-bit path length, 32-bit file size, 32-bit
-   CRC32 and the UTF-8 path relative to the song folder (1–768 bytes).
+   CRC32 and the UTF-8 path relative to the song or skin folder (1–768 bytes).
 3. A 32-bit CRC32 covering all preceding bytes, including the magic and count.
 4. The file bytes in record order, up to 512 MiB total, with no padding.
 

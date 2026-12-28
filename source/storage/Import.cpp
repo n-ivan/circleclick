@@ -359,7 +359,7 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
         if (nameSize == 0 || nameSize > maxName)
             return "Invalid stream file name length.";
         if (size > maxOutputBytes - plan.bytes)
-            return "The extracted song exceeds 512 MB.";
+            return plan.skin ? "The extracted skin exceeds 512 MB." : "The extracted song exceeds 512 MB.";
         std::string path(nameSize, '\0');
         if (!readManifest(path.data(), path.size()))
             return "Cannot read a stream file name.";
@@ -376,7 +376,7 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
     if (progress.cancelled() || !readExact(checksum.data(), checksum.size()) ||
         dword(checksum.data()) != crc)
         return "Invalid stream manifest checksum.";
-    if (!plan.hasChart)
+    if (!plan.skin && !plan.hasChart)
         return "The archive has no .osu chart at its root.";
     return {};
 }
@@ -686,9 +686,14 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
         if (stagedFileExists(stage.root, map.video, &video))
             summary.videoPaths.push_back(std::move(video));
     }
-    if (plan.skin ? !practice::Skin{}.load(stage.root) : !summary.chartCount)
+    practice::Skin skin;
+    if (plan.skin ? !skin.load(stage.root) : !summary.chartCount)
         return failure(plan.skin ? "The skin has no images CircleClick can use." :
                        "The archive has no supported osu!standard chart with audio.");
+    if (plan.skin) {
+        summary.title = std::move(skin.config.name);
+        summary.artist = std::move(skin.config.author);
+    }
 
 #if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
     static std::mutex publishMutex;
@@ -773,20 +778,22 @@ Result runStream(const std::string& archiveName, const std::string& songs, std::
 {
     if (progress.cancelled())
         return cancelled();
-    if (!endsWith(folded(archiveName), ".osz"))
-        return failure("Select an .osz archive.");
+    const bool skin = isSkin(archiveName);
+    if (!skin && !endsWith(folded(archiveName), ".osz"))
+        return failure("Select an .osz or .osk archive.");
     const auto name = archiveName.substr(0, archiveName.size() - 4);
     if (!safeComponent(name) || name.front() == '.' || !detail::validUtf8(name))
-        return failure("The archive name cannot be used as a song folder.");
+        return failure("The archive name cannot be used as a folder name.");
     if (!files::ensureDirectory(songs))
-        return failure("Cannot create or open the Songs directory.");
-    const auto destination = destinationStatus(songs, name, false);
+        return failure(skin ? "Cannot create or open the Skins directory." : "Cannot create or open the Songs directory.");
+    const auto destination = destinationStatus(songs, name, skin);
     if (progress.cancelled())
         return cancelled();
     if (destination.status != Status::Imported)
         return destination;
 
     Plan plan;
+    plan.skin = skin;
     const auto error = inspectStream(length, readExact, progress, plan);
     if (progress.cancelled())
         return cancelled();

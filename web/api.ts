@@ -16,8 +16,10 @@ export interface Song {
 
 export interface Library {
   songs: Song[];
+  /** Folder names. */
+  skins: string[];
   archives: { id: string; bytes: number }[];
-  usage: Record<"songs" | "cache" | "settings" | "scores" | "archives" | "free", number>;
+  usage: Record<"songs" | "skins" | "cache" | "settings" | "scores" | "archives" | "free", number>;
 }
 
 export type DeleteTarget =

@@ -91,7 +91,7 @@ function forget(message = "") {
   data = undefined;
   connection = "waiting";
   library.setData(undefined);
-  imports.setLibrary([]);
+  imports.setLibrary([], []);
   showScreen();
   pairCode.value = "";
   pairError.textContent = message;
@@ -180,7 +180,7 @@ function refresh(manual: boolean): Promise<void> {
       if (first) showScreen();
       library.setData(next);
       renderStorage();
-      imports.setLibrary(next.songs.map((song) => song.id), next.usage.free);
+      imports.setLibrary(next.songs.map((song) => song.id), next.skins, next.usage.free);
       if (manual) showNotice("Library and storage updated.");
     } catch (error) {
       if (signal.aborted) return;
@@ -236,6 +236,7 @@ async function pairWithCode(event: SubmitEvent) {
 
 const storageLabels = [
   { key: "songs", label: "Songs", color: "#24e9f2" },
+  { key: "skins", label: "Skins", color: "#ffd84d" },
   { key: "cache", label: "Cache", color: "#f58aca" },
   { key: "settings", label: "Settings", color: "#ffa86b" },
   { key: "scores", label: "Scores", color: "#b8abff" },

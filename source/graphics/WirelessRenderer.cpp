@@ -23,7 +23,7 @@ void busyDots(float center)
 void transferProgress(const Canvas& canvas, const Status::Snapshot& transfer)
 {
     if (transfer.receiving) {
-        canvas.name(transfer.song.c_str(), 160, 32, 20, 296, white, true);
+        canvas.name(transfer.name.c_str(), 160, 32, 20, 296, white, true);
         const auto received = std::min(transfer.received, transfer.total);
         C2D_DrawRectSolid(20, 56, 0, 280, 12, slate);
         C2D_DrawRectSolid(20, 56, 0, transfer.total ? 280.f * received / transfer.total : 0, 12, cyan);
@@ -32,24 +32,24 @@ void transferProgress(const Canvas& canvas, const Status::Snapshot& transfer)
         canvas.text(received == transfer.total ? "Saving..." : size, 160, 89, 18, 296, white, true);
     } else if (transfer.last != Status::Result::None) {
         const bool failed = transfer.last == Status::Result::Failed;
-        canvas.name(transfer.lastSong.c_str(), 160, 40, 20, 296, white, true);
-        canvas.text(failed ? "Couldn't add this song" :
+        canvas.name(transfer.lastName.c_str(), 160, 40, 20, 296, white, true);
+        canvas.text(failed ? "Couldn't be added" :
                     transfer.last == Status::Result::Added ? "Added" : "Already there",
                     160, 72, 19, 296, failed ? alert : cyan, true);
     } else {
-        canvas.text("Ready for songs", 160, 56, 23, 296, white, true);
+        canvas.text("Ready for songs and skins", 160, 56, 23, 296, white, true);
     }
     if (transfer.added) {
         char count[32];
-        std::snprintf(count, sizeof(count), "%u %s added", transfer.added, transfer.added == 1 ? "song" : "songs");
+        std::snprintf(count, sizeof(count), "%u added", transfer.added);
         canvas.text(count, 160, 122, 18, 296, white, true);
     }
     if (transfer.receiving && transfer.last == Status::Result::Failed) {
-        // The next song can start at once, so keep the failure in view.
-        const auto failed = "Couldn't add " + transfer.lastSong;
+        // The next one can start at once, so keep the failure in view.
+        const auto failed = "Couldn't add " + transfer.lastName;
         canvas.name(failed.c_str(), 160, 148, 16, 296, alert, true);
     } else if (!transfer.receiving && transfer.last != Status::Result::None) {
-        canvas.text("Ready for songs", 160, 148, 16, 296, lilac, true);
+        canvas.text("Ready for songs and skins", 160, 148, 16, 296, lilac, true);
     }
 }
 
@@ -97,7 +97,7 @@ void Renderer::wirelessScreen(bool top)
     }
     if (view.confirmation == Action::StopWireless) {
         canvas.text("Stop the transfer?", 160, 45, 24, 296, white, true);
-        canvas.text(view.receiving ? "The song being sent won't be saved." : "That song has finished.",
+        canvas.text(view.receiving ? "The one being sent won't be saved." : "That one has finished.",
                     160, 115, 17, 296, white, true);
         canvas.confirmation(145, "Stop", view.confirmYes);
         return;

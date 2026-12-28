@@ -49,9 +49,10 @@ default during import. [osu! beatmap listings](https://osu.ppy.sh/beatmapsets)
 
 ## Add skins
 
-CircleClick reads osu! skins. Copy an `.osk` file to `/circleclick/Import/`,
-choose **Settings → Storage → Import songs and skins**, then pick it in
-**Settings → Gameplay → Skin**. [Skin guide](docs/skins.md)
+CircleClick reads osu! skins. Send an `.osk` file with wireless transfer, or
+copy it to `/circleclick/Import/` and choose **Settings → Storage → Import
+songs and skins**. Then pick it in **Settings → Gameplay → Skin**.
+[Skin guide](docs/skins.md)
 
 ## Play
 

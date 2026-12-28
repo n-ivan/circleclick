@@ -6,7 +6,9 @@ Anything a skin leaves out keeps the built-in look.
 
 ## Install and choose
 
-- **From an `.osk` file.** Copy it to `/circleclick/Import/`, then open
+- **From a browser.** Open **Settings → Storage → Wireless transfer** and
+  send `.osk` files from the page's **Import** tab. See [wireless](wireless.md).
+- **From an `.osk` file on the SD card.** Copy it to `/circleclick/Import/`, then open
   **Settings → Storage → Import songs and skins**. Only the files that
   CircleClick can use are extracted. The archive stays in Import.
 - **From a folder.** Copy an unpacked skin to `/circleclick/Skins/`.
@@ -82,7 +84,8 @@ make test TEST_ARGS='--test-case=*kin*'
 make test-images TEST_ARGS='--test-case=Skins*'
 ```
 
-In an emulator or on a console, import an `.osk`, move through the list
+In an emulator or on a console, import an `.osk` from the SD card and
+from a browser, move through the list
 quickly, and play charts with and without their own colours. Check that a
 deleted skin returns to the built-in look. On an original 3DS, compare
 frame times with and without a skin on overlapping sliders at full depth.

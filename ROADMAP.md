@@ -40,6 +40,7 @@ is tracked separately from implementation.
   cursor, trail and colours, with built-in art for anything missing.
 - [x] **15.2 Skin choice**. Import `.osk` files or copy folders, preview on the
   top screen, save per Mii, delete, and tint the menus. See [skins](docs/skins.md).
+- [x] **15.3 Wireless skins**. Send `.osk` files from the browser page.
 - [x] **Video backgrounds**. Convert movies in the browser and stream them
   behind the notes. See [supported movies](docs/wireless.md#video-backgrounds).
 
@@ -57,9 +58,8 @@ frame pacing and the animated HOME Menu banner on hardware.
 
 ## Deferred
 
-- **15.3 More skin parts**. Judgments, spinners, follow points, hitsounds and
+- **15.4 More skin parts**. Judgments, spinners, follow points, hitsounds and
   a separate slider end. The texture has room for a few more small images.
-- **15.4 Wireless skins**. Send `.osk` files from the browser page.
 - **15.5 Home themes**. Replace the Home scene. Its stereo layers need size
   and depth rules first.
 - **16 Replays**. Record input, replay, seek, change speed, inspect timing

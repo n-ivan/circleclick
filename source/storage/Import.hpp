@@ -42,7 +42,7 @@ struct Result
 struct SongMetadata
 {
     std::string title;
-    std::string artist;
+    std::string artist; // The author for a skin.
     std::size_t chartCount = 0;
     std::vector<std::string> artworkPaths, videoPaths; // Relative to the published song directory.
 };
