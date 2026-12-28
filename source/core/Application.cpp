@@ -3,6 +3,7 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "graphics/Renderer.hpp"
 #include "input/Keys.hpp"
+#include "storage/Skins.hpp"
 #include <chrono>
 
 namespace practice {
@@ -30,7 +31,7 @@ void Application::browse(Page page)
 void Application::updateMenuMusic()
 {
     if (!audio.available() || console.pending() || menu.page == Page::Hidden ||
-        menu.page == Page::Storage || menu.paused())
+        menu.page == Page::Storage || menu.paused() || removingSkin)
         return;
     menuMusic.update(menu, songs, controls.menuMusicPaused, music);
     if (!controls.menuMusicPaused)
@@ -131,6 +132,12 @@ bool Application::choose(u32 down, Renderer& renderer)
         if (imports.update(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py))
             finishImport(renderer);
         waitForLift = touching;
+        return true;
+    }
+    if (skinMenu.active()) {
+        chooseSkin(button, (down & KEY_TOUCH) && !waitForLift, touch.px, touch.py);
+        waitForLift = touching;
+        updateMenuMusic();
         return true;
     }
     int previous = menu.selected();
@@ -349,6 +356,11 @@ bool Application::choose(u32 down, Renderer& renderer)
         sliderDirty = true;
         break;
     }
+    case Action::ChooseSkin:
+        skinMenu.open(controls.skin);
+        skinScan.start();
+        waitForLift = touching;
+        break;
     case Action::ToggleMusic:
         controls.menuMusicPaused = !controls.menuMusicPaused;
         music.pause(controls.menuMusicPaused);
@@ -362,6 +374,64 @@ bool Application::choose(u32 down, Renderer& renderer)
         flushControlSlider();
     updateMenuMusic();
     return true;
+}
+
+void Application::chooseSkin(Button button, bool tapped, int x, int y)
+{
+    if (removingSkin)
+        return;
+    switch (tapped ? skinMenu.tap(x, y) : skinMenu.press(button)) {
+    case SkinMenu::Event::None:
+        break;
+    case SkinMenu::Event::Moved:
+        audio.menu(Sound::Move);
+        break;
+    case SkinMenu::Event::Use:
+        controls.skin = skinMenu.focused();
+        saveControls();
+        skinMenu.message = saveFailed ? "Settings not saved" : player.guest ? "On until you leave Guest" : "Skin saved";
+        audio.menu(Sound::Confirm);
+        break;
+    case SkinMenu::Event::Remove:
+        // Deleting blocks the SD card, so let the music stop first.
+        removingSkin = true;
+        skinMenu.message = "Deleting...";
+        audio.menu(Sound::Confirm);
+        menuMusic.stop(music);
+        break;
+    case SkinMenu::Event::Closed:
+        skinScan.stop();
+        audio.menu(Sound::Back);
+        break;
+    }
+}
+
+void Application::removeSkin(Renderer& renderer)
+{
+    removingSkin = false;
+    renderer.suspendSkin();
+    skinScan.stop();
+    const auto name = skinMenu.focused();
+    const bool removed = storage.files.removeSkin(name);
+    if (removed && name == controls.skin) {
+        controls.skin.clear();
+        saveControls();
+    }
+    if (removed)
+        skinMenu.dropFocused();
+    skinScan.start();
+    skinMenu.message = removed ? "Skin deleted" : "Delete incomplete. Check the SD card.";
+    renderer.reloadSkin();
+}
+
+void Application::forgetMissingSkin(const Renderer& renderer)
+{
+    if (!renderer.skinMissing())
+        return;
+    controls.skin.clear();
+    saveControls();
+    if (skinMenu.active())
+        skinMenu.message = "Skin can't be used";
 }
 
 void Application::refreshLibrary()
@@ -481,7 +551,7 @@ bool Application::input(Renderer& renderer)
         return true;
     }
     bool navigating = menu.page != Page::Hidden && !loading;
-    bool repeat = menu.page == Page::Library || menu.progression() || (menu.page == Page::Storage && storage.view.browsing()) || menu.adjustable();
+    bool repeat = menu.page == Page::Library || skinMenu.active() || menu.progression() || (menu.page == Page::Storage && storage.view.browsing()) || menu.adjustable();
     constexpr u32 padKeys = KEY_CPAD_LEFT | KEY_CPAD_RIGHT | KEY_CPAD_UP | KEY_CPAD_DOWN |
                             KEY_CSTICK_LEFT | KEY_CSTICK_RIGHT | KEY_CSTICK_UP | KEY_CSTICK_DOWN;
     bool otherInput = (down & ~padKeys) || (heldKeys & KEY_TOUCH);
@@ -639,13 +709,20 @@ void Application::run(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
         if (batteryService)
             pollBattery(monotonicMs(), returning);
         serviceStorage(renderer);
+        if (removingSkin && music.tryStop())
+            removeSkin(renderer);
+        if (auto skins = skinScan.take())
+            skinMenu.fill(std::move(*skins));
         if (!storage.busy() && !input(renderer))
             break;
         if (console.pending())
             continue;
-        if (menu.page != Page::Storage)
+        if (menu.page != Page::Storage) {
             renderer.updateBackgrounds();
-        if (loading && music.tryStop() && renderer.artworkSettled()) {
+            renderer.updateSkin();
+            forgetMissingSkin(renderer);
+        }
+        if (loading && music.tryStop() && renderer.artworkSettled() && renderer.skinSettled()) {
             loading = false;
             audio.prepare(selected);
             restart();

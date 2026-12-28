@@ -528,8 +528,8 @@ void sendResponse(const Connection& socket, std::vector<char>& buffer, const Res
         sendFile(socket, buffer, response.status, response.file, response.type);
 }
 
-// The song folder an upload will create, as shown on the console.
-std::string songName(std::string_view target)
+// The song or skin folder an upload will create, as shown on the console.
+std::string uploadName(std::string_view target)
 {
     const auto start = target.find("?name=");
     if (start == std::string_view::npos)
@@ -546,7 +546,8 @@ std::string songName(std::string_view target)
             name += target[i];
         }
     }
-    if (name.size() > 4 && equalsIgnoreCase(std::string_view(name).substr(name.size() - 4), ".osz"))
+    const auto extension = std::string_view(name).substr(name.size() - std::min<std::size_t>(4, name.size()));
+    if (name.size() > 4 && (equalsIgnoreCase(extension, ".osz") || equalsIgnoreCase(extension, ".osk")))
         name.resize(name.size() - 4);
     return name;
 }
@@ -558,7 +559,7 @@ void install(const Connection& socket, std::vector<char>& buffer, std::string_vi
     auto pending = prefix.substr(0, static_cast<std::size_t>(std::min<std::uint64_t>(remaining, prefix.size())));
     const auto deadline = Clock::now() + 10min;
     int error = 0;
-    status.begin(songName(request.target), request.length);
+    status.begin(uploadName(request.target), request.length);
     status.receive(pending.size());
     const auto readExact = [&](void* destination, std::size_t size) {
         if (size > remaining || error || stop.load())

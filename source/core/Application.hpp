@@ -9,6 +9,8 @@
 #include "core/StorageController.hpp"
 #include "core/WirelessMode.hpp"
 #include "core/ImportMenu.hpp"
+#include "core/SkinMenu.hpp"
+#include "core/SkinScan.hpp"
 #include "audio/Music.hpp"
 #include "gameplay/Chart.hpp"
 #include "input/Controls.hpp"
@@ -41,6 +43,8 @@ struct Application {
     StorageController storage{paths::root};
     WirelessMode wireless;
     ImportMenu imports;
+    SkinMenu skinMenu;
+    SkinScan skinScan;
     PlayComparison comparison;
     const char* progressionMessage = nullptr;
     bool profileInvalid = false;
@@ -94,6 +98,11 @@ private:
     void finishImport(Renderer& renderer);
     void showLibrary();
     bool pauseShortcut(u32 down);
+    void chooseSkin(Button button, bool tapped, int x, int y);
+    void removeSkin(Renderer& renderer);
+    // Settings must never name a skin the game isn't showing.
+    void forgetMissingSkin(const Renderer& renderer);
+    bool removingSkin = false;
     void pausePlay(bool includeMenuSound = false);
     void interruptConsole();
     bool restoreConsole();

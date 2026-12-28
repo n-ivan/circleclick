@@ -44,8 +44,15 @@ default during import. [osu! beatmap listings](https://osu.ppy.sh/beatmapsets)
   required. Press **B** on the console
   when finished. [Wireless guide](docs/wireless.md)
 - **Import from SD.** Copy `.osz` archives to `/circleclick/Import/`, then
-  choose **Settings → Storage → Import songs**. The original archives stay
+  choose **Settings → Storage → Import songs and skins**. The original archives stay
   on the card. [Supported archives and limits](docs/import.md)
+
+## Add skins
+
+CircleClick reads osu! skins. Send an `.osk` file with wireless transfer, or
+copy it to `/circleclick/Import/` and choose **Settings → Storage → Import
+songs and skins**. Then pick it in **Settings → Gameplay → Skin**.
+[Skin guide](docs/skins.md)
 
 ## Play
 

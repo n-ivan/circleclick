@@ -4,6 +4,7 @@
 #include "graphics/Backgrounds.hpp"
 #include "graphics/HomeScene.hpp"
 #include "graphics/HitSkin.hpp"
+#include "graphics/SkinLoader.hpp"
 #include "graphics/VideoBackground.hpp"
 #include "graphics/FrameStats.hpp"
 #include "graphics/GameplayView.hpp"
@@ -30,8 +31,15 @@ public:
     bool ready() const { return buffer != nullptr && skin.ready(); }
     void updateBackgrounds() { backgrounds.update(app); }
     bool artworkSettled() const;
+    // Follows the player's choice, or the skin being previewed.
+    void updateSkin();
+    bool skinSettled() const;
+    // The chosen skin was looked for and can't be shown.
+    bool skinMissing() const { return skinSettled() && skinLoader.missing(); }
+    void reloadSkin() { skinLoader.reload(); }
+    void suspendSkin() { skinLoader.suspend(); }
     void resetTiming() { timing = {}; stats[0] = 0; }
-    void suspendArtwork() { video.suspend(); backgrounds.suspend(); }
+    void suspendArtwork() { video.suspend(); backgrounds.suspend(); skinLoader.suspend(); }
     bool manageCache(int limitMiB, bool clear);
     void draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom);
 
@@ -68,10 +76,15 @@ private:
 
     C2D_Font menuFont = nullptr;
     HitSkin skin;
+    SkinLoader skinLoader;
+    void applySkin(SkinArt art);
+    u32 comboColor(int index) const;
     void cursor(bool top);
+    void drawCursor(Point center, const Point* trail, int length, u32 accent, int flash);
     void judgments(GameplayView view);
     void hitCircle(int slot, Point center, float size, u32 color, int number, bool next, float visibility);
     void approachRing(Point center, float size, u32 color);
+    void noteRing(Point center, float size, u32 color);
     int notes(GameplayView view);
     void prepareNotes(GameplayView view);
     void prepareDots(GameplayView view, int first, int last);
@@ -79,6 +92,9 @@ private:
     void spinnerHud(GameplayView view, int remaining, int duration, const Spinner* spin);
     void sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility);
     void sliderTrack(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility);
+    void sliderBall(Point ball, u32 color, float size, bool following, int elapsed);
+    void sliderTick(Point tick, u32 color, u32 light, float size, float pulse);
+    void reverseMark(Point tip, Point axis, u32 color, u32 light, u32 dark, float size, float pulse);
     void flashlight(GameplayView view);
     void gameplayPrompt(bool top);
     void backdrop(GameplayView view, int dim);
@@ -96,6 +112,8 @@ private:
     void menuScreen(bool top, float eye = 0);
     void modsScreen(bool top);
     void settings();
+    void skinScreen(bool top);
+    void skinPreview();
     void progressionScreen(bool top);
     void storageScreen(bool top);
     void wirelessScreen(bool top);

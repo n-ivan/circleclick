@@ -1,6 +1,7 @@
 #pragma once
 
 #include "storage/CacheBudget.hpp"
+#include <string>
 
 namespace practice {
 
@@ -32,6 +33,7 @@ struct Controls {
     int cacheMiB = defaultCacheMiB;
     int uiVolume = 100;
     unsigned buttons[2] = {0, 1};
+    std::string skin; // Folder name in Skins. Empty for the built-in look.
 
     void cycle(bool forward);
     bool hit(bool touchDown, bool buttonDown) const;

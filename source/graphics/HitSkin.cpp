@@ -2,11 +2,15 @@
 #include "graphics/Image.hpp"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace practice {
 namespace {
 
-constexpr int width = 512, height = 256;
+// The built-in art fills the top half. The player's skin goes in the bottom half, so mixing
+// the two never leaves the sprite batch.
+constexpr int width = 512, skinTop = 256, height = skinTop + SkinArt::height;
+static_assert(SkinArt::width == width);
 
 constexpr Tex3DS_SubTexture region(int x, int y, int w, int h)
 {
@@ -66,6 +70,17 @@ HitSkin::HitSkin(C2D_Font font)
     C3D_TexFlush(&texture);
 }
 
+void HitSkin::use(SkinArt art)
+{
+    if (!art.pixels.empty()) {
+        auto bottom = static_cast<u32*>(texture.data) + width * skinTop;
+        std::copy(art.pixels.begin(), art.pixels.end(), bottom);
+        GSPGPU_FlushDataCache(bottom, art.pixels.size() * sizeof(u32));
+    }
+    skin = std::move(art);
+    skin.pixels = {};
+}
+
 void HitSkin::copyDigits(C2D_Font font)
 {
     // The bundled BCFNT uses tiled A4. Leave other fonts to C2D_DrawText.
@@ -102,7 +117,7 @@ void HitSkin::copyDigits(C2D_Font font)
 
 bool HitSkin::number(int value, Point center, float size, u32 shade, u32 color)
 {
-    if (!lineHeight || value < 0)
+    if ((!lineHeight && !skin.numbers) || value < 0)
         return false;
     // Keep the shadow and face in the same batch as rings and heads.
     int sequence[10], n = 0;
@@ -113,6 +128,10 @@ bool HitSkin::number(int value, Point center, float size, u32 shade, u32 color)
         advance += digits[digit].advance;
         value /= 10;
     } while (value);
+    if (skin.numbers) {
+        skinNumber(sequence, n, center, size, color);
+        return true;
+    }
     float factor = std::min(size * 1.12f / lineHeight, size * 1.35f / advance);
     for (int pass = 0; pass < 2; ++pass) {
         C2D_ImageTint paint;
@@ -126,6 +145,29 @@ bool HitSkin::number(int value, Point center, float size, u32 shade, u32 color)
         }
     }
     return true;
+}
+
+void HitSkin::skinNumber(const int* sequence, int count, Point center, float size, u32 color)
+{
+    float advance = -skin.overlap * (count - 1);
+    for (int i = 0; i < count; ++i)
+        advance += skin.digits[sequence[i]].width;
+    // osu! draws numbers at 80% of the size of the circle around them. Some skins put the whole
+    // circle in the number, so only shrink what would reach past even that.
+    float factor = size / 64 * .8f;
+    if (advance > 0)
+        factor = std::min(factor, size * 2.1f / advance);
+    C2D_ImageTint paint;
+    C2D_PlainImageTint(&paint, color, 0);
+    float x = center.horizontal - advance * factor / 2;
+    for (int i = count - 1; i >= 0; --i) {
+        const auto& digit = skin.digits[sequence[i]];
+        const auto sprite = region(digit.left, skinTop + digit.top, digit.columns, digit.rows);
+        const float texel = factor / digit.scale;
+        C2D_DrawImageAt({&texture, &sprite}, x - texel, center.vertical - digit.height * factor / 2 - texel,
+                        0, &paint, texel, texel);
+        x += (digit.width - skin.overlap) * factor;
+    }
 }
 
 HitSkin::~HitSkin()
@@ -151,6 +193,32 @@ void HitSkin::draw(hit::Layer layer, Point center, float radius, u32 tint)
     }
     C2D_DrawImageAt({&texture, &sprite}, center.horizontal - half,
                     center.vertical - half, 0, &paint, factor, factor);
+}
+
+void HitSkin::draw(SkinArt::Piece piece, Point center, float radius, u32 tint, bool recolour, float angle)
+{
+    const auto& tile = SkinArt::tiles[piece];
+    const float factor = 2 * radius / (hit::radiusRatio * tile.size);
+    C2D_ImageTint paint;
+    C2D_PlainImageTint(&paint, tint, recolour ? 1 : 0);
+    auto part = [&](int x, int y, int w, int h) {
+        const auto sprite = region(tile.left + x, skinTop + tile.top + y, w, h);
+        if (angle)
+            C2D_DrawImageAtRotated({&texture, &sprite}, center.horizontal, center.vertical, 0, angle, &paint, factor, factor);
+        else
+            C2D_DrawImageAt({&texture, &sprite}, center.horizontal + (x - tile.size * .5f) * factor,
+                            center.vertical + (y - tile.size * .5f) * factor, 0, &paint, factor, factor);
+    };
+    if (piece == SkinArt::Approach && radius >= 50 && skin.hollowApproach) {
+        constexpr int start = SkinArt::holeStart, hole = SkinArt::holeSize, end = start + hole;
+        const int far = tile.size - 1;
+        part(1, 1, far - 1, start - 1);
+        part(1, end, far - 1, far - end);
+        part(1, start, start - 1, hole);
+        part(end, start, far - end, hole);
+        return;
+    }
+    part(1, 1, tile.size - 2, tile.size - 2);
 }
 
 }

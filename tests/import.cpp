@@ -387,3 +387,46 @@ TEST_CASE("Native import honours cancellation requested before its worker starts
     CHECK_FALSE(fs::exists(fixture.songs));
     CHECK(fs::exists(archive));
 }
+
+TEST_CASE("Native import installs only the files a skin uses and leaves the archive")
+{
+    Fixture fixture;
+    const auto skins = fixture.inbox.parent_path() / "Skins";
+    const auto archive = fixture.inbox / "Night Rail.OSK";
+    writeArchive(archive, {{"Night Rail/skin.ini", "[General]\nName: Night Rail\n", true}, {"Night Rail/hitcircle@2x.png", "image"},
+                           {"Night Rail/fonts/hit-0.png", "image"}, {"Night Rail/menu/menu-background.jpg", "image"},
+                           {"Night Rail/normal-hitnormal.wav", "sound"}, {"__MACOSX/Night Rail/._hitcircle.png", "junk"}});
+    CHECK(Import::scanArchives(fixture.inbox.string()).paths == std::vector<std::string>{archive.string()});
+    Import::Progress progress;
+    auto result = Import::importArchive(archive.string(), skins.string(), {}, progress);
+    INFO(result.message);
+    REQUIRE(result.status == Import::Status::Imported);
+    const auto folder = skins / "Night Rail" / "Night Rail";
+    CHECK(fs::exists(folder / "skin.ini"));
+    CHECK(fs::exists(folder / "hitcircle@2x.png"));
+    CHECK(fs::exists(folder / "fonts/hit-0.png"));
+    CHECK_FALSE(fs::exists(folder / "menu"));
+    CHECK_FALSE(fs::exists(folder / "normal-hitnormal.wav"));
+    CHECK_FALSE(fs::exists(skins / "Night Rail/__MACOSX"));
+    CHECK(fs::exists(archive));
+
+    Import::Progress again;
+    result = Import::importArchive(archive.string(), skins.string(), {}, again);
+    CHECK(result.status == Import::Status::Duplicate);
+    CHECK(result.message == "This skin is already installed.");
+}
+
+TEST_CASE("Native import rejects a skin with nothing to draw or an unsafe path")
+{
+    Fixture fixture;
+    const auto skins = fixture.inbox.parent_path() / "Skins";
+    const auto archive = fixture.inbox / "Bad.osk";
+    SUBCASE("Only sounds") { writeArchive(archive, {{"normal-hitnormal.wav", "sound"}}); }
+    SUBCASE("Settings that change nothing") { writeArchive(archive, {{"skin.ini", "[General]\nName: Empty\n"}}); }
+    SUBCASE("Path above the skin") { writeArchive(archive, {{"../hitcircle.png", "image"}}); }
+    SUBCASE("Damaged image") { writeArchive(archive, {{"hitcircle.png", "image", false, 0, true}}); }
+    Import::Progress progress;
+    const auto result = Import::importArchive(archive.string(), skins.string(), {}, progress);
+    CHECK(result.status == Import::Status::Failed);
+    CHECK((!fs::exists(skins) || fs::is_empty(skins)));
+}

@@ -147,7 +147,7 @@ TEST_CASE("Wireless library reports literal IDs, escaped metadata, broken charts
     CHECK(contains(response.body, "\"issue\":\"Audio missing or empty\""));
     CHECK(contains(response.body, "\"archives\":[{\"id\":\"Keep & Try.OSZ\",\"bytes\":3}]"));
     CHECK(contains(response.body, "\"usage\":{\"songs\":" + std::to_string(chart.size() * 2 + 17) +
-                                  ",\"cache\":5,\"settings\":8,\"scores\":6,\"archives\":7,\"free\":"));
+                                  ",\"skins\":0,\"cache\":5,\"settings\":8,\"scores\":6,\"archives\":7,\"free\":"));
 
     const auto artwork = fixture.request("GET", "/api/art?song=Space%20%2B%20%26%25%20%C3%A9");
     REQUIRE(artwork.status == 200);
@@ -192,7 +192,12 @@ TEST_CASE("Wireless library lists charts it already knows without reading them a
     fixture.write("Songs/Broken/bad.osu", "corrupt");
     fixture.write("Songs/loose.txt", "extra");
     fixture.write("Songs/.hidden/file", "extra");
-    const auto cold = fixture.request("GET", "/api/library").body;
+    // Other programs can change the free space between requests.
+    const auto listing = [&] {
+        const auto body = fixture.request("GET", "/api/library").body;
+        return body.substr(0, body.find("\"free\":"));
+    };
+    const auto cold = listing();
     const auto songs = (fixture.root / "Songs").string();
 
     SUBCASE("After the first request") {}
@@ -202,7 +207,7 @@ TEST_CASE("Wireless library lists charts it already knows without reading them a
     }
     const auto path = fixture.root / "Songs/Known/easy.osu";
     fs::permissions(path, fs::perms::none);
-    CHECK(fixture.request("GET", "/api/library").body == cold);
+    CHECK(listing() == cold);
     CHECK(fixture.request("GET", "/api/art?song=Known").status == 200);
     fs::permissions(path, fs::perms::owner_all);
 
@@ -361,6 +366,40 @@ TEST_CASE("Wireless rejects damaged manifests, corrupt data and incomplete songs
     CHECK(fs::is_empty(songs));
     CHECK_FALSE(fs::exists(fixture.root / "escape.txt"));
     REQUIRE(fixture.install("Truncated.osz", valid).status == 200);
+}
+
+TEST_CASE("Wireless installs skins beside songs and never overwrites one")
+{
+    Fixture fixture;
+    fixture.write("Import/Old.osk", "zip");
+    const auto skin = stream({{"hitcircle.png", "circle"}, {"fonts/ice-0.png", "zero"}});
+    REQUIRE(fixture.install("Night%20Rail.OSK", skin).status == 200);
+    CHECK(fs::file_size(fixture.root / "Skins/Night Rail/fonts/ice-0.png") == 4);
+    CHECK_FALSE(fs::exists(fixture.root / "Songs"));
+    checkError(fixture.install("night%20rail.osk", stream({{"cursor.png", "other"}})), 409);
+    CHECK_FALSE(fs::exists(fixture.root / "Skins/Night Rail/cursor.png"));
+
+    // A song may share a skin's name.
+    REQUIRE(fixture.install("Night%20Rail.osz", stream({{"Easy.osu", chart}, {"song.ogg", "a"}})).status == 200);
+    const auto listed = fixture.request("GET", "/api/library").body;
+    CHECK(contains(listed, R"("skins":["Night Rail"])"));
+    CHECK(contains(listed, R"("skins":10,)"));
+    CHECK(contains(listed, R"("id":"Old.osk")"));
+    CHECK(fixture.request("POST", "/api/delete", "kind=archive&archive=Old.osk").status == 200);
+}
+
+TEST_CASE("Wireless rejects skins it can't show without leaving files")
+{
+    Fixture fixture;
+    checkError(fixture.install("Sounds.osk", stream({{"normal-hitnormal.wav", "a"}})), 422);
+    checkError(fixture.install("Song.osk", stream({{"Easy.osu", chart}, {"song.ogg", "a"}})), 422);
+    checkError(fixture.install("Escape.osk", stream({{"cursor.png", "a"}, {"../cursor.png", "b"}})), 422);
+    CHECK(fs::is_empty(fixture.root / "Skins"));
+    fs::remove(fixture.root / "Skins");
+    fs::create_directory(fixture.base / "outside");
+    fs::create_directory_symlink(fixture.base / "outside", fixture.root / "Skins");
+    checkError(fixture.install("New.osk", stream({{"cursor.png", "a"}})), 500);
+    CHECK(fs::is_empty(fixture.base / "outside"));
 }
 
 TEST_CASE("Stopping a wireless transfer during a file removes the unfinished song")

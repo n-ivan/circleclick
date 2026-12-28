@@ -65,7 +65,8 @@ void ImportMenu::startFile()
     progress.cancelRequested = false;
     worker = threadCreate([](void* context) {
         auto& job = *static_cast<ImportMenu*>(context);
-        job.result = Import::importArchive(job.archives.paths[job.current], paths::songs,
+        const auto& archive = job.archives.paths[job.current];
+        job.result = Import::importArchive(archive, Import::isSkin(archive) ? paths::skins : paths::songs,
                                            job.options, job.progress);
     }, this, 128 * 1024, 0x32, -1, false);
     if (!worker) {
@@ -88,7 +89,11 @@ bool ImportMenu::poll()
     worker = nullptr;
     const char* label = "";
     switch (result.status) {
-    case Import::Status::Imported: ++imported; label = "Added"; break;
+    case Import::Status::Imported:
+        ++imported;
+        skinAdded |= Import::isSkin(archives.paths[current]);
+        label = "Added";
+        break;
     case Import::Status::Duplicate: ++skipped; label = "Skipped"; break;
     case Import::Status::Failed: ++failed; label = "Failed"; break;
     case Import::Status::Cancelled: label = "Cancelled"; break;
@@ -102,6 +107,8 @@ bool ImportMenu::poll()
         if (worker)
             return false;
     }
+    if (skinAdded)
+        addWrapped(reports, "Choose skins in Settings > Gameplay.");
     screen = Screen::Results;
     return imported > 0;
 }
@@ -160,6 +167,7 @@ bool ImportMenu::update(Button button, bool tapped, int x, int y)
         first = current = choice ? choice - 1 : 0;
         end = choice ? choice : int(archives.paths.size());
         imported = skipped = failed = focus = 0;
+        skinAdded = false;
         screen = Screen::Running;
         startFile();
     }
@@ -169,7 +177,7 @@ bool ImportMenu::update(Button button, bool tapped, int x, int y)
 void ImportMenu::draw(const Canvas& canvas) const
 {
     char line[128];
-    canvas.text("Import songs", 160, 17, 22, 298, cyan, true);
+    canvas.text("Import songs and skins", 160, 17, 22, 298, cyan, true);
     if (screen == Screen::Running) {
         std::snprintf(line, sizeof(line), "%d / %d", current - first + 1, end - first);
         canvas.text(line, 160, 51, 20, 300, cyan, true);
@@ -180,7 +188,7 @@ void ImportMenu::draw(const Canvas& canvas) const
             C2D_DrawRectSolid(14, 108, 0, 292 * ratio, 10, cyan);
         const char* phase = progress.cancelRequested ? "Stopping..." :
             progress.phase == Import::Phase::Extracting ? "Extracting files" :
-            progress.phase == Import::Phase::Publishing ? "Adding to library" : "Checking archive";
+            progress.phase == Import::Phase::Publishing ? "Finishing" : "Checking archive";
         canvas.text(phase, 160, 144, 18, 296, cyan, true);
     } else if (screen == Screen::Results) {
         std::snprintf(line, sizeof(line), "%d added   %d skipped   %d failed", imported, skipped, failed);
@@ -195,7 +203,7 @@ void ImportMenu::draw(const Canvas& canvas) const
         }
     } else if (archives.paths.empty()) {
         std::vector<std::string> lines;
-        addWrapped(lines, archives.error.empty() ? "Copy .osz files to" : archives.error);
+        addWrapped(lines, archives.error.empty() ? "Copy .osz or .osk files to" : archives.error);
         for (int i = 0; i < int(lines.size()) && i < 2; ++i)
             canvas.text(lines[i].c_str(), 160, 52 + 19 * i, 17, 296, white, true);
         canvas.text("/circleclick/Import", 160, 92, 20, 296, cyan, true);
@@ -210,7 +218,7 @@ void ImportMenu::draw(const Canvas& canvas) const
             values[0] = filename(archives.paths[choice - 1]);
         for (int i = 0; i < 3; ++i) {
             int y = rowTop + rowStep * i, center = y + rowHeight / 2;
-            rounded(12, y, 296, rowHeight, 8, focus == i ? pink : slate);
+            rounded(12, y, 296, rowHeight, 8, focus == i ? accent : slate);
             canvas.text(labels[i], 21, center, 18, i ? 150 : 56, white);
             if (i) {
                 canvas.text(values[i], 242, center, 18, 116, white, true);
@@ -220,7 +228,7 @@ void ImportMenu::draw(const Canvas& canvas) const
                 canvas.text(">", 298, center, 18, 12, white, true);
             }
         }
-        rounded(12, startTop, 296, startHeight, 10, focus == 3 ? pink : slate);
+        rounded(12, startTop, 296, startHeight, 10, focus == 3 ? accent : slate);
         canvas.prompt({"A"}, "Start import", 160, startTop + startHeight / 2, 19, 270, white, true);
     }
     rounded(10, StorageView::footer, 100, StorageView::footerHeight, 7, slate);

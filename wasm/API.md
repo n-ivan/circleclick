@@ -4,7 +4,7 @@ Run from the repository root with Emscripten and its zlib port available.
 
 ```sh
 em++ -std=c++17 -O2 -Isource wasm/Importer.cpp source/storage/Import.cpp \
-  source/storage/Files.cpp source/beatmap/Beatmap.cpp source/beatmap/BeatmapParser.cpp \
+  source/storage/Files.cpp source/storage/Skins.cpp source/beatmap/Beatmap.cpp source/beatmap/BeatmapParser.cpp \
   source/gameplay/Slider.cpp source/gameplay/Difficulty.cpp \
   --use-port=zlib -sMODULARIZE=1 -sEXPORT_NAME=createImporter \
   -sEXPORTED_FUNCTIONS=_cc_prepare -sEXPORTED_RUNTIME_METHODS=FS,ccall \
@@ -20,7 +20,7 @@ dev dependencies installed, run `node wasm/test_importer.cjs build/importer.js`
 to exercise the compiled adapter with in-memory fflate ZIP fixtures.
 
 In the worker, create a private MEMFS directory and write the original archive
-under its original `.osz` basename. Pass the absolute paths of that file and a
+under its original `.osz` or `.osk` basename. Pass the absolute paths of that file and a
 separate output directory to the synchronous adapter.
 
 ```js
@@ -58,6 +58,10 @@ unique paths to existing referenced background files for those charts. The
 worker can read or overwrite the artwork at those paths, then send the
 contents of `songDirectory` using the [wireless transfer format](../docs/wireless.md#transfer-format).
 Use the original archive basename as the upload name.
+
+For an `.osk` skin, the title and artist are the name and author from
+`skin.ini`, the chart count is 0 and both path lists are empty. Only `skin.ini`
+and images the game can draw are extracted. Don't resize them.
 
 `videoPaths` similarly identifies distinct existing movie references. With
 videos enabled, the worker converts each one with the [video decoder](#video-decoder).

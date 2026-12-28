@@ -2,6 +2,7 @@
 #include "beatmap/BeatmapParser.hpp"
 #include "storage/Files.hpp"
 #include "storage/ImportText.hpp"
+#include "storage/Skins.hpp"
 
 #include <algorithm>
 #include <array>
@@ -170,6 +171,7 @@ struct Plan
     std::vector<Entry> files;
     std::uint64_t bytes = 0;
     bool hasChart = false;
+    bool skin = false;
 };
 
 bool addPath(std::map<std::string, Path>& paths, Plan& plan, const std::string& name, bool directory)
@@ -213,6 +215,18 @@ bool skipFile(const std::string& name, const Options& options)
     };
     return (options.skipStoryboard && extension == ".osb") ||
         (options.skipVideo && std::find(std::begin(video), std::end(video), extension) != std::end(video));
+}
+
+// A skin keeps a few of its many files, so leave out the folders that would end up empty.
+void dropEmptyDirectories(Plan& plan)
+{
+    auto unused = std::remove_if(plan.directories.begin(), plan.directories.end(), [&](const std::string& directory) {
+        const auto prefix = directory + '/';
+        return std::none_of(plan.files.begin(), plan.files.end(), [&](const Entry& entry) {
+            return entry.name.compare(0, prefix.size(), prefix) == 0;
+        });
+    });
+    plan.directories.erase(unused, plan.directories.end());
 }
 
 std::string inspect(FILE* file, const Options& options, const Progress& progress, Plan& plan)
@@ -283,10 +297,10 @@ std::string inspect(FILE* file, const Options& options, const Progress& progress
             return "Invalid ZIP entry header or data bounds.";
         ranges.emplace_back(entry.offset, end);
         const auto name = folded(entry.name);
-        if (directory || skipFile(name, options))
+        if (directory || (plan.skin ? !practice::usedBySkin(name) : skipFile(name, options)))
             continue;
         if (entry.size > maxOutputBytes - plan.bytes)
-            return "The extracted song exceeds 512 MB.";
+            return plan.skin ? "The extracted skin exceeds 512 MB." : "The extracted song exceeds 512 MB.";
         plan.bytes += entry.size;
         plan.hasChart |= name.find('/') == std::string::npos && endsWith(name, ".osu");
         plan.files.push_back(std::move(entry));
@@ -299,6 +313,10 @@ std::string inspect(FILE* file, const Options& options, const Progress& progress
     }
     if (cursor != centralEnd)
         return "Unexpected data in the ZIP directory.";
+    if (plan.skin) {
+        dropEmptyDirectories(plan);
+        return plan.files.empty() ? "The skin has no images CircleClick can use." : std::string{};
+    }
     if (!plan.hasChart)
         return "The archive has no .osu chart at its root.";
     return {};
@@ -341,7 +359,7 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
         if (nameSize == 0 || nameSize > maxName)
             return "Invalid stream file name length.";
         if (size > maxOutputBytes - plan.bytes)
-            return "The extracted song exceeds 512 MB.";
+            return plan.skin ? "The extracted skin exceeds 512 MB." : "The extracted song exceeds 512 MB.";
         std::string path(nameSize, '\0');
         if (!readManifest(path.data(), path.size()))
             return "Cannot read a stream file name.";
@@ -358,7 +376,7 @@ std::string inspectStream(std::uint64_t length, const ReadExact& readExact,
     if (progress.cancelled() || !readExact(checksum.data(), checksum.size()) ||
         dword(checksum.data()) != crc)
         return "Invalid stream manifest checksum.";
-    if (!plan.hasChart)
+    if (!plan.skin && !plan.hasChart)
         return "The archive has no .osu chart at its root.";
     return {};
 }
@@ -575,14 +593,15 @@ Result cancelled()
     return {Status::Cancelled, {}, "Import cancelled."};
 }
 
-Result destinationStatus(const std::string& songs, const std::string& name)
+Result destinationStatus(const std::string& songs, const std::string& name, bool skin)
 {
+    const char* exists = skin ? "This skin is already installed." : "The song folder already exists.";
     const auto path = child(songs, name);
     struct stat info{};
     if (files::status(path, info) == 0)
-        return {Status::Duplicate, path, "The song folder already exists."};
+        return {Status::Duplicate, path, exists};
     if (errno != ENOENT)
-        return failure("Cannot check the song destination.");
+        return failure(skin ? "Cannot check the skin destination." : "Cannot check the song destination.");
 
     // Mirror FAT's ASCII case aliases on case-sensitive host filesystems.
     const auto key = folded(name);
@@ -593,8 +612,8 @@ Result destinationStatus(const std::string& songs, const std::string& name)
         return existing.empty();
     });
     if (!existing.empty())
-        return {Status::Duplicate, child(songs, existing), "The song folder already exists."};
-    return read ? Result{Status::Imported, path, {}} : failure("Cannot read the Songs directory.");
+        return {Status::Duplicate, child(songs, existing), exists};
+    return read ? Result{Status::Imported, path, {}} : failure(skin ? "Cannot read the Skins directory." : "Cannot read the Songs directory.");
 }
 
 Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const std::string& songs,
@@ -603,11 +622,12 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
     if (progress.cancelled())
         return cancelled();
     if (!hasSpace(songs, &plan))
-        return failure("Cannot verify enough free space for the song and 16 MB reserve.");
+        return failure(plan.skin ? "Cannot verify enough free space for the skin and 16 MB reserve." :
+                                   "Cannot verify enough free space for the song and 16 MB reserve.");
     stage.directories.reserve(plan.directories.size());
     stage.files.reserve(plan.files.size());
     if (!stage.create(songs))
-        return failure("Cannot create a staging folder in Songs.");
+        return failure(plan.skin ? "Cannot create a staging folder in Skins." : "Cannot create a staging folder in Songs.");
     progress.phase = Phase::Extracting;
     for (const auto& directory : plan.directories) {
         if (progress.cancelled())
@@ -666,14 +686,20 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
         if (stagedFileExists(stage.root, map.video, &video))
             summary.videoPaths.push_back(std::move(video));
     }
-    if (!summary.chartCount)
-        return failure("The archive has no supported osu!standard chart with audio.");
+    practice::Skin skin;
+    if (plan.skin ? !skin.load(stage.root) : !summary.chartCount)
+        return failure(plan.skin ? "The skin has no images CircleClick can use." :
+                       "The archive has no supported osu!standard chart with audio.");
+    if (plan.skin) {
+        summary.title = std::move(skin.config.name);
+        summary.artist = std::move(skin.config.author);
+    }
 
 #if !defined(__3DS__) && !defined(__EMSCRIPTEN__)
     static std::mutex publishMutex;
     const std::lock_guard<std::mutex> lock(publishMutex);
 #endif
-    auto destination = destinationStatus(songs, name);
+    auto destination = destinationStatus(songs, name, plan.skin);
     if (progress.cancelled())
         return cancelled();
     if (destination.status != Status::Imported)
@@ -683,8 +709,9 @@ Result extract(FILE* zip, const ReadExact& readExact, const Plan& plan, const st
     if (progress.cancelled())
         return cancelled();
     if (!renameSong(stage.root, destination.songDirectory)) {
-        destination = destinationStatus(songs, name);
-        return destination.status == Status::Duplicate ? destination : failure("Cannot publish the staged song.");
+        destination = destinationStatus(songs, name, plan.skin);
+        return destination.status == Status::Duplicate ? destination :
+               failure(plan.skin ? "Cannot publish the staged skin." : "Cannot publish the staged song.");
     }
     stage.root.clear();
     if (metadata) {
@@ -714,24 +741,26 @@ Result runImport(const std::string& archive, const std::string& songs, const Opt
     if (progress.cancelled())
         return cancelled();
     const auto filename = archive.substr(archive.find_last_of('/') + 1);
-    if (!endsWith(folded(filename), ".osz"))
-        return failure("Select an .osz archive.");
+    const bool skin = isSkin(filename);
+    if (!skin && !endsWith(folded(filename), ".osz"))
+        return failure("Select an .osz or .osk archive.");
     const auto name = filename.substr(0, filename.size() - 4);
     if (!safeComponent(name) || name.front() == '.')
-        return failure("The archive name cannot be used as a song folder.");
+        return failure("The archive name cannot be used as a folder name.");
     struct stat info{};
     if (files::status(archive, info) != 0 || !S_ISREG(info.st_mode))
-        return failure("Cannot open the .osz archive.");
+        return failure("Cannot open the archive.");
     if (!files::ensureDirectory(songs))
-        return failure("Cannot create or open the Songs directory.");
-    const auto destination = destinationStatus(songs, name);
+        return failure(skin ? "Cannot create or open the Skins directory." : "Cannot create or open the Songs directory.");
+    const auto destination = destinationStatus(songs, name, skin);
     if (destination.status != Status::Imported)
         return destination;
 
     files::File file(std::fopen(archive.c_str(), "rb"));
     if (!file)
-        return failure("Cannot open the .osz archive.");
+        return failure("Cannot open the archive.");
     Plan plan;
+    plan.skin = skin;
     const auto error = inspect(file.get(), options, progress, plan);
     if (progress.cancelled())
         return cancelled();
@@ -749,20 +778,22 @@ Result runStream(const std::string& archiveName, const std::string& songs, std::
 {
     if (progress.cancelled())
         return cancelled();
-    if (!endsWith(folded(archiveName), ".osz"))
-        return failure("Select an .osz archive.");
+    const bool skin = isSkin(archiveName);
+    if (!skin && !endsWith(folded(archiveName), ".osz"))
+        return failure("Select an .osz or .osk archive.");
     const auto name = archiveName.substr(0, archiveName.size() - 4);
     if (!safeComponent(name) || name.front() == '.' || !detail::validUtf8(name))
-        return failure("The archive name cannot be used as a song folder.");
+        return failure("The archive name cannot be used as a folder name.");
     if (!files::ensureDirectory(songs))
-        return failure("Cannot create or open the Songs directory.");
-    const auto destination = destinationStatus(songs, name);
+        return failure(skin ? "Cannot create or open the Skins directory." : "Cannot create or open the Songs directory.");
+    const auto destination = destinationStatus(songs, name, skin);
     if (progress.cancelled())
         return cancelled();
     if (destination.status != Status::Imported)
         return destination;
 
     Plan plan;
+    plan.skin = skin;
     const auto error = inspectStream(length, readExact, progress, plan);
     if (progress.cancelled())
         return cancelled();
@@ -783,13 +814,18 @@ bool isStagingFolder(std::string_view name)
     return parsed.ec == std::errc{} && index < maxStages && name == stageName(index);
 }
 
+bool isSkin(std::string_view archive)
+{
+    return endsWith(folded(archive), ".osk");
+}
+
 ArchiveList scanArchives(const std::string& importDirectory)
 {
     if (!files::ensureDirectory(importDirectory))
         return {{}, "Cannot create or open the Import directory."};
     ArchiveList result;
     const bool read = files::entries(importDirectory, [&](std::string_view name) {
-        if (endsWith(folded(name), ".osz")) {
+        if (endsWith(folded(name), ".osz") || isSkin(name)) {
             auto path = child(importDirectory, std::string(name));
             if (files::kind(path) == files::Kind::File)
                 result.paths.push_back(std::move(path));

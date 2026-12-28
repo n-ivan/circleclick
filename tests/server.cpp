@@ -478,7 +478,7 @@ TEST_CASE("Wireless reports pairing and each upload's progress and result")
             + "Content-Length: " + std::to_string(streamBytes.size()) + "\r\n\r\n";
         sendAll(client, header + streamBytes.substr(0, 1000));
         REQUIRE(server.waitForReceived(1000));
-        CHECK(server.shown().song == "My Song");
+        CHECK(server.shown().name == "My Song");
         CHECK(server.shown().total == streamBytes.size());
         sendAll(client, std::string_view(streamBytes).substr(1000));
         CHECK(readReply(client).status == 200);
@@ -488,15 +488,18 @@ TEST_CASE("Wireless reports pairing and each upload's progress and result")
     CHECK(shown.received == streamBytes.size());
     CHECK(shown.added == 1);
     CHECK(shown.last == Result::Added);
-    CHECK(shown.lastSong == "My Song");
+    CHECK(shown.lastName == "My Song");
 
     post(server, "/api/install?name=duplicate.osz", auth + binary, streamBytes);
     CHECK(server.shown().last == Result::Duplicate);
-    CHECK(server.shown().lastSong == "duplicate");
+    CHECK(server.shown().lastName == "duplicate");
 
     post(server, "/api/install?name=%E6%AD%8C.OSZ", auth + binary, "CCS1 damaged");
     CHECK(server.shown().last == Result::Failed);
-    CHECK(server.shown().lastSong == "\xE6\xAD\x8C");
+    CHECK(server.shown().lastName == "\xE6\xAD\x8C");
+
+    post(server, "/api/install?name=Night%20Rail.osk", auth + binary, "CCS1 damaged");
+    CHECK(server.shown().lastName == "Night Rail");
 
     // The browser goes away halfway through.
     checkError(requestReply(server, server.start("POST", installTarget) + auth + binary

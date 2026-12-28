@@ -28,6 +28,19 @@ void Renderer::approachRing(Point center, float size, u32 color)
         skin.draw(hit::Ring, center, size, opacity(color, (color >> 24) * blend));
 }
 
+void Renderer::noteRing(Point center, float size, u32 color)
+{
+    if (!skin.has(SkinArt::Approach)) {
+        approachRing(center, size, color);
+        return;
+    }
+    float blend = hit::largeRingWeight(size);
+    if (blend < 1)
+        skin.draw(SkinArt::SmallApproach, center, size, opacity(color, (color >> 24) * (1 - blend)), true);
+    if (blend > 0)
+        skin.draw(SkinArt::Approach, center, size, opacity(color, (color >> 24) * blend), true);
+}
+
 void Renderer::hitLabel(int slot, int number, const char* message, Point center, float height, float limit,
                         u32 shade, u32 color)
 {
@@ -54,7 +67,10 @@ void Renderer::hitLabel(int slot, int number, const char* message, Point center,
 void Renderer::hitCircle(int slot, Point center, float size, u32 color, int number, bool next, float visibility)
 {
     float border = std::clamp(size * .09f, 1.f, 2.f);
-    if (visibility == 1 && size >= 11 && size <= 23) {
+    if (skin.has(SkinArt::Circle)) {
+        skin.draw(SkinArt::Circle, center, size, modTint(color, visibility), true);
+        skin.draw(next ? SkinArt::NextHead : SkinArt::Head, center, size, modTint(white, visibility));
+    } else if (visibility == 1 && size >= 11 && size <= 23) {
         skin.draw(hit::Disc, center, size - border * .5f, color);
         skin.draw(next ? hit::NextHead : hit::Head, center, size + border, white);
     } else {
@@ -71,16 +87,31 @@ void Renderer::hitCircle(int slot, Point center, float size, u32 color, int numb
 
 void Renderer::cursor(bool top)
 {
-    Point center = screen(app.cursor, top);
+    std::array<Point, std::extent_v<decltype(Application::trail)>> points;
+    int length = app.length && distanceSquared(app.cursor, app.trail[app.length - 1]) > 1 ? app.length : 0;
+    for (int i = 0; i < length; ++i)
+        points[i] = screen(app.trail[i], top);
     u32 accent = app.flash ? (app.feedback == Grade::Miss ? coral : mint) : yellow;
-    if (app.length && distanceSquared(app.cursor, app.trail[app.length - 1]) > 1) {
-        for (int i = app.length - 1; i >= 0; --i) {
-            Point point = screen(app.trail[i], top);
-            float weight = 1 - i / 8.f;
-            skin.draw(hit::Disc, point, 1 + 3 * weight, opacity(accent, 155 * weight));
-        }
+    drawCursor(screen(app.cursor, top), points.data(), length, accent, app.flash);
+}
+
+void Renderer::drawCursor(Point center, const Point* trail, int length, u32 accent, int flash)
+{
+    // Skins size the cursor against a 768-pixel screen, not against the circles.
+    constexpr float pixel = 240.f / 768 * hit::radiusRatio;
+    const bool custom = skin.has(SkinArt::Cursor);
+    for (int i = length - 1; i >= 0; --i) {
+        float weight = 1 - i / 8.f;
+        if (!custom)
+            skin.draw(hit::Disc, trail[i], 1 + 3 * weight, opacity(accent, 155 * weight));
+        else if (skin.has(SkinArt::Trail))
+            skin.draw(SkinArt::Trail, trail[i], skin.custom().trailSpan * pixel, opacity(white, 200 * weight));
     }
-    float radius = 5.5f + app.flash * .3f;
+    if (custom) {
+        skin.draw(SkinArt::Cursor, center, skin.custom().cursorSpan * pixel * (1 + flash * .02f), white);
+        return;
+    }
+    float radius = 5.5f + flash * .3f;
     skin.draw(hit::Glow, center, radius * 3, opacity(accent, 145));
     skin.draw(hit::Disc, center, radius + 1, ink);
     skin.draw(hit::Disc, center, radius, accent);

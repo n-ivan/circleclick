@@ -1,4 +1,5 @@
 #include "wireless/Server.hpp"
+#include "wireless/Status.hpp"
 #include <arpa/inet.h>
 #include <csignal>
 #include <cstdio>
@@ -8,7 +9,7 @@
 int main()
 {
     const std::string root = "build/manager-library";
-    for (auto folder : {"/Songs", "/Import"})
+    for (auto folder : {"/Songs", "/Skins", "/Import"})
         std::filesystem::create_directories(root + folder);
 
     std::signal(SIGPIPE, SIG_IGN);
@@ -24,10 +25,11 @@ int main()
         return 1;
     }
     std::atomic<bool> stop{false};
+    wireless::Status status;
     std::puts("Local test library at http://127.0.0.1:8181/   Pair with 123456");
     std::fflush(stdout);
     bool ok = wireless::serve(listener, "127.0.0.1:8181", "123456", "local-test-session",
-                              root, "build/romfs/web", stop);
+                              root, "build/romfs/web", stop, status);
     close(listener);
     return ok ? 0 : 1;
 }

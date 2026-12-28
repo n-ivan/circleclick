@@ -93,6 +93,8 @@ void Application::finishImport(Renderer& renderer)
 {
     StorageAccess host(*this, renderer);
     storage.finishImport(host);
+    // Read the chosen skin again in case its files changed.
+    renderer.reloadSkin();
 }
 
 void Application::serviceStorage(Renderer& renderer)

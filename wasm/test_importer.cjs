@@ -110,6 +110,13 @@ async function run() {
     assert.equal(FS.readFile(kept + "/movie.MP4", { encoding: "utf8" }), "video");
     assert.equal(FS.readFile(kept + "/scene.OSB", { encoding: "utf8" }), "storyboard");
 
+    FS.writeFile("/job/input/Skin.osk", archive({ "Skin.INI": "[General]\nName: \"Neon\"\nAuthor: 雪\n",
+        "cursor@2x.png": "cursor", "applause.ogg": "sound" }));
+    assert.deepEqual(prepare("Skin.osk", 1, 1, "/job/skins"), {
+        songDirectory: "/job/skins/Skin", title: '"Neon"', artist: "雪", chartCount: 0, artworkPaths: [], videoPaths: [],
+    });
+    assert.deepEqual(FS.readdir("/job/skins/Skin").sort(), [".", "..", "Skin.INI", "cursor@2x.png"]);
+
     assert.match(prepare("Traversal.osz").error, /Unsafe/);
     assert.match(prepare("Missing.osz").error, /chart with audio/);
     assert.match(prepare("Encoding.osz").error, /Unsafe/);
@@ -117,7 +124,7 @@ async function run() {
     assert.match(prepare("Corrupt.osz").error, /extract or verify/);
     assert.deepEqual(FS.readdir("/job/songs"), [".", "..", "Unicode 雪"]);
     assert.equal(prepare("Legacy Title.osz").title, "Legacy\ufffd");
-    console.log("WASM importer checks passed (metadata, MEMFS, filtering, duplicates, rejection, cleanup).");
+    console.log("WASM importer checks passed (metadata, MEMFS, filtering, skins, duplicates, rejection, cleanup).");
 }
 
 run().catch(error => {

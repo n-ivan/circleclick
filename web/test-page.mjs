@@ -15,6 +15,10 @@ async function archive(name, movie) {
   if (movie) files['m.avi'] = new Uint8Array(await (await fetch('/numbered.avi')).arrayBuffer());
   return new File([zipSync(files)], name + '.osz');
 }
+function skin(name) {
+  return new File([zipSync({ 'cursor.png': new Uint8Array(8), 'skin.ini': strToU8('[General]\\nAuthor: B'),
+    'click.wav': new Uint8Array(8) })], name + '.osk');
+}
 function choose(files) {
   const transfer = new DataTransfer();
   for (const file of files) transfer.items.add(file);
@@ -107,6 +111,22 @@ export default async () => {
   find('#clear-finished').click();
   results.left = rows().length;
 
+  // A skin may share a song's name, and has no settings to change.
+  choose([skin('One'), skin('Ember'), await archive('Extra')]);
+  await until('the skin to be read', () => find('#send').textContent === 'Send 1 song and 1 skin' &&
+    ['One', 'Extra'].every(title => !status(title)));
+  results.skins = ['One', 'Ember'].map(title => status(title));
+  results.skinSettings = ['One', 'Extra'].map(title => row(title).querySelector('[aria-expanded]').getClientRects().length > 0);
+  find('#send').click();
+  await until('the skin install', () => status('One').startsWith('Installed') && status('Extra') === 'Installed');
+  results.skinDone = status('One');
+  await until('the library after the skin', async () => !(await control({})).waiting && !find('#library [data-refresh]').disabled);
+  results.sentSkin = (await control({})).installed.at(-2).file;
+  choose([skin('one')]);
+  await until('the repeated skin', () => rows().length === 4);
+  results.repeated = status('one');
+  results.skinUsage = [...page().querySelectorAll('.storage-usage dt')].map(node => node.textContent).includes('Skins');
+
   // Giving up on a stuck console must not block the next pairing.
   await control({ fail: true });
   await open();
@@ -139,8 +159,8 @@ files['/numbered.avi'] = ['video/x-msvideo', await readFile('fixtures/numbered.a
 const picture = files['/logo.png'][1];
 const song = (id, title) => ({ id, title, artist: 'A', bytes: 1000, art: true, charts: [] });
 const library = {
-  songs: [song('one', 'One'), song('two', 'Two')], archives: [],
-  usage: { songs: 2000, cache: 0, settings: 0, scores: 0, archives: 0, free: 1e9 },
+  songs: [song('one', 'One'), song('two', 'Two')], skins: ['ember'], archives: [],
+  usage: { songs: 2000, skins: 0, cache: 0, settings: 0, scores: 0, archives: 0, free: 1e9 },
 };
 const state = { hold: false, fail: false, expired: false, waiting: false, artwork: 0, installed: [] };
 const waiting = [];
@@ -185,9 +205,10 @@ async function respond(request, response) {
   if (pathname === '/api/install') {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
-    const name = new URL(request.url, 'http://console.test').searchParams.get('name').slice(0, -4);
-    state.installed.push({ name, converted: Buffer.concat(chunks).includes('CCV2ETC1') });
-    library.songs.push({ ...song(name, name), art: false });
+    const file = new URL(request.url, 'http://console.test').searchParams.get('name'), name = file.slice(0, -4);
+    state.installed.push({ file, name, converted: Buffer.concat(chunks).includes('CCV2ETC1') });
+    if (file.endsWith('.osk')) library.skins.push(name);
+    else library.songs.push({ ...song(name, name), art: false });
     return json(200, { ok: true });
   }
   if (pathname === '/api/art') {
@@ -215,11 +236,17 @@ if (results) {
     settings: ['no video', 'none'],
     sent: ['Plain', 'Movie with video'],
     left: 0,
+    skins: ['', 'Already on your 3DS'],
+    skinSettings: [false, true],
+    skinDone: 'Installed. Choose it on your 3DS in Settings > Gameplay > Skin.',
+    sentSkin: 'One.osk',
+    repeated: 'Already on your 3DS',
+    skinUsage: true,
     gaveUp: '#pair',
     expired: '#pair',
     expiredMessage: 'Pairing expired. Enter the code shown on your 3DS.',
   });
-  console.log('Browser page waited for the library, recovered from failures, reused artwork and sent songs with their own settings.');
+  console.log('Browser page waited for the library, recovered from failures, reused artwork and sent skins and songs with their own settings.');
 } else {
   console.log('Skipped the browser page test. Install Chrome or Chromium, or set CHROME.');
 }

@@ -17,7 +17,8 @@ export interface Prepared {
   contents: Contents;
   title: string;
   artist: string;
-  difficulties: number;
+  /** Missing for a skin. */
+  difficulties?: number;
   art?: Blob;
   stream: Blob;
   video: number;
@@ -46,7 +47,7 @@ export function prepare(file: File, options: Options, signal: AbortSignal,
     };
     worker.onerror = () => {
       finish();
-      reject(new Error('Could not start the beatmap importer. Reconnect and try again.'));
+      reject(new Error('Could not start the importer. Reconnect and try again.'));
     };
     worker.postMessage({ file, options });
   });

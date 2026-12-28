@@ -35,14 +35,14 @@ enum class Status { Imported, Duplicate, Cancelled, Failed };
 struct Result
 {
     Status status = Status::Failed;
-    std::string songDirectory;
+    std::string songDirectory; // The skin's folder for an .osk archive.
     std::string message;
 };
 
 struct SongMetadata
 {
     std::string title;
-    std::string artist;
+    std::string artist; // The author for a skin.
     std::size_t chartCount = 0;
     std::vector<std::string> artworkPaths, videoPaths; // Relative to the published song directory.
 };
@@ -56,11 +56,15 @@ struct ArchiveList
 // Matches only the folder names that an import creates inside Songs while extracting.
 bool isStagingFolder(std::string_view name);
 
-// Creates the Import directory when missing.
+// Skins are .osk archives. Everything else is treated as a song.
+bool isSkin(std::string_view archive);
+
+// Lists .osz and .osk archives. Creates the Import directory when missing.
 ArchiveList scanArchives(const std::string& importDirectory);
 
 // Call from a worker. Give each invocation its own Progress and join before reading its Result.
 // Requested metadata is populated on success and cleared on failure.
+// Songs and skins publish into the directory given, so pass the one that matches the archive.
 Result importArchive(const std::string& archivePath, const std::string& songsDirectory,
                      const Options& options, Progress& progress, SongMetadata* metadata = nullptr);
 Result importStream(const std::string& archiveName, const std::string& songsDirectory,

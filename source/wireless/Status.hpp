@@ -19,14 +19,14 @@ public:
         std::uint64_t received = 0;
         std::uint64_t total = 0;
         unsigned added = 0;
-        std::string song;     // the song being received
-        std::string lastSong; // the song `last` is about
+        std::string name;     // the song or skin being received
+        std::string lastName; // the one `last` is about
         Result last = Result::None;
     };
 
     void reset();
     void pair();
-    void begin(const std::string& song, std::uint64_t total);
+    void begin(const std::string& name, std::uint64_t total);
     void receive(std::uint64_t bytes) { received.fetch_add(bytes, std::memory_order_relaxed); }
     void finish(Result result);
     // For an upload that was cut off because wireless is stopping.

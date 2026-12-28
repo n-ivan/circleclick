@@ -80,7 +80,8 @@ When using a filter, check the number of cases run. A typo can select zero.
 | `timing.cpp` | Results histogram, mean timing inputs and excluded judgments |
 | `local_charts.cpp` | Optional song selection and simulated perfect plays |
 | `artwork_queue.cpp` | Selection priority, cancellation, Home preloading, eviction and fade reversal |
-| `images.cpp` | Texture addressing, cancellation, decoding, persistent cache integrity and invalidation |
+| `skins.cpp` | Skin files and settings, menu accent, the picker, saved choices and deletion |
+| `images.cpp` | Skin conversion, texture addressing, cancellation, decoding, persistent cache integrity and invalidation |
 
 ### Local charts
 

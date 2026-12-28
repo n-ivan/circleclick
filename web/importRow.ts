@@ -14,7 +14,8 @@ interface Actions {
 interface State {
   installed: boolean;
   cancelling: boolean;
-  editable: boolean;
+  /** The song can still take new settings. */
+  configurable: boolean;
   /** Other songs in the list can still take these settings. */
   others: boolean;
 }
@@ -38,7 +39,7 @@ function setting(label: string, help: string): { node: HTMLLabelElement; input: 
   return { node, input };
 }
 
-/** Draws one song. Nodes stay in place while it updates, so open menus and focus survive progress. */
+/** Draws one song or skin. Nodes stay in place while it updates, so open menus and focus survive progress. */
 export class ImportRow {
   readonly node = element("article", "import-row");
   private readonly art = element("span", "art");
@@ -112,14 +113,15 @@ export class ImportRow {
         return item.sent >= total ? "Finishing on your 3DS…"
           : `Sending · ${bytes(item.sent)} of ${bytes(total)} · ${Math.floor(100 * item.sent / total)}%`;
       }
-      case "done": return "Installed";
+      case "done": return item.skin ? "Installed. Choose it on your 3DS in Settings > Gameplay > Skin." : "Installed";
       case "failed": return item.error ?? "Something went wrong.";
     }
   }
 
   private metadata(): string {
-    const { difficulties, size, file, contents, options } = this.item;
+    const { skin, difficulties, size, file, contents, options } = this.item;
     return [
+      skin && "Skin",
       difficulties !== undefined && count(difficulties, "difficulty", "difficulties"),
       bytes(size ?? file.size),
       contents?.video && (options.skipVideo ? "Video not included" : `${qualities[options.quality]} video`),
@@ -142,7 +144,7 @@ export class ImportRow {
     }
   }
 
-  update({ installed, cancelling, editable, others }: State) {
+  update({ installed, cancelling, configurable, others }: State) {
     const { item } = this;
     const { options, contents } = item;
     setText(this.title, item.title);
@@ -167,9 +169,9 @@ export class ImportRow {
       [this.remove, "Remove"], [this.settings, "Settings for"]] as const)
       node.setAttribute("aria-label", `${action} ${item.title}`);
 
-    this.settings.hidden = !editable;
+    this.settings.hidden = !configurable;
     this.settings.setAttribute("aria-expanded", String(this.open));
-    this.panel.hidden = !editable || !this.open;
+    this.panel.hidden = !configurable || !this.open;
     // Until the archive has been read, assume it has everything.
     this.videoField.hidden = contents?.video === false;
     this.storyboard.node.hidden = contents?.storyboard === false;

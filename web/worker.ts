@@ -128,14 +128,14 @@ async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>): Pr
         await visit(path);
         continue;
       }
-      if (records.length >= 4096) throw new Error('The prepared song exceeds 4096 files.');
+      if (records.length >= 4096) throw new Error('The archive has more than 4096 files.');
       const movie = movies.get(path);
       const relative = encoder.encode(path.slice(root.length + 1) + (movie ? '.ccv' : ''));
       if (!relative.length || relative.length > 768)
-        throw new Error('The prepared song contains an invalid file path.');
+        throw new Error('The archive contains an invalid file path.');
       const data = movie ?? new Blob([fs.readFile(path)]);
       fileBytes += data.size;
-      if (fileBytes > songLimit) throw new Error('The prepared song exceeds 512 MiB.');
+      if (fileBytes > songLimit) throw new Error('The prepared files exceed 512 MiB.');
       let crc = 0;
       const chunk = 1024 * 1024;
       for (let pos = 0; pos < data.size; pos += chunk)
@@ -147,7 +147,7 @@ async function pack(fs: FileSystem, root: string, movies: Map<string, Blob>): Pr
     }
   };
   await visit(root);
-  if (!records.length) throw new Error('The prepared song has no files.');
+  if (!records.length) throw new Error('The archive has no files to send.');
 
   const manifest = new Uint8Array(manifestBytes + 4);
   const header = new DataView(manifest.buffer);
@@ -218,8 +218,8 @@ function contents(archive: Uint8Array<ArrayBuffer>): Contents {
 }
 
 async function run(file: File, options: Options): Promise<Prepared> {
-  if (!/^[^/\\\0]+\.osz$/i.test(file.name) || file.size > 1024 ** 3)
-    throw new Error('Choose an .osz archive up to 1 GiB.');
+  if (!/^[^/\\\0]+\.os[zk]$/i.test(file.name) || file.size > 1024 ** 3)
+    throw new Error('Choose an .osz or .osk archive up to 1 GiB.');
   importScripts('/importer.js');
   const importer = await createImporter();
   const { FS, ccall } = importer;
@@ -229,9 +229,15 @@ async function run(file: File, options: Options): Promise<Prepared> {
   FS.writeFile(path, archive);
   const result: ImportResult = JSON.parse(ccall('cc_prepare', 'string',
     ['string', 'string', 'number', 'number'],
-    [path, '/job/songs', Number(options.skipVideo), Number(options.skipStoryboard)]));
+    [path, '/job/output', Number(options.skipVideo), Number(options.skipStoryboard)]));
   FS.unlink(path);
   if (result.error) throw new Error(result.error);
+  if (/\.osk$/i.test(file.name)) {
+    // Leave skin images alone. Their size decides how large they are drawn.
+    const stream = await pack(FS, result.songDirectory, new Map());
+    return { title: result.title, artist: result.artist, contents: { video: false, storyboard: false },
+             video: 0, skipped: false, stream };
+  }
   const art = await artwork(FS, result.artworkPaths, options.optimizeArtwork);
   const movies = new Map<string, Blob>();
   let skipped = false;

@@ -6,6 +6,7 @@
 #include "storage/Files.hpp"
 #include "storage/Import.hpp"
 #include "storage/Players.hpp"
+#include "storage/Skins.hpp"
 
 #include <cstdio>
 #include <map>
@@ -207,7 +208,7 @@ bool chartId(const std::string& name)
 
 bool archiveId(const std::string& name)
 {
-    return idComponent(name) && practice::extension(name, ".osz");
+    return idComponent(name) && (practice::extension(name, ".osz") || Import::isSkin(name));
 }
 
 std::string describeSong(const std::string& songs, const practice::StorageFolder& song)
@@ -269,6 +270,16 @@ Response library(const std::string& root, practice::ChartIndex& charts, const st
         json += describeSong(songs, song);
         first = false;
     }
+    json += "],\"skins\":[";
+    first = true;
+    for (const auto& name : practice::listSkins(root + "/Skins")) {
+        if (!idComponent(name))
+            continue;
+        if (!first)
+            json += ',';
+        json += quoted(name);
+        first = false;
+    }
     json += "],\"archives\":[";
     const auto inbox = root + "/Import";
     if (files::kind(inbox) == files::Kind::Directory) {
@@ -290,7 +301,7 @@ Response library(const std::string& root, practice::ChartIndex& charts, const st
     practice::Players players(root);
     const auto usage = storage.usage(players.directory(players.last()), storage.songBytes);
     json += "],\"usage\":{\"songs\":" + std::to_string(usage.songs) +
-            ",\"cache\":" + std::to_string(usage.cache) + ",\"settings\":" + std::to_string(usage.settings) +
+            ",\"skins\":" + std::to_string(usage.skins) + ",\"cache\":" + std::to_string(usage.cache) + ",\"settings\":" + std::to_string(usage.settings) +
             ",\"scores\":" + std::to_string(usage.scores) + ",\"archives\":" + std::to_string(usage.archives) +
             ",\"free\":" + std::to_string(usage.free) + "}}";
     return {200, std::move(json), {}};
@@ -398,23 +409,24 @@ Response installStream(const std::string& root, const std::string& target, std::
         return error(500, "Cannot open library storage.");
     constexpr std::string_view prefix = "/api/install?";
     if (target.compare(0, prefix.size(), prefix) != 0)
-        return error(400, "Expected an .osz filename.");
+        return error(400, "Expected an .osz or .osk filename.");
     const auto query = std::string_view(target).substr(prefix.size());
     const auto args = fields(query);
     const auto name = args ? field(*args, "name") : std::string{};
     if (!args || args->size() != 1 || name.size() <= 4 || name.size() > 255 ||
         !archiveId(name) || name.front() == '.' || name.find_first_of("<>\"|?*") != name.npos ||
         name[name.size() - 5] == '.' || name[name.size() - 5] == ' ')
-        return error(400, "Invalid .osz filename.");
-    const auto songs = base + "/Songs";
-    const auto location = files::kind(songs);
+        return error(400, "Invalid .osz or .osk filename.");
+    const bool skin = Import::isSkin(name);
+    const auto directory = base + (skin ? "/Skins" : "/Songs");
+    const auto location = files::kind(directory);
     if (location != files::Kind::Directory && location != files::Kind::Missing)
-        return error(500, "Cannot open the Songs directory.");
+        return error(500, skin ? "Cannot open the Skins directory." : "Cannot open the Songs directory.");
     if (stop)
         return error(503, "Wireless library stopped.");
     Import::Progress progress;
     progress.sessionStop = &stop;
-    const auto result = Import::importStream(name, songs, length, readExact, progress);
+    const auto result = Import::importStream(name, directory, length, readExact, progress);
     switch (result.status) {
     case Import::Status::Imported: return ok();
     case Import::Status::Duplicate: return error(409, result.message);

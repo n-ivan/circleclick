@@ -55,7 +55,7 @@ void heart(float x, float y, u32 color, float size)
 void resultButtons(const Canvas& canvas)
 {
     button(10, 187, 145, 45, slate);
-    button(165, 187, 145, 45, pink);
+    button(165, 187, 145, 45, accent);
     canvas.prompt({"B"}, "Songs", 82, 208, 20, 124, white, true);
     canvas.prompt({"A"}, "Retry", 237, 208, 20, 124, white, true);
 }
@@ -80,7 +80,7 @@ void playerDialog(const Canvas& canvas, const Application& app)
     canvas.text("Guest progress only lasts for this session.", 160, 59, 15, 295, lilac, true);
     for (int i = 0; i < 2; ++i) {
         int y = 82 + 52 * i;
-        button(24, y, 272, 42, i ? slate : pink, i == app.playerRow);
+        button(24, y, 272, 42, i ? slate : accent, i == app.playerRow);
         canvas.text(i ? "Play as Guest" : "Choose a Mii", 160, y + 20, 21, 230, white, true);
     }
     canvas.prompt({"B"}, "Cancel", 160, 212, 16, 150, cyan, true);
@@ -113,7 +113,7 @@ void home(const Canvas& canvas, const Application& app)
         playerBadge(canvas, app.player);
     float lift = 2 + menu.focusPulse * .25f;
     float row = 42 - (menu.focus == 0 ? lift : 0);
-    button(18, row, 284, 77, pink, menu.focus == 0);
+    button(18, row, 284, 77, accent, menu.focus == 0);
     playIcon(82, row + 39, 17);
     canvas.text("Play", 125, row + 36, 62, 128);
     float settings = 138 - (menu.focus == 1 ? lift : 0);
@@ -148,7 +148,7 @@ void songInfo(const Canvas& canvas, const Application& app, StereoView view)
     canvas.name(map.artist.c_str(), 16, 85, 30, 219, cyan);
     std::snprintf(line, sizeof(line), "Mapped by %.86s", map.creator.empty() ? "Unknown" : map.creator.c_str());
     canvas.name(line, 16, 111, 17, 219);
-    rounded(15, 132, 116, 25, 12, pink);
+    rounded(15, 132, 116, 25, 12, accent);
     canvas.name(map.version.c_str(), 73, 143, 19, 99, white, true);
     canvas.prompt({"R"}, app.profile.favourite(map.audio) ? "Unfavourite" : "Favourite", 141, 144, 15, 98, white);
     char filtered[128]{};
@@ -321,7 +321,7 @@ void songList(const Canvas& canvas, const Application& app)
     if (app.songs.empty()) {
         canvas.text("No songs yet", 160, 74, 30, 290, white, true);
         canvas.text("Add songs in Settings > Storage", 160, 116, 18, 304, lilac, true);
-        canvas.text("with Wireless transfer or Import songs.", 160, 142, 18, 304, lilac, true);
+        canvas.text("with Wireless transfer or Import songs and skins.", 160, 142, 18, 304, lilac, true);
         return;
     }
     // A search or collection name replaces the button's label, cut short if needed.
@@ -342,7 +342,7 @@ void songList(const Canvas& canvas, const Application& app)
         chosen(Cards::searchRight, Cards::filterRight, "SEL", menu.collectionFilter);
     if (menu.groups.empty()) {
         canvas.text("No matching songs", 160, 76, 24, 292, white, true);
-        button(58, 105, 204, 43, pink);
+        button(58, 105, 204, 43, accent);
         canvas.prompt({"A"}, "Clear filters", 160, 126, 20, 190, white, true);
         return;
     }
@@ -413,7 +413,7 @@ void pauseButtons(const Canvas& canvas, const Application& app)
     for (int i = 0; i < Menu::pauseCount; ++i) {
         bool active = app.menu.focus == i;
         int row = Menu::pauseTop + i * Menu::pauseStep;
-        button(16, row, 288, Menu::pauseHeight, active ? pink : slate, active);
+        button(16, row, 288, Menu::pauseHeight, active ? accent : slate, active);
         canvas.text(labels[i], 160, row + 19, 23, 244, white, true);
     }
     bool binds = app.controls.mode != Mode::Touch && !app.saveFailed;
@@ -557,6 +557,10 @@ void Renderer::menuScreen(bool top, float eye)
         } else {
             storageScreen(top);
         }
+        return;
+    }
+    if (app.skinMenu.active()) {
+        skinScreen(top);
         return;
     }
     Canvas canvas{buffer, menuFont, art, backgrounds};

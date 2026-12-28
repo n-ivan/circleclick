@@ -5,10 +5,11 @@ import { prepare, type Contents, type Options } from "./prepare";
 
 type Phase = "waiting" | "preparing" | "ready" | "starting" | "uploading" | "done" | "failed";
 
-/** One archive, from the moment it is added until it is installed. */
+/** One song or skin archive, from the moment it is added until it is installed. */
 export interface Item {
   id: number;
   file: File;
+  skin: boolean;
   options: Options;
   phase: Phase;
   /** Send was pressed. The song uploads as soon as it is prepared. */
@@ -30,8 +31,16 @@ export interface Item {
 
 const defaults: Options = { skipVideo: true, quality: "balanced", skipStoryboard: true, optimizeArtwork: true };
 
+/** The archive name as the console compares it. The extension keeps songs and skins apart. */
 function destination(filename: string): string {
-  return filename.replace(/\.osz$/i, "").replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  return filename.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
+/** For example "2 songs and 1 skin". */
+function describe(items: Item[]): string {
+  const skins = items.filter((item) => item.skin).length;
+  const songs = items.length - skins;
+  return [songs && count(songs, "song"), skins && count(skins, "skin")].filter(Boolean).join(" and ");
 }
 
 /** Whether two choices give the same result for a song, given what its archive contains. */
@@ -83,8 +92,8 @@ export class Imports {
     return this.items.some((item) => item.phase === "starting" || item.phase === "uploading");
   }
 
-  setLibrary(ids: string[], free?: number) {
-    this.installed = new Set(ids.map((id) => id.replace(/[A-Z]/g, (letter) => letter.toLowerCase())));
+  setLibrary(songs: string[], skins: string[], free?: number) {
+    this.installed = new Set([...songs.map((id) => `${id}.osz`), ...skins.map((id) => `${id}.osk`)].map(destination));
     this.free = free;
     for (const item of this.items) if (this.isInstalled(item)) item.queued = false;
     this.render();
@@ -131,21 +140,21 @@ export class Imports {
     const present = new Set(this.items.filter((item) => item.phase !== "done").map((item) => destination(item.file.name)));
     for (const file of files) {
       const key = destination(file.name);
-      if (!/\.osz$/i.test(file.name)) {
+      if (!/\.os[zk]$/i.test(file.name)) {
         ignored++;
       } else if (present.has(key)) {
         repeated++;
       } else {
         present.add(key);
         this.items.push({
-          id: this.nextId++, file, options: { ...defaults }, phase: "waiting", queued: false,
-          title: file.name.replace(/\.osz$/i, ""), artist: "", sent: 0,
+          id: this.nextId++, file, skin: /\.osk$/i.test(file.name), options: { ...defaults }, phase: "waiting", queued: false,
+          title: file.name.replace(/\.os[zk]$/i, ""), artist: "", sent: 0,
         });
       }
     }
     const messages = [];
-    if (ignored) messages.push(`Skipped ${count(ignored, "file")} without an .osz extension.`);
-    if (repeated) messages.push(`Skipped ${count(repeated, "song")} already in the list.`);
+    if (ignored) messages.push(`Skipped ${count(ignored, "file")} without an .osz or .osk extension.`);
+    if (repeated) messages.push(`Skipped ${count(repeated, "file")} already in the list.`);
     this.feedback.hidden = !messages.length;
     this.feedback.textContent = messages.join(" ");
     this.onAdd();
@@ -217,7 +226,7 @@ export class Imports {
       row.node.remove();
       this.rows.delete(item);
     }
-    const editable = this.items.filter((item) => this.isEditable(item)).length;
+    const configurable = this.configurable;
     for (const item of this.items) {
       let row = this.rows.get(item);
       if (!row) {
@@ -233,26 +242,31 @@ export class Imports {
             this.changed();
           },
           applyToAll: () => {
-            for (const other of this.items) if (this.isEditable(other)) this.setOptions(other, item.options);
+            for (const other of this.items) if (!other.skin && this.isEditable(other)) this.setOptions(other, item.options);
             this.changed();
           },
         });
         this.rows.set(item, row);
         this.list.append(row.node);
       }
-      this.updateRow(item, editable);
+      this.updateRow(item, configurable);
     }
     this.list.hidden = !this.items.length;
     byId("div", "drop-zone").toggleAttribute("data-compact", this.items.length > 0);
     this.renderBar();
   }
 
-  private updateRow(item: Item, editable = this.items.filter((other) => this.isEditable(other)).length) {
+  /** How many songs still take settings. Skins have none. */
+  private get configurable() {
+    return this.items.filter((item) => !item.skin && this.isEditable(item)).length;
+  }
+
+  private updateRow(item: Item, configurable = this.configurable) {
     this.rows.get(item)?.update({
       installed: this.isInstalled(item),
       cancelling: this.sending?.item === item && this.sending.controller.signal.aborted && item.queued,
-      editable: this.isEditable(item),
-      others: editable > 1,
+      configurable: !item.skin && this.isEditable(item),
+      others: configurable > 1,
     });
   }
 
@@ -267,7 +281,7 @@ export class Imports {
     const measured = sendable.every((item) => item.size !== undefined);
     byId("div", "import-bar").hidden = !this.items.length;
     byId("p", "import-summary").textContent = [
-      sendable.length && `${count(sendable.length, "song")} to send${measured ? ` · ${bytes(ready)}` : ""}`,
+      sendable.length && `${describe(sendable)} to send${measured ? ` · ${bytes(ready)}` : ""}`,
       active && `${active} left to send`,
       done && `${done} installed`,
     ].filter(Boolean).join(" · ") || "Nothing to send";
@@ -278,7 +292,7 @@ export class Imports {
     this.clear.hidden = !this.items.some((item) => item.phase === "done" || this.isInstalled(item));
     this.send.hidden = !sendable.length;
     this.send.disabled = tooLarge;
-    this.send.textContent = `Send ${count(sendable.length, "song")}`;
+    this.send.textContent = `Send ${describe(sendable)}`;
   }
 
   private changed() {
@@ -311,7 +325,7 @@ export class Imports {
       if (signal.aborted) return;
       item.phase = "failed";
       item.queued = false;
-      item.error = errorText(error, "Could not prepare this beatmap.");
+      item.error = errorText(error, "Could not prepare this file.");
     } finally {
       if (!signal.aborted) item.progress = undefined;
     }
@@ -345,10 +359,10 @@ export class Imports {
         this.installed.add(destination(item.file.name));
       } else if (controller.signal.aborted && this.api.token) {
         item.phase = "ready";
-        item.note = requested && item.sent >= (item.size ?? 0) ? "Cancelled. The song may already be installed." : "Cancelled";
+        item.note = requested && item.sent >= (item.size ?? 0) ? "Cancelled. It may already be installed." : "Cancelled";
       } else {
         item.phase = "failed";
-        item.error = this.api.token ? errorText(error, "Could not send this song.") : "Pairing expired. Pair again, then retry.";
+        item.error = this.api.token ? errorText(error, "Could not send this file.") : "Pairing expired. Pair again, then retry.";
       }
     }
     item.queued = false;

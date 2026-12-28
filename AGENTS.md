@@ -18,7 +18,7 @@ play and the physical depth slider. See the [roadmap](ROADMAP.md) for scope.
   Home → Play → Home transitions after changing music or [artwork](docs/cache.md).
 - Keep [Mii saves](docs/progression.md) keyed by identity. Guest sessions
   must leave saved players unchanged. Each difficulty ranks one best clear
-  per Mii. Songs and artwork are [shared](docs/storage.md).
+  per Mii. Songs, [skins](docs/skins.md) and artwork are [shared](docs/storage.md).
 - For [wireless transfer](docs/wireless.md), keep the browser worker and
   device stream format compatible. Exercise the actual WASM importer.
   Keep real libraries, saves, credentials and generated bundles out of Git.

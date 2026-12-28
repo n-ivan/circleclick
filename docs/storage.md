@@ -11,12 +11,12 @@ Uninstalling the CIA leaves this directory on the SD card.
 
 Only saved Miis can open Storage. Scores and settings reflect the active Mii. Songs, archives and cached artwork are shared, so deleting a song affects all players.
 
-The top screen shows a usage bar for songs, artwork, scores, settings and the Import folder, plus available SD space.
+The top screen shows a usage bar for songs, [skins](skins.md), artwork, scores, settings and the Import folder, plus available SD space.
 File totals are the sum of file sizes, while free space comes from the
 SD filesystem. An unavailable reading is labelled explicitly.
 
 - **[Wireless transfer](wireless.md)** opens a temporary browser manager on trusted Wi-Fi.
-- **Import songs** opens the [manual importer](import.md).
+- **Import songs and skins** opens the [manual importer](import.md).
 - **Manage songs** lists songs and their difficulties from largest to
   smallest. Song sizes include audio, artwork and nested assets.
   Difficulty sizes are for the chart files. A song is marked **Broken**
@@ -34,7 +34,7 @@ SD filesystem. An unavailable reading is labelled explicitly.
   and lifetime statistics. Favourites and settings are kept when scores
   are reset.
 - **Delete all app data** defaults to Cancel. Confirming removes the entire
-  `Songs`, `players` and `cache` directories and the last player selection
+  `Songs`, `Skins`, `players` and `cache` directories and the last player selection
   for both builds. The game returns to player selection. The `Import`
   inbox and unrelated files at the app root stay on the card. Back up
   anything you want to keep before confirming.
@@ -57,7 +57,7 @@ and backup failure separately. Retry the reset to update the backup.
 
 The music decoder and artwork worker stop before storage management begins.
 The app rescans the shared song library after import and refreshes the
-displayed usage.
+displayed usage. `.osk` files go to `Skins` through the same importer.
 
 ## Verification
 
