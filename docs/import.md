@@ -2,7 +2,7 @@
 
 Put an `.osz` archive in `sdmc:/circleclick/Import` on the 3DS.
 `Import::scanArchives(directory)` creates the folder if needed and returns sorted
-paths for regular files with an `.osz` extension, ignoring extension case.
+paths for regular files with an `.osz` or `.osk` extension, ignoring extension case.
 `sdmc:/circleclick/Songs` is the destination. Host callers can pass their own
 directories.
 
@@ -36,6 +36,11 @@ or `.wmv`. `skipStoryboard` omits standalone `.osb` scripts. Both options
 ignore extension case. Embedded events in `.osu` charts and shared assets
 such as images and samples are preserved.
 
+An `.osk` [skin](skins.md) passes the same checks and publishes to
+`sdmc:/circleclick/Skins`. Only `skin.ini` and the PNGs CircleClick can draw
+are kept, and at least one of them must be usable. Pass the Skins directory
+when `Import::isSkin()` is true.
+
 Extraction starts in a hidden `.cc-import-*` directory inside Songs and
 publishes by rename after CRC, chart and audio validation. Absolute and
 traversing paths, file aliases, links, special entries, overlapping records
@@ -45,7 +50,7 @@ before publication. A failed or cancelled import removes its staging files.
 If power is lost or the app crashes during extraction, a staging directory
 can remain hidden from the library. CircleClick removes these at the next
 launch, before an import or wireless transfer can start. Only real directories
-directly inside Songs named `.cc-import-` plus an import number (0 to 4095)
+directly inside Songs or Skins named `.cc-import-` plus an import number (0 to 4095)
 are deleted. A leftover that cannot be deleted stays in place and does not
 stop the app from starting.
 

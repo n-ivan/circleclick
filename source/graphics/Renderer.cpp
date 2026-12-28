@@ -1,5 +1,6 @@
 #include "graphics/Renderer.hpp"
 #include "graphics/ModEffects.hpp"
+#include "graphics/Palette.hpp"
 #include <functional>
 #include "graphics/Canvas.hpp"
 #include "core/Application.hpp"
@@ -70,6 +71,23 @@ bool Renderer::artworkSettled() const
     return backgrounds.settled(app.selected.background);
 }
 
+void Renderer::updateSkin()
+{
+    skinLoader.update(app.skinMenu.active() ? app.skinMenu.focused() : app.controls.skin);
+}
+
+bool Renderer::skinSettled() const
+{
+    return skinLoader.settled(app.controls.skin);
+}
+
+void Renderer::applySkin(SkinArt art)
+{
+    const auto& accent = art.accent;
+    palette::accent = accent ? C2D_Color32(accent->red, accent->green, accent->blue, 255) : palette::pink;
+    skin.use(std::move(art));
+}
+
 bool Renderer::manageCache(int limitMiB, bool clear)
 {
     return backgrounds.manageCache(app.songs, limitMiB, clear);
@@ -85,6 +103,8 @@ void Renderer::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom)
                       timing.fps, timing.averageFps, timing.averageMs,
                       static_cast<unsigned long>(linearSpaceFree() / 1024), app.music.clock.underruns);
     C2D_TextBufClear(buffer);
+    if (auto art = skinLoader.take())
+        applySkin(std::move(*art));
     bool counting = app.menu.page == Page::Countdown;
     bool menu = app.menu.page != Page::Hidden && !counting;
     if (menu) {
@@ -218,6 +238,15 @@ void Renderer::prepareNotes(GameplayView view)
     std::sort(visible.begin(), visible.begin() + shown, std::greater<int>{});
 }
 
+u32 Renderer::comboColor(int index) const
+{
+    // The beatmap's own colours come first, then the skin's.
+    const auto& custom = skin.custom().combo;
+    const Color combo = app.selected.palette.empty() && !custom.empty() ? custom[index % custom.size()]
+                                                                        : app.selected.color(index);
+    return C2D_Color32(combo.red, combo.green, combo.blue, 255);
+}
+
 int Renderer::notes(GameplayView view)
 {
     const Chart& chart = app.chart;
@@ -239,8 +268,7 @@ int Renderer::notes(GameplayView view)
             }
             continue;
         }
-        Color combo = app.selected.color(note.color);
-        u32 color = C2D_Color32(combo.red, combo.green, combo.blue, 255);
+        u32 color = comboColor(note.color);
         float size = chart.rules.hitRadius * scale;
         if (auto slider = chart.slider(index)) {
             float track = hidden ? hiddenTrackOpacity(-remaining, chart.rules.preempt, slider->duration()) : 1;
@@ -250,7 +278,7 @@ int Renderer::notes(GameplayView view)
         }
         float progress = float(std::max(0, remaining)) / chart.rules.preempt;
         if (!hidden && remaining > 0)
-            approachRing(view.approach(center, progress), size + size * 3 * progress, color);
+            noteRing(view.approach(center, progress), size + size * 3 * progress, color);
         float head = hidden ? hiddenHeadOpacity(remaining, chart.rules.preempt) : 1;
         if (head > 0)
             hitCircle(slot, center, size, color, note.number, index == chart.pending, head);

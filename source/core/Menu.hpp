@@ -14,7 +14,8 @@ enum class Action { None, Play, Mode, BindFirst, BindSecond, Offset, Calibrate, 
                     StartWireless, StopWireless, ResetSettings, ResetScores, ResetAppData, DeleteChart, DeleteFolder,
                     ToggleMod, ClearMods,
                     NewCollection, OpenCollection, BrowseCollection, ToggleCollectionSong, RenameCollection,
-                    DeleteCollection, RemoveCollectionSong };
+                    DeleteCollection, RemoveCollectionSong,
+                    ChooseSkin };
 enum class Button { None, Up, Down, Left, Right, Confirm, Back, Toggle, Previous, Next, Favourite, Filter };
 enum class Filter { All, Favourites, Played, Unplayed };
 

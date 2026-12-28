@@ -149,6 +149,7 @@ StorageUsage Storage::usage(const std::string& playerRoot, std::optional<std::ui
                            countFile("controls.cfg.backup", result.settings) &&
                            countFile("controls.cfg.new", result.settings);
     result.archivesKnown = bytesUsedIfPresent(root + "/Import", result.archives);
+    result.skinsKnown = bytesUsedIfPresent(root + "/Skins", result.skins);
     result.songsKnown = songBytes || bytesUsedIfPresent(root + "/Songs", result.songs);
     if (songBytes)
         result.songs = *songBytes;
@@ -172,7 +173,7 @@ bool Storage::resetAppData()
     if (root.empty() || !directory(root))
         return false;
     folders.clear();
-    for (const auto* name : {"Songs", "cache", "players"}) {
+    for (const auto* name : {"Songs", "Skins", "cache", "players"}) {
         const auto path = root + "/" + name;
         struct stat info{};
         if (files::status(path, info)) {
@@ -255,21 +256,34 @@ bool Storage::removeFolder(const std::string& folder) const
     return directory(root) && directory(songs) && directory(path) && removeTree(path);
 }
 
+bool Storage::removeSkin(const std::string& name) const
+{
+    const auto skins = root + "/Skins";
+    const auto path = skins + "/" + name;
+    return component(name) && directory(root) && directory(skins) && directory(path) && removeTree(path);
+}
+
 bool Storage::removeInterruptedImports() const
 {
-    const auto songs = root + "/Songs";
-    if (!directory(root) || !directory(songs))
+    if (!directory(root))
         return false;
-    // Collect the names before removing entries so FAT directory iteration cannot skip any.
-    std::vector<std::string> leftovers;
-    bool ok = visitAll(songs, [&](const std::string& name, const files::Entry& entry) {
-        if (Import::isStagingFolder(name) && entry.kind == files::Kind::Directory)
-            leftovers.push_back(name);
-        return true;
-    });
-    for (const auto& name : leftovers)
-        ok = removeTree(songs + "/" + name) && ok;
-    return ok;
+    const auto clean = [](const std::string& parent) {
+        if (!directory(parent))
+            return false;
+        // Collect the names before removing entries so FAT directory iteration cannot skip any.
+        std::vector<std::string> leftovers;
+        bool ok = visitAll(parent, [&](const std::string& name, const files::Entry& entry) {
+            if (Import::isStagingFolder(name) && entry.kind == files::Kind::Directory)
+                leftovers.push_back(name);
+            return true;
+        });
+        for (const auto& name : leftovers)
+            ok = removeTree(parent + "/" + name) && ok;
+        return ok;
+    };
+    const auto skins = root + "/Skins";
+    const bool skinsClean = files::kind(skins) == files::Kind::Missing || clean(skins);
+    return clean(root + "/Songs") && skinsClean;
 }
 
 bool loadSettings(Controls& controls, const std::string& path)

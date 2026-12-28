@@ -107,8 +107,8 @@ void Canvas::prompt(std::initializer_list<const char*> buttons, const char* labe
 
 void Canvas::confirmation(int row, const char* accept, bool accepting) const
 {
-    rounded(cancelLeft, row, confirmWidth, confirmHeight, 7, accepting ? palette::slate : palette::pink);
-    rounded(acceptLeft, row, confirmWidth, confirmHeight, 7, accepting ? palette::pink : palette::danger);
+    rounded(cancelLeft, row, confirmWidth, confirmHeight, 7, accepting ? palette::slate : palette::accent);
+    rounded(acceptLeft, row, confirmWidth, confirmHeight, 7, accepting ? palette::accent : palette::danger);
     text("Cancel", cancelLeft + confirmWidth / 2, row + confirmHeight / 2, 17, confirmWidth - 14, palette::white, true);
     text(accept, acceptLeft + confirmWidth / 2, row + confirmHeight / 2, 17, confirmWidth - 14, palette::white, true);
     prompt({"A"}, "Select", 95, row + 65, 16, 120, palette::cyan, true);

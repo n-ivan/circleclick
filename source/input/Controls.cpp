@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace practice {
 
@@ -91,10 +92,18 @@ bool Controls::load(const char* path)
                              &savedOffset, &savedNoFail, &savedPause, &savedPerformance, &savedDim, &music, &hits, cache, &ui);
     if (fields == 12)
         std::fscanf(file, "%*[ \t]%15[^ \t\r\n]", mask);
+    // Versions before skins read one line and ignore the rest.
+    std::string savedSkin;
+    char line[1024];
+    while (std::fgets(line, sizeof(line), file))
+        if (!std::strncmp(line, "skin ", 5))
+            savedSkin.assign(line + 5, std::strcspn(line + 5, "\r\n"));
     std::fclose(file);
     if (fields < 3 || selected > 2 || first >= keyCount || second >= keyCount || first == second)
         return false;
     offset = savedOffset >= -250 && savedOffset <= 250 ? savedOffset : 0;
+    const bool plainName = savedSkin.compare(0, 1, ".") != 0 && savedSkin.find_first_of("/\\:") == savedSkin.npos;
+    skin = plainName ? savedSkin : std::string{};
     noFail = savedNoFail == 1;
     mods = 0;
     menuMusicPaused = savedPause == 1;
@@ -125,6 +134,8 @@ bool Controls::save(const char* path) const
     int written = std::fprintf(file, "v1 %u %u %u %d %d %d %d %d %d %d %d %d %u\n", static_cast<unsigned>(mode),
                                buttons[0], buttons[1], offset, noFail, menuMusicPaused, performance, backgroundDim,
                                musicVolume, hitVolume, validCacheMiB(cacheMiB) ? cacheMiB : defaultCacheMiB, uiVolume, mods);
+    if (!skin.empty() && std::fprintf(file, "skin %s\n", skin.c_str()) < 0)
+        written = -1;
     return std::fclose(file) == 0 && written > 0;
 }
 

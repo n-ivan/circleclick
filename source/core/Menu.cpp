@@ -131,8 +131,11 @@ Action Menu::setting(int row) const
     static constexpr Action items[tabs][5] = {
         {Action::Mode, Action::BindFirst, Action::BindSecond},
         {Action::MusicVolume, Action::HitVolume, Action::UiVolume, Action::Offset, Action::Calibrate},
-        {Action::NoFail, Action::Dim, Action::Performance}
+        {Action::NoFail, Action::Dim, Action::Performance, Action::ChooseSkin}
     };
+    // The preview needs the top screen, which shows the paused song.
+    if (items[tab][row] == Action::ChooseSkin && settingsOrigin != Page::Home)
+        return Action::None;
     return items[tab][row];
 }
 

@@ -28,8 +28,8 @@ struct StorageFolder {
 };
 
 struct StorageUsage {
-    std::uint64_t scores = 0, settings = 0, archives = 0;
-    bool scoresKnown = false, settingsKnown = false, archivesKnown = false;
+    std::uint64_t scores = 0, settings = 0, archives = 0, skins = 0;
+    bool scoresKnown = false, settingsKnown = false, archivesKnown = false, skinsKnown = false;
     std::uint64_t songs = 0, cache = 0, free = 0;
     bool songsKnown = false, cacheKnown = false, freeKnown = false;
 };
@@ -47,6 +47,7 @@ public:
     const StorageFolder* find(const std::string& name) const;
     bool removeChart(const std::string& folder, const std::string& file) const;
     bool removeFolder(const std::string& folder) const;
+    bool removeSkin(const std::string& name) const;
     // Call only while no import or wireless transfer can be running.
     bool removeInterruptedImports() const;
 

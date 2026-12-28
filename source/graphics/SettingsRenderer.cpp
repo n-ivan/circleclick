@@ -37,7 +37,7 @@ void settingsTabs(const Canvas& canvas, const Menu& menu, int selected)
     static_assert(std::size(tabs) == Menu::tabs + 1);
     int width = menu.tabWidth();
     for (int i = 0; i < menu.visibleTabs(); ++i) {
-        rounded(width * i + 2, 5, width - 4, 31, 8, selected == i ? pink : slate);
+        rounded(width * i + 2, 5, width - 4, 31, 8, selected == i ? accent : slate);
         canvas.text(tabs[i], width * i + width / 2, 20, 16, width - 8, white, true);
     }
 }
@@ -56,7 +56,7 @@ void Renderer::settings()
         int step = menu.settingStep();
         int y = Menu::settingsTop + step * i;
         int center = y + (step - 4) / 2;
-        rounded(10, y, 300, step - 4, 8, menu.focus == i ? pink : slate);
+        rounded(10, y, 300, step - 4, 8, menu.focus == i ? accent : slate);
         char value[48]{};
         const char* label = "";
         int percent = -1;
@@ -89,7 +89,13 @@ void Renderer::settings()
             label = "Performance stats";
             std::snprintf(value, sizeof(value), "%s", controls.performance ? "ON" : "OFF");
             break;
+        case Action::ChooseSkin: label = "Skin"; break;
         default: break;
+        }
+        if (menu.setting(i) == Action::ChooseSkin) {
+            const auto& name = controls.skin;
+            canvas.name(!skinSettled() ? "Loading..." : name.empty() ? "Built-in" : name.c_str(), 200, center, 18, 180, white, true);
+            canvas.text(">", 296, center, 18, 12, white, true);
         }
         canvas.text(label, 21, center, 18, percent >= 0 ? 88 : 170, white);
         if (percent >= 0) {
@@ -105,7 +111,7 @@ void Renderer::settings()
     int back = menu.settingCount();
     bool split = menu.showExit();
     int height = Menu::settingsBackHeight, center = Menu::settingsBack + height / 2;
-    rounded(10, Menu::settingsBack, Menu::settingsBackWidth, height, 9, menu.focus == back ? pink : slate);
+    rounded(10, Menu::settingsBack, Menu::settingsBackWidth, height, 9, menu.focus == back ? accent : slate);
     canvas.prompt({"B"}, "Back", 10 + Menu::settingsBackWidth / 2, center, 16, Menu::settingsBackWidth - 12, white, true);
     int hint = split ? 162 : 205, room = split ? 116 : 190;
     if (app.saveFailed)
@@ -113,7 +119,7 @@ void Renderer::settings()
     else
         canvas.prompt({"L", "R"}, "Change tab", hint, center, 15, room, cyan, true);
     if (split) {
-        rounded(Menu::exitLeft, Menu::settingsBack, 310 - Menu::exitLeft, height, 9, menu.focus > back ? pink : slate);
+        rounded(Menu::exitLeft, Menu::settingsBack, 310 - Menu::exitLeft, height, 9, menu.focus > back ? accent : slate);
         canvas.text("Exit", 267, center, 17, 72, white, true);
     }
 }

@@ -10,6 +10,8 @@ inline const u32 dark = C2D_Color32(6, 8, 31, 255);
 inline const u32 slate = C2D_Color32(56, 59, 105, 255);
 inline const u32 lilac = C2D_Color32(182, 187, 243, 255);
 inline const u32 pink = C2D_Color32(248, 10, 100, 255);
+// Buttons and whatever has focus. A skin can change it, so read it while drawing.
+inline u32 accent = pink;
 inline const u32 cyan = C2D_Color32(23, 239, 246, 255);
 inline const u32 white = C2D_Color32(255, 255, 255, 255);
 // Warnings written on a dark background, where pink is hard to read.

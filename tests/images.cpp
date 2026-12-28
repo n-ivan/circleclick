@@ -2,12 +2,16 @@
 #include "inputs.hpp"
 #include "graphics/Image.hpp"
 #include "graphics/ArtworkCache.hpp"
+#include "graphics/SkinArt.hpp"
 #include "input/Controls.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <png.h>
 #include <unistd.h>
 #include <vector>
 
@@ -313,4 +317,110 @@ TEST_CASE("Artwork cache - settings persist all limits and default for older or 
         REQUIRE(restored.load(path.c_str()));
         CHECK(restored.cacheMiB == 64);
     }
+}
+
+namespace {
+struct SkinFolder {
+    std::filesystem::path root = "build/skin-art-test";
+    SkinFolder() { std::filesystem::remove_all(root); std::filesystem::create_directories(root); }
+    ~SkinFolder() { std::filesystem::remove_all(root); }
+
+    void draw(const std::string& name, int size, const std::function<std::uint32_t(float, float)>& color)
+    {
+        std::vector<unsigned char> rgba;
+        for (int y = 0; y < size; ++y)
+            for (int x = 0; x < size; ++x)
+                for (int shift : {24, 16, 8, 0})
+                    rgba.push_back(color((x + .5f) / size - .5f, (y + .5f) / size - .5f) >> shift);
+        png_image image{};
+        image.version = PNG_IMAGE_VERSION;
+        image.width = image.height = size;
+        image.format = PNG_FORMAT_RGBA;
+        REQUIRE(png_image_write_to_file(&image, (root / name).c_str(), 0, rgba.data(), 0, nullptr));
+    }
+    void disc(const std::string& name, int size, std::uint32_t color, float radius = .45f)
+    {
+        draw(name, size, [=](float x, float y) { return std::hypot(x, y) < radius ? color : 0; });
+    }
+};
+
+using practice::SkinArt;
+int alpha(std::uint32_t pixel) { return pixel & 255; }
+}
+
+TEST_CASE("Skins - tinting a shaded circle matches multiplying it by the combo colour")
+{
+    SkinFolder folder;
+    folder.disc("hitcircle.png", 128, 0x808080ff);
+    SkinArt art;
+    REQUIRE(art.load(folder.root.string()));
+    const auto shape = art.pixel(SkinArt::Circle, 32, 32), shade = art.pixel(SkinArt::NextHead, 32, 32);
+    CHECK(shape == 0xffffffff);
+    CHECK((shade >> 8) == 0);
+    // Half grey leaves about half of the tint underneath.
+    CHECK(std::abs(255 - alpha(shade) - 0x80) <= 1);
+    CHECK(alpha(art.pixel(SkinArt::Circle, 2, 2)) == 0);
+    CHECK_FALSE(art.has[SkinArt::Ball]);
+    CHECK_FALSE(art.numbers);
+}
+
+TEST_CASE("Skins - high resolution art lands at the same size as normal art")
+{
+    SkinFolder folder;
+    SkinArt normal, sharp;
+    folder.disc("sliderb.png", 128, 0x20c0ffff);
+    REQUIRE(normal.load(folder.root.string()));
+    std::filesystem::remove(folder.root / "sliderb.png");
+    folder.disc("sliderb@2x.png", 256, 0x20c0ffff);
+    REQUIRE(sharp.load(folder.root.string()));
+    // Compare the width of the disc, since each size rounds its edge differently.
+    int widths[2]{};
+    for (int i = 0; i < 64; ++i) {
+        widths[0] += alpha(normal.pixel(SkinArt::Ball, i, 32));
+        widths[1] += alpha(sharp.pixel(SkinArt::Ball, i, 32));
+    }
+    CHECK(std::abs(widths[0] - widths[1]) < 255);
+    CHECK(widths[0] / 255 == doctest::Approx(.9 * 64 * .875).epsilon(.03));
+    // A clear pixel next to the edge keeps the edge's colour, so filtering adds no dark outline.
+    for (int i = 1; i < 32; ++i)
+        if (!alpha(sharp.pixel(SkinArt::Ball, i, 32)) && alpha(sharp.pixel(SkinArt::Ball, i + 1, 32)))
+            CHECK((sharp.pixel(SkinArt::Ball, i, 32) >> 8) == 0x20c0ff);
+}
+
+TEST_CASE("Skins - unusable images fall back on their own")
+{
+    SkinFolder folder;
+    folder.disc("hitcircle.png", 128, 0xffffffff);
+    folder.disc("sliderb.png", 1200, 0xffffffff);
+    std::ofstream(folder.root / "approachcircle.png") << "not a png";
+    folder.disc("cursor.png", 64, 0xffffff00);
+    folder.disc("cursortrail.png", 32, 0xffffffff);
+    SkinArt art;
+    REQUIRE(art.load(folder.root.string()));
+    CHECK(art.has[SkinArt::Circle]);
+    CHECK_FALSE(art.has[SkinArt::Ball]);
+    CHECK_FALSE(art.has[SkinArt::Approach]);
+    // An invisible cursor would leave no way to see where the stylus points.
+    CHECK_FALSE(art.has[SkinArt::Cursor]);
+    CHECK_FALSE(art.has[SkinArt::Trail]);
+}
+
+TEST_CASE("Skins - only an approach circle with a clear middle skips it")
+{
+    SkinFolder folder;
+    folder.draw("approachcircle.png", 128, [](float x, float y) { return std::abs(std::hypot(x, y) - .46f) < .02f ? 0xffffffff : 0u; });
+    SkinArt art;
+    REQUIRE(art.load(folder.root.string()));
+    CHECK(art.hollowApproach);
+    folder.disc("approachcircle.png", 128, 0xffffff40);
+    REQUIRE(art.load(folder.root.string()));
+    CHECK_FALSE(art.hollowApproach);
+}
+
+TEST_CASE("Skins - a cancelled load reports nothing to use")
+{
+    SkinFolder folder;
+    folder.disc("hitcircle.png", 128, 0xffffffff);
+    std::atomic<bool> cancel{true};
+    CHECK_FALSE(SkinArt{}.load(folder.root.string(), &cancel));
 }

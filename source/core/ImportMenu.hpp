@@ -33,6 +33,7 @@ private:
     int imported = 0;
     int skipped = 0;
     int failed = 0;
+    bool skinAdded = false;
 
     void startFile();
     bool poll();

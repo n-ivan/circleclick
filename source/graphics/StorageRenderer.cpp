@@ -134,6 +134,7 @@ void Renderer::storageScreen(bool top)
             struct Category { const char* name; std::uint64_t bytes; bool known; u32 color; };
             const Category categories[] = {
                 {"Songs", usage.songs, usage.songsKnown, cyan},
+                {"Skins", usage.skins, usage.skinsKnown, C2D_Color32(255, 131, 92, 255)},
                 {"Artwork cache", usage.cache, usage.cacheKnown, pink},
                 {"Scores and stats", usage.scores, usage.scoresKnown, C2D_Color32(255, 191, 77, 255)},
                 {"Settings", usage.settings, usage.settingsKnown, C2D_Color32(171, 140, 255, 255)},
@@ -155,7 +156,7 @@ void Renderer::storageScreen(bool top)
                 C2D_DrawCircleSolid(27, y, 0, 4, item.color);
                 canvas.text(item.name, 40, y, 17, 192, white);
                 sizeColumn(canvas, sizeText(item.bytes, item.known), 378, y, 17, 130, white);
-                y += 25;
+                y += 22;
             }
             canvas.text("SD free space", 40, 216, 18, 190, cyan);
             sizeColumn(canvas, sizeText(usage.free, usage.freeKnown), 378, 216, 18, 130, cyan);
@@ -181,7 +182,7 @@ void Renderer::storageScreen(bool top)
         if (view.confirmation == Action::DeleteChart && chart)
             canvas.name(chart->name.c_str(), 160, 80, 18, 292, cyan, true);
         if (view.confirmation == Action::ResetAppData) {
-            canvas.text("Erases all players, songs and artwork", 160, 72, 17, 296, white, true);
+            canvas.text("Erases all players, songs, skins and artwork", 160, 72, 17, 296, white, true);
             canvas.text("for both the CIA and 3DSX.", 160, 92, 17, 296, white, true);
         }
         canvas.text(confirmationDetail(view.confirmation), 160, 118, 17, 296,
@@ -210,9 +211,9 @@ void Renderer::storageScreen(bool top)
         int y = view.rowTop() + (index - view.first) * step, center = y + height / 2;
         const bool danger = screen == StorageView::Screen::Reset ||
                             (screen == StorageView::Screen::Overview && index == StorageView::resetRow);
-        rounded(10, y, 300, height, 6, index == view.focus ? pink : danger ? palette::danger : slate);
+        rounded(10, y, 300, height, 6, index == view.focus ? accent : danger ? palette::danger : slate);
         if (screen == StorageView::Screen::Overview) {
-            const char* labels[] = {"Wireless transfer", "Import songs", "Manage songs",
+            const char* labels[] = {"Wireless transfer", "Import songs and skins", "Manage songs",
                                     "Artwork cache", "Reset and delete"};
             static_assert(std::size(labels) == std::size(StorageView::overview));
             canvas.text(labels[index], 20, center, 18, 260, white);

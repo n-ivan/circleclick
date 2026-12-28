@@ -72,8 +72,7 @@ void Renderer::prepareTracks(bool top)
         C2D_SceneBegin(tile.target);
         C2D_ViewTranslate(-sx * b.left, -sy * b.top);
         C2D_ViewScale(sx, sy);
-        Color combo = app.selected.color(app.selected.notes[index].color);
-        paintTrack(stroke, 0, C2D_Color32(combo.red, combo.green, combo.blue, 255), size, 0, 1);
+        paintTrack(stroke, 0, comboColor(app.selected.notes[index].color), size, 0, 1);
         C2D_Flush();
         C2D_ViewReset();
     }
@@ -103,12 +102,21 @@ void Renderer::paintTrack(const hit::Stroke& stroke, float shift, u32 color, flo
 
     float rim = std::clamp(size * .12f, 1.4f, 2.6f);
     u32 highlight = ((color >> 1) & 0x007f7f7f) + 0xff808080;
+    u32 body = C2D_Color32(13, 15, 43, 185);
+    const auto& custom = skin.custom();
+    if (custom.border)
+        highlight = C2D_Color32(custom.border->red, custom.border->green, custom.border->blue, 255);
+    if (custom.track) {
+        // An override replaces the combo colour everywhere on the track, as in osu!.
+        color = C2D_Color32(custom.track->red, custom.track->green, custom.track->blue, 255);
+        body = (color & 0xffffff) | (185 << 24);
+    }
     if (!stencil) {
         // Bake outside-in, overwriting the wider layers with narrower ones.
         layer(size + 1.4f, C2D_Color32(8, 9, 32, 176));
         layer(size, highlight);
         layer(size - rim * .42f, color);
-        layer(size - rim, C2D_Color32(13, 15, 43, 185));
+        layer(size - rim, body);
         return;
     }
     // Direct fallback: paint inside-out, blending only once per pixel.
@@ -116,7 +124,7 @@ void Renderer::paintTrack(const hit::Stroke& stroke, float shift, u32 color, flo
     C3D_StencilTest(true, GPU_NOTEQUAL, stencil, 255, 255);
     C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
     C3D_AlphaTest(true, GPU_GREATER, int(55 * visibility));
-    layer(size - rim, C2D_Color32(13, 15, 43, 185));
+    layer(size - rim, body);
     layer(size - rim * .42f, color);
     layer(size, highlight);
     layer(size + 1.4f, C2D_Color32(8, 9, 32, 176));
@@ -153,23 +161,42 @@ void Renderer::sliderTrack(const Slider& path, int index, GameplayView view, u32
     for (int shown = 0; event != path.events.end() && event->elapsed < limit && shown < 32; ++event, ++shown) {
         Point tick = position(event->progress);
         float pulse = std::clamp(1 - (event->elapsed - elapsed) / 180.f, 0.f, 1.f);
-        skin.draw(hit::Disc, tick, 2.8f + pulse, color);
-        skin.draw(hit::Disc, tick, 1.7f + pulse, light);
+        sliderTick(tick, color, light, size, pulse);
     }
     bool atEnd = span % 2 == 0;
     Point tip = position(atEnd ? 1.f : 0.f);
     if (span + 1 < path.spans) {
         Point axis = strokes.get(index, path, origin, view.top).inward(atEnd);
         float pulse = .1f * std::sin(app.chart.time * .016f);
-        skin.draw(hit::Disc, tip, size * .78f, color);
-        skin.draw(hit::Disc, tip, size * .68f, dark);
-        for (float shift : {-.05f, .32f})
-            chevron(tip, axis, size * (shift + pulse), size * .31f, light);
+        reverseMark(tip, axis, color, light, dark, size, pulse);
     } else {
         skin.draw(hit::Disc, tip, size * .46f, color);
         skin.draw(hit::Disc, tip, size * .34f, dark);
         skin.draw(hit::Disc, tip, size * .17f, light);
     }
+}
+
+void Renderer::sliderTick(Point tick, u32 color, u32 light, float size, float pulse)
+{
+    if (skin.has(SkinArt::Tick)) {
+        skin.draw(SkinArt::Tick, tick, size * (1 + .25f * pulse), light);
+        return;
+    }
+    skin.draw(hit::Disc, tick, 2.8f + pulse, color);
+    skin.draw(hit::Disc, tick, 1.7f + pulse, light);
+}
+
+void Renderer::reverseMark(Point tip, Point axis, u32 color, u32 light, u32 dark, float size, float pulse)
+{
+    skin.draw(hit::Disc, tip, size * .78f, color);
+    skin.draw(hit::Disc, tip, size * .68f, dark);
+    if (skin.has(SkinArt::Reverse)) {
+        // The art points right.
+        skin.draw(SkinArt::Reverse, tip, size * (1 + pulse), light, false, std::atan2(axis.vertical, axis.horizontal));
+        return;
+    }
+    for (float shift : {-.05f, .32f})
+        chevron(tip, axis, size * (shift + pulse), size * .31f, light);
 }
 
 void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 color, float size, int stencil, float visibility)
@@ -181,14 +208,26 @@ void Renderer::sliderBody(const Slider& path, int index, GameplayView view, u32 
         return;
     auto object = app.chart.activeObject(index);
     Point ball = view.target(path.at(app.chart.target(index), path.progress(elapsed)));
-    bool following = object && object->following;
+    sliderBall(ball, color, size, object && object->following, elapsed);
+}
+
+void Renderer::sliderBall(Point ball, u32 color, float size, bool following, int elapsed)
+{
     u32 feedback = following ? mint : coral;
     float reach = size * 2.4f;
-    if (reach >= 44)
+    if (skin.has(SkinArt::Follow)) {
+        // Skins show the follow circle only while the ball is held.
+        if (following)
+            skin.draw(SkinArt::Follow, ball, reach, white);
+    } else if (reach >= 44)
         skin.draw(hit::Reach, ball, reach, feedback);
     else {
         skin.draw(hit::Disc, ball, reach, (feedback & 0xffffff) | 0x24000000);
         approachRing(ball, reach, feedback);
+    }
+    if (skin.has(SkinArt::Ball)) {
+        skin.draw(SkinArt::Ball, ball, size, white);
+        return;
     }
     skin.draw(hit::Disc, ball, size * .69f, color);
     skin.draw(hit::Ball, ball, size * .81f, white);

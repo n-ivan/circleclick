@@ -118,7 +118,8 @@ adjust a value. Press A to toggle, bind a button or start calibration.
   Charts can use custom WAV, Ogg and MP3 samples. Missing samples fall
   back to the built-in normal, soft and drum banks.
 - **Gameplay** toggles No Fail for new runs and adjusts background dimming
-  and performance stats. The physical slider alone controls 3D depth.
+  and performance stats. From Home it also chooses a [skin](skins.md).
+  The physical slider alone controls 3D depth.
 - **[Storage](storage.md)** is available from Home. View SD usage,
   manage songs, import archives, change the cache limit, clean unused
   artwork, clear all artwork or reset settings and scores separately.
@@ -157,7 +158,7 @@ skips movie frames or falls back to still artwork rather than waiting.
 ## SD beatmaps
 
 Copy one or more `.osz` files to `/circleclick/Import/`. From Home,
-open **Settings → Storage → Import songs**. Use Left/Right or the arrows
+open **Settings → Storage → Import songs and skins**. Use Left/Right or the arrows
 on **Files** to pick one archive or all of them. Videos and storyboards are
 skipped by default. Select **Start import** to extract. B cancels the
 remaining work. Completed songs stay in the library, and the original
