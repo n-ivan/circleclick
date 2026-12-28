@@ -74,9 +74,10 @@ FFMPEG := $(FFMPEG_DIR)/ffmpeg-7.1.1
 $(FFMPEG_DIR)/.built: wasm/build_ffmpeg.sh
 	EMXX="$(EMXX)" sh $< $(FFMPEG_DIR)
 
+# Search FFmpeg after libc++ so VERSION cannot shadow <version> on case-insensitive disks.
 $(ROMFS)/web/decoder.js: wasm/Decoder.cpp wasm/Video.cpp $(FFMPEG_DIR)/.built Makefile
 	mkdir -p $(@D) build/web-decoder
-	$(EMXX) -std=c++17 -O3 -msimd128 -I$(FFMPEG) wasm/Decoder.cpp wasm/Video.cpp \
+	$(EMXX) -std=c++17 -O3 -msimd128 -idirafter $(FFMPEG) wasm/Decoder.cpp wasm/Video.cpp \
 		$(addprefix $(FFMPEG)/,libavcodec/aom_film_grain.o libavformat/libavformat.a libavcodec/libavcodec.a \
 		libswscale/libswscale.a libavutil/libavutil.a) --no-entry -sSTACK_SIZE=1048576 \
 		-sMODULARIZE=1 -sEXPORT_NAME=createDecoder -sEXPORTED_FUNCTIONS=_cc_open,_cc_frame,_malloc \
@@ -245,6 +246,8 @@ build/server-test: build/host/tests/main.o build/host/tests/server.o build/host/
 
 test-images: build/image-test
 	./build/image-test $(TEST_ARGS) assets/title.png assets/ocean.png $(HOME_LAYERS) $(IMAGE_FILES)
+
+build/host/tests/images.o: COMPILE_FLAGS += $(filter -I%,$(IMAGE_FLAGS))
 
 build/image-test: build/host/tests/main.o build/host/tests/images.o build/host/source/input/Controls.o \
                   source/graphics/SkinArt.cpp source/graphics/SkinArt.hpp source/storage/Skins.cpp source/storage/Skins.hpp \
